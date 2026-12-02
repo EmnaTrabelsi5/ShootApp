@@ -50,4 +50,65 @@ def deconnexion(request):
 
 @dashboard_required
 def dashboard(request):
-    return render(request, "utilisateurApp/dashboard.html")
+    from django.db.models import Count
+
+    from entraineurApp.models import Entraineur
+    from entraineurApp.stats import calculer_performance_entraineur
+    from .models import Utilisateur
+    from .roles import LIBELLES, est_admin, est_president
+
+    est_direction = est_admin(request.user) or est_president(request.user)
+    coach_connecte = Entraineur.objects.select_related("equipe").filter(pk=request.user.pk).first()
+
+    tous_coachs = list(
+        Entraineur.objects.select_related("equipe").all().order_by("nom", "prenom")
+    )
+
+    coach_actif = None
+    if est_direction:
+        coach_id = request.GET.get("coach_id")
+        if coach_id:
+            coach_actif = next((c for c in tous_coachs if str(c.pk) == str(coach_id)), None)
+        if coach_actif is None:
+            # Priorité : entraîneur connecté, sinon premier entraîneur principal avec équipe
+            coach_actif = (
+                coach_connecte
+                or next((c for c in tous_coachs if c.equipe and c.type == Entraineur.TypeEntraineur.PRINCIPAL), None)
+                or (tous_coachs[0] if tous_coachs else None)
+            )
+    else:
+        coach_actif = coach_connecte
+
+    perf = calculer_performance_entraineur(coach_actif) if coach_actif else None
+
+    # Tableau comparatif des entraîneurs et répartition des comptes (Admin / Président)
+    classement_coachs = []
+    comptes_par_role = []
+    total_comptes = 0
+
+    if est_direction:
+        classement_coachs = [calculer_performance_entraineur(c) for c in tous_coachs]
+        classement_coachs.sort(
+            key=lambda p: (-p["taux_victoire"], -p["matchs_joues"], -p["seances_planifiees_total"])
+        )
+
+        counts = {
+            row["role"]: row["total"]
+            for row in Utilisateur.objects.values("role").annotate(total=Count("id"))
+        }
+        total_comptes = sum(counts.values())
+        comptes_par_role = [
+            {"code": code, "libelle": LIBELLES.get(code, label), "total": counts.get(code, 0)}
+            for code, label in Utilisateur.Role.choices
+        ]
+
+    context = {
+        "est_direction": est_direction,
+        "coach_actif": coach_actif,
+        "tous_coachs": tous_coachs,
+        "perf": perf,
+        "classement_coachs": classement_coachs,
+        "comptes_par_role": comptes_par_role,
+        "total_comptes": total_comptes,
+    }
+    return render(request, "utilisateurApp/dashboard.html", context)

@@ -1,25 +1,332 @@
 {% extends "base.html" %}
 {% load static footlab %}
 
-{% block title %}Tableau de bord • YALLA{% endblock %}
+{% block title %}Dashboard Performance Entraîneur • YALLA{% endblock %}
 {% block nav_dashboard %}active{% endblock %}
 {% block body_class %}page-simple{% endblock %}
 {% block nav_joueurs_current %}{% endblock %}
 
 {% block content %}
 <section class="dash">
+
+  {# =================== EN-TÊTE PERFORMANCE =================== #}
   <header class="dash-hero">
-    <p class="eyebrow">Administration · Saison {{ saison }}</p>
-    <h1>Tableau de bord</h1>
-    <p>Bienvenue {{ user.prenom }}. Le tableau de bord du club arrive bientôt. En attendant, tu peux gérer tous les comptes et les données depuis l'administration Django.</p>
-    <span class="dash-soon">Bientôt</span>
+    <div class="dash-hero-copy">
+      <p class="eyebrow"><span class="live-dot"></span> Tableau de bord performance · Saison {{ saison }}</p>
+      <h1>
+        {% if coach_actif %}
+          {{ coach_actif.prenom }} {{ coach_actif.nom }}
+        {% else %}
+          Performance Entraîneur
+        {% endif %}
+      </h1>
+      <p>
+        {% if perf and perf.equipe %}
+          {{ coach_actif.get_type_display|default:"Entraîneur" }} · <strong>{{ perf.equipe.nom }}</strong> ({{ perf.equipe.ville }}) — suivi du taux de victoire, des séances planifiées et de la dynamique tactique.
+        {% elif coach_actif %}
+          {{ coach_actif.get_type_display|default:"Entraîneur" }} · Aucune équipe affectée pour le moment.
+        {% else %}
+          Bienvenue {{ user.prenom }}. Sélectionnez ou créez un profil entraîneur pour suivre ses performances.
+        {% endif %}
+      </p>
+    </div>
+
+    <div class="dash-hero-right">
+      {% if perf %}
+        <div class="dash-ring" style="--p: {{ perf.taux_victoire|floatformat:0 }};" aria-label="Taux de victoire {{ perf.taux_victoire }}%">
+          <svg viewBox="0 0 100 100" aria-hidden="true">
+            <circle class="dash-ring-track" cx="50" cy="50" r="42" pathLength="100"/>
+            <circle class="dash-ring-bar" cx="50" cy="50" r="42" pathLength="100"/>
+          </svg>
+          <div class="dash-ring-center">
+            <b>{{ perf.taux_victoire }}%</b>
+            <small>Victoires</small>
+          </div>
+        </div>
+      {% endif %}
+
+      <div class="dash-hero-actions">
+        {% if est_direction and tous_coachs %}
+          <select class="dash-coach-select" aria-label="Choisir un entraîneur" onchange="if(this.value) window.location.href=this.value;">
+            {% for c in tous_coachs %}
+              <option value="?coach_id={{ c.pk }}" {% if coach_actif and coach_actif.pk == c.pk %}selected{% endif %}>
+                {{ c.prenom }} {{ c.nom }}{% if c.equipe %} — {{ c.equipe.nom }}{% endif %}
+              </option>
+            {% endfor %}
+          </select>
+        {% endif %}
+
+        {% if peut_gerer_composition %}
+          <a class="dash-btn-light" href="{% url 'entraineur:composition' %}">
+            {% icon "pitch" 16 %}<span>Composition 11</span>
+          </a>
+        {% endif %}
+        {% if peut_voir_entraineurs %}
+          <a class="dash-btn-ghost" href="{% url 'entraineur:liste' %}">
+            {% icon "clipboard" 16 %}<span>Staff &amp; Entraîneurs</span>
+          </a>
+        {% endif %}
+      </div>
+    </div>
   </header>
+
+  {% if perf %}
+    {# =================== 4 KPIs PRINCIPAUX =================== #}
+    <section class="dash-kpis" aria-label="Indicateurs de performance de l'entraîneur">
+      <article class="kpi-box">
+        <div class="kpi-top">
+          <span class="kpi-ic">{% icon "trophy" %}</span>
+          <span class="kpi-tag">{{ perf.matchs_joues }} match{{ perf.matchs_joues|pluralize:"s" }} joué{{ perf.matchs_joues|pluralize }}</span>
+        </div>
+        <span class="kpi-label">Taux de victoire</span>
+        <b class="kpi-val" data-count="{{ perf.taux_victoire }}">{{ perf.taux_victoire }}%</b>
+        <div class="kpi-bar" aria-hidden="true"><span style="width: {{ perf.taux_victoire|floatformat:0 }}%;"></span></div>
+        <small class="kpi-sub">{{ perf.victoires }} V · {{ perf.nuls }} N · {{ perf.defaites }} D</small>
+      </article>
+
+      <article class="kpi-box">
+        <div class="kpi-top">
+          <span class="kpi-ic is-blue">{% icon "calendar" %}</span>
+          <span class="kpi-tag">{{ perf.seances_coach_terminees }} terminée{{ perf.seances_coach_terminees|pluralize }}</span>
+        </div>
+        <span class="kpi-label">Séances planifiées</span>
+        <b class="kpi-val">{{ perf.seances_planifiees_total }}</b>
+        <small class="kpi-sub">
+          {{ perf.seances_coach_planifiees }} séance{{ perf.seances_coach_planifiees|pluralize }} coach · {{ perf.seances_club_planifiees }} club à venir
+        </small>
+      </article>
+
+      <article class="kpi-box">
+        <div class="kpi-top">
+          <span class="kpi-ic is-purple">{% icon "activity" %}</span>
+          <span class="kpi-tag">{{ perf.points }} pts</span>
+        </div>
+        <span class="kpi-label">Points par match</span>
+        <b class="kpi-val">{{ perf.points_par_match }}</b>
+        <small class="kpi-sub">Buts : {{ perf.buts_pour }} pour · {{ perf.buts_contre }} contre (Diff {{ perf.diff_buts_str }})</small>
+      </article>
+
+      <article class="kpi-box">
+        <div class="kpi-top">
+          <span class="kpi-ic is-amber">{% icon "users" %}</span>
+          <span class="kpi-tag">{{ perf.nb_compositions }} compo{{ perf.nb_compositions|pluralize }}</span>
+        </div>
+        <span class="kpi-label">Vestiaire disponible</span>
+        <b class="kpi-val">{{ perf.joueurs_disponibles }}<small style="font-size:22px;color:var(--muted);">/{{ perf.effectif_total }}</small></b>
+        <div class="kpi-bar" aria-hidden="true"><span style="width: {{ perf.taux_disponibilite|floatformat:0 }}%;"></span></div>
+        <small class="kpi-sub">{{ perf.joueurs_blesses }} blessé{{ perf.joueurs_blesses|pluralize }} · {{ perf.joueurs_dispenses }} dispensé{{ perf.joueurs_dispenses|pluralize }}</small>
+      </article>
+    </section>
+
+    {# =================== ANALYSE SPORTIVE & PLANNING =================== #}
+    <div class="dash-panels">
+
+      {# COLONNE GAUCHE : BILAN V/N/D, FORME & DISPOSITIFS #}
+      <section class="dash-panel">
+        <div class="dash-panel-head">
+          <h2>{% icon "trophy" %}<span>Bilan sportif &amp; forme récente</span></h2>
+          <span class="kpi-tag">{{ perf.taux_victoire }}% victoires</span>
+        </div>
+
+        {% if perf.matchs_joues > 0 %}
+          <div class="vnd-bar" role="img" aria-label="Répartition victoires nuls défaites">
+            {% if perf.victoires %}<span class="vnd-seg v" style="width: {{ perf.taux_victoire|floatformat:0 }}%;"></span>{% endif %}
+            {% if perf.nuls %}<span class="vnd-seg n" style="width: {{ perf.taux_nul|floatformat:0 }}%;"></span>{% endif %}
+            {% if perf.defaites %}<span class="vnd-seg d" style="width: {{ perf.taux_defaite|floatformat:0 }}%;"></span>{% endif %}
+          </div>
+          <div class="vnd-legend">
+            <span><i style="background:#22c55e;"></i> Victoires ({{ perf.victoires }})</span>
+            <span><i style="background:#f59e0b;"></i> Nuls ({{ perf.nuls }})</span>
+            <span><i style="background:#f43f5e;"></i> Défaites ({{ perf.defaites }})</span>
+          </div>
+
+          <div>
+            <p class="kpi-label" style="margin-bottom:8px;">5 derniers résultats</p>
+            <div class="form-pills">
+              {% for f in perf.forme_recente %}
+                <span class="form-pill" title="{{ f.date|date:'d/m/Y' }} · {{ f.lieu }}">
+                  <span class="form-badge is-{{ f.issue }}">{{ f.issue }}</span>
+                  <span>{{ f.score }} vs {{ f.adversaire }}</span>
+                </span>
+              {% endfor %}
+            </div>
+          </div>
+        {% else %}
+          <div class="dash-empty">
+            Aucun match terminé enregistré pour cette équipe. Le taux de victoire et la série de forme se calculeront automatiquement dès la saisie des résultats.
+          </div>
+        {% endif %}
+
+        <div style="border-top:1px solid var(--line); padding-top:14px;">
+          <p class="kpi-label" style="margin-bottom:10px;">Schémas tactiques utilisés ({{ perf.nb_compositions }})</p>
+          {% if perf.stats_dispositifs %}
+            <div class="dash-list">
+              {% for d in perf.stats_dispositifs %}
+                <div class="dash-item">
+                  <div>
+                    <strong>Dispositif {{ d.dispositif }}</strong>
+                    <small>{{ d.total }} feuille{{ d.total|pluralize }} · {{ d.joues }} match{{ d.joues|pluralize:"s" }} terminé{{ d.joues|pluralize }}</small>
+                  </div>
+                  <span class="dash-pill">
+                    {% if d.joues > 0 %}{{ d.taux_victoire }}% V{% else %}Prêt{% endif %}
+                  </span>
+                </div>
+              {% endfor %}
+            </div>
+          {% else %}
+            <div class="dash-empty">Aucune composition enregistrée pour cet entraîneur.</div>
+          {% endif %}
+        </div>
+      </section>
+
+      {# COLONNE DROITE : SÉANCES PLANIFIÉES & PROCHAINS MATCHS #}
+      <section class="dash-panel">
+        <div class="dash-panel-head">
+          <h2>{% icon "calendar" %}<span>Séances planifiées &amp; matchs</span></h2>
+          <span class="kpi-tag">{{ perf.seances_planifiees_total }} planifiée{{ perf.seances_planifiees_total|pluralize }}</span>
+        </div>
+
+        <div>
+          <p class="kpi-label" style="margin-bottom:8px;">Prochaines séances d'entraînement</p>
+          {% if perf.prochaines_seances_coach or perf.prochaines_seances_club %}
+            <div class="dash-list">
+              {% for s in perf.prochaines_seances_coach %}
+                <div class="dash-item">
+                  <div>
+                    <strong>{{ s.titre }}</strong>
+                    <small>{{ s.date|date:"d/m/Y" }} · {{ s.heure_debut|time:"H:i" }}–{{ s.heure_fin|time:"H:i" }}{% if s.lieu %} · {{ s.lieu }}{% endif %}</small>
+                  </div>
+                  <span class="dash-pill">{{ s.get_type_display }}</span>
+                </div>
+              {% endfor %}
+              {% for s in perf.prochaines_seances_club %}
+                <div class="dash-item">
+                  <div>
+                    <strong>{{ s.titre }}</strong>
+                    <small>{{ s.date|date:"d/m/Y" }}{% if s.heure_debut %} · {{ s.heure_debut|time:"H:i" }}{% endif %} · {{ s.terrain }}</small>
+                  </div>
+                  <span class="dash-pill">{{ s.get_objectif_display }}</span>
+                </div>
+              {% endfor %}
+            </div>
+          {% else %}
+            <div class="dash-empty">Aucune séance planifiée à venir pour le moment.</div>
+          {% endif %}
+        </div>
+
+        <div style="border-top:1px solid var(--line); padding-top:14px;">
+          <p class="kpi-label" style="margin-bottom:8px;">Prochains matchs programmés</p>
+          {% if perf.matchs_a_venir %}
+            <div class="dash-list">
+              {% for m in perf.matchs_a_venir %}
+                <div class="dash-item">
+                  <div>
+                    <strong>{{ m.equipe_domicile.nom }} vs {{ m.equipe_exterieur.nom }}</strong>
+                    <small>{{ m.date_heure|date:"d/m/Y à H:i" }} · {{ m.competition.nom }}</small>
+                  </div>
+                  <span class="dash-pill">{{ m.lieu|default:"Match" }}</span>
+                </div>
+              {% endfor %}
+            </div>
+          {% else %}
+            <div class="dash-empty">Aucun match programmé à venir pour cette équipe.</div>
+          {% endif %}
+        </div>
+      </section>
+    </div>
+  {% endif %}
+
+  {# =================== SECTION DIRECTION (ADMIN & PRÉSIDENT) =================== #}
+  {% if est_direction %}
+    <section class="dash-panel">
+      <div class="dash-panel-head">
+        <h2>{% icon "clipboard" %}<span>Comparateur de performance des entraîneurs</span></h2>
+        <span class="kpi-tag">{{ classement_coachs|length }} entraîneur{{ classement_coachs|length|pluralize }}</span>
+      </div>
+
+      {% if classement_coachs %}
+        <div class="dash-table-wrap">
+          <table class="dash-table">
+            <thead>
+              <tr>
+                <th>Entraîneur</th>
+                <th>Équipe</th>
+                <th>Matchs</th>
+                <th>Bilan V/N/D</th>
+                <th>Taux de victoire</th>
+                <th>Séances planifiées</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for row in classement_coachs %}
+                <tr class="{% if coach_actif and row.coach.pk == coach_actif.pk %}is-current{% endif %}">
+                  <td>
+                    <strong>{{ row.coach.prenom }} {{ row.coach.nom }}</strong><br>
+                    <small style="color:var(--muted);">{{ row.coach.get_type_display|default:"Staff" }}</small>
+                  </td>
+                  <td>{{ row.equipe.nom|default:"Libre" }}</td>
+                  <td>{{ row.matchs_joues }}</td>
+                  <td>{{ row.victoires }}V · {{ row.nuls }}N · {{ row.defaites }}D</td>
+                  <td>
+                    <div class="mini-rate">
+                      <div class="mini-rate-bar"><i style="width: {{ row.taux_victoire|floatformat:0 }}%;"></i></div>
+                      <b>{{ row.taux_victoire }}%</b>
+                    </div>
+                  </td>
+                  <td>{{ row.seances_planifiees_total }}</td>
+                  <td>
+                    <a href="?coach_id={{ row.coach.pk }}" style="color:var(--ink);font-weight:700;">Inspecter</a>
+                    ·
+                    <a href="{% url 'entraineur:detail' row.coach.pk %}" style="color:var(--text-2);font-weight:600;">Fiche</a>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <div class="dash-empty">Aucun entraîneur enregistré pour le moment.</div>
+      {% endif %}
+    </section>
+
+    <section class="dash-panel">
+      <div class="dash-panel-head">
+        <h2>{% icon "users" %}<span>Comptes utilisateurs YALLA</span></h2>
+        <span class="kpi-tag">{{ total_comptes }} compte{{ total_comptes|pluralize }}</span>
+      </div>
+      <div class="roles-strip">
+        {% for r in comptes_par_role %}
+          <div class="role-chip-card">
+            <span>{{ r.libelle }}</span>
+            <b>{{ r.total }}</b>
+          </div>
+        {% endfor %}
+      </div>
+    </section>
+  {% endif %}
+
+  {# =================== ACCÈS RAPIDES =================== #}
   <div class="dash-grid">
-    <a class="dash-card" href="{% url 'admin:index' %}">{% icon "shield" %}<b>Administration</b><small>Comptes, équipes, matchs : tout gérer</small></a>
-    <a class="dash-card" href="{% url 'joueurs:liste' %}">{% icon "users" %}<b>Joueurs</b><small>Vestiaire, penderie et casiers</small></a>
+    {% if est_admin %}
+      <a class="dash-card" href="{% url 'admin:index' %}">{% icon "shield" %}<b>Administration</b><small>Comptes, rôles et données Django</small></a>
+    {% endif %}
     <a class="dash-card" href="{% url 'entraineur:liste' %}">{% icon "clipboard" %}<b>Entraîneurs</b><small>Staff technique et encadrement</small></a>
-    <div class="dash-card is-soon">{% icon "calendar" %}<b>Séances</b><small>Bientôt</small></div>
-    <div class="dash-card is-soon">{% icon "binoculars" %}<b>Scouting</b><small>Bientôt</small></div>
+    {% if peut_gerer_composition %}
+      <a class="dash-card" href="{% url 'entraineur:composition' %}">{% icon "pitch" %}<b>Compo 11 FIFA</b><small>Feuille de match et dispositif</small></a>
+    {% endif %}
+    <a class="dash-card" href="{% url 'joueurs:liste' %}">{% icon "users" %}<b>Joueurs</b><small>Vestiaire et disponibilité</small></a>
   </div>
+
 </section>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  document.addEventListener("DOMContentLoaded", () => {
+    if (!window.gsap || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    gsap.from(".kpi-box", { y: 16, opacity: 0, duration: 0.4, stagger: 0.06, ease: "power2.out" });
+    gsap.from(".dash-panel", { y: 18, opacity: 0, duration: 0.42, stagger: 0.08, delay: 0.1, ease: "power2.out" });
+  });
+</script>
 {% endblock %}

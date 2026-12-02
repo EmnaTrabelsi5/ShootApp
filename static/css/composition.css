@@ -1,132 +1,1345 @@
-.composition-page { --comp-lime: #d4ff3a; --comp-green: #22c55e; padding-bottom: 48px; color: var(--text); }
-.composition-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; margin: 8px 0 24px; }
-.composition-eyebrow, .composition-kicker { margin: 0 0 6px; color: var(--comp-lime); font-size: 10px; font-weight: 800; letter-spacing: 1.4px; text-transform: uppercase; }
-.composition-heading h1 { font-family: var(--display); font-size: clamp(32px, 4vw, 48px); line-height: .98; text-transform: uppercase; letter-spacing: .3px; }
-.composition-heading h1 span { color: var(--comp-lime); }
-.composition-intro { color: var(--text-2); font-size: 13px; margin-top: 9px; }
-.composition-heading-actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
-.composition-new { flex: 0 0 auto; }
-.composition-delete { color: #fda4af; border-color: rgba(251,113,133,.3); }
-.composition-delete:hover { color: #fecdd3; border-color: rgba(251,113,133,.55); }
-.composition-layout { display: grid; grid-template-columns: minmax(0, 1fr) 310px; gap: 18px; align-items: start; }
-.composition-main, .composition-aside { display: grid; gap: 16px; min-width: 0; }
-.composition-panel { min-width: 0; padding: 20px; border: 1px solid var(--line); border-radius: 17px; background: linear-gradient(145deg, rgba(255,255,255,.07), rgba(255,255,255,.025)); box-shadow: 0 14px 40px rgba(0,0,0,.12); }
-.composition-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 18px; }
-.composition-panel-head h2 { font-family: var(--display); font-size: 22px; font-weight: 800; text-transform: uppercase; letter-spacing: .5px; }
-.composition-count { flex: 0 0 auto; padding: 6px 10px; border: 1px solid var(--line-2); border-radius: 999px; background: rgba(0,0,0,.16); color: var(--text-2); font-size: 10px; font-weight: 700; }
-.composition-fields { display: grid; grid-template-columns: 1.2fr .8fr 1fr; gap: 12px; }
-.composition-field { display: grid; gap: 7px; color: var(--text-2); font-size: 10px; font-weight: 800; letter-spacing: .7px; text-transform: uppercase; }
-.composition-field small { color: var(--muted); font-size: 9px; font-weight: 600; letter-spacing: 0; text-transform: none; }
-.composition-field input, .composition-field select, .composition-field textarea { width: 100%; min-width: 0; border: 1px solid var(--line-2); border-radius: 10px; outline: 0; background: rgba(0,0,0,.22); color: var(--text); font: 600 12px "Inter", sans-serif; letter-spacing: 0; padding: 11px 12px; text-transform: none; }
-.composition-field select { color-scheme: dark; }
-.composition-field option { background: #153223; color: #fff; }
-.composition-field textarea { resize: vertical; line-height: 1.5; }
-.composition-field input:focus, .composition-field select:focus, .composition-field textarea:focus { border-color: var(--comp-lime); box-shadow: 0 0 0 3px rgba(212,255,58,.12); }
-.composition-alert { margin-top: 16px; border: 1px solid rgba(251,191,36,.35); border-radius: 10px; background: rgba(251,191,36,.08); color: #fde68a; padding: 11px 13px; font-size: 12px; line-height: 1.5; }
-.composition-pitch-wrap { position: relative; margin: 18px auto 0; width: min(100%, 700px); }
-.composition-pitch { position: relative; overflow: hidden; min-height: 560px; border: 1px solid rgba(255,255,255,.45); border-radius: 14px; background: repeating-linear-gradient(0deg, transparent 0 79px, rgba(255,255,255,.035) 79px 158px), linear-gradient(90deg, rgba(255,255,255,.035) 50%, transparent 50%), linear-gradient(180deg, #176b3e, #0d4f31); background-size: 100% 158px, 100% 100%, 100% 100%; box-shadow: inset 0 0 45px rgba(0,0,0,.2); }
-.composition-pitch:before { content: ""; position: absolute; inset: 12px; border: 1px solid rgba(255,255,255,.38); border-radius: 3px; pointer-events: none; }
-.composition-pitch:after { content: ""; position: absolute; left: 12px; right: 12px; top: 50%; border-top: 1px solid rgba(255,255,255,.38); pointer-events: none; }
-.pitch-label { position: absolute; z-index: 1; left: 50%; transform: translateX(-50%); color: rgba(255,255,255,.74); font-size: 8px; font-weight: 800; letter-spacing: 1.3px; text-transform: uppercase; pointer-events: none; }
-.pitch-label-away { top: 8px; }
-.pitch-label-home { bottom: 8px; }
-.formation-slot { position: absolute; z-index: 2; width: clamp(104px, 20%, 132px); transform: translate(-50%, -50%); text-align: center; }
-.formation-slot-label { display: inline-block; margin-bottom: 4px; border-radius: 999px; background: rgba(5,20,12,.7); color: #c8f7d8; padding: 3px 7px; font-size: 8px; font-weight: 800; letter-spacing: .8px; text-transform: uppercase; }
-.formation-slot select { display: block; width: 100%; min-height: 31px; border: 1px solid rgba(255,255,255,.55); border-radius: 8px; background: rgba(8,28,18,.92); color: #fff; padding: 5px 6px; font: 600 9px "Inter", sans-serif; text-align: center; }
-.formation-slot select:focus { border-color: var(--comp-lime); outline: 2px solid rgba(212,255,58,.28); }
-.formation-slot select option { background: #143223; color: #fff; }
-.pitch-help, .bench-help { margin-top: 10px; color: var(--muted); font-size: 11px; line-height: 1.5; }
-.bench-panel { padding-bottom: 16px; }
-.bench-help { margin: -8px 0 14px; }
-.bench-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.bench-player { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 9px; border: 1px solid var(--line); border-radius: 10px; background: rgba(0,0,0,.13); cursor: pointer; transition: border-color .15s, background .15s; }
-.bench-player:hover { border-color: var(--line-2); background: rgba(255,255,255,.06); }
-.bench-player.is-selected { border-color: rgba(212,255,58,.55); background: rgba(212,255,58,.08); }
-.bench-player input { accent-color: var(--comp-lime); flex: 0 0 auto; }
-.bench-player span { min-width: 0; color: var(--text); font-size: 10px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bench-player small { display: block; color: var(--muted); font-size: 8px; font-weight: 600; margin-top: 3px; }
-.bench-player.is-unavailable { opacity: .48; cursor: not-allowed; }
-.composition-empty, .roster-empty { color: var(--muted); font-size: 11px; line-height: 1.55; }
-.details-panel .composition-panel-head { margin-bottom: 14px; }
-.role-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.notes-field { margin-top: 14px; }
-.composition-actions { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
-.composition-status { color: var(--muted); font-size: 11px; line-height: 1.5; }
-.composition-status.is-error { color: #fda4af; }
-.composition-status.is-success { color: #86efac; }
-.composition-actions button { flex: 0 0 auto; }
-.saved-compositions { display: grid; gap: 8px; }
-.saved-composition { display: flex; align-items: center; gap: 10px; padding: 10px; border: 1px solid var(--line); border-radius: 11px; background: rgba(0,0,0,.12); transition: border-color .15s, background .15s; }
-.saved-composition:hover, .saved-composition.is-active { border-color: rgba(212,255,58,.42); background: rgba(212,255,58,.06); }
-.saved-formation { min-width: 52px; border-radius: 7px; background: rgba(212,255,58,.12); color: var(--comp-lime); padding: 6px 4px; text-align: center; font-family: var(--display); font-size: 13px; font-weight: 800; }
-.saved-details { display: grid; min-width: 0; gap: 4px; }
-.saved-details strong { overflow: hidden; color: var(--text); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
-.saved-details small { color: var(--muted); font-size: 9px; }
-.saved-arrow { margin-left: auto; color: var(--muted); font-size: 20px; }
-.availability-list { display: grid; gap: 10px; margin-bottom: 14px; }
-.availability-list span { display: flex; align-items: center; gap: 8px; color: var(--text-2); font-size: 10px; font-weight: 600; }
-.availability-dot { width: 8px; height: 8px; border-radius: 50%; }
-.availability-dot.is-available { background: var(--comp-green); box-shadow: 0 0 0 3px rgba(34,197,94,.12); }
-.availability-dot.is-injured { background: #fb7185; box-shadow: 0 0 0 3px rgba(251,113,133,.12); }
-.composition-dialog { width: min(460px, calc(100vw - 32px)); max-width: none; padding: 0; overflow: hidden; border: 1px solid rgba(212,255,58,.38); border-radius: 22px; background: #10251a; color: #f0f7ef; box-shadow: 0 28px 100px rgba(0,0,0,.62), 0 0 60px rgba(34,197,94,.13); }
-.composition-dialog[open] { animation: confirmation-enter .32s cubic-bezier(.2,.8,.2,1) both; }
-.composition-dialog::backdrop { background: rgba(4,13,8,.76); backdrop-filter: blur(7px); animation: confirmation-backdrop .22s ease-out both; }
-.confirmation-card { position: relative; overflow: hidden; padding: 32px 32px 24px; text-align: center; background: radial-gradient(ellipse at 50% -18%, rgba(212,255,58,.13), transparent 58%), linear-gradient(145deg, rgba(255,255,255,.035), transparent 55%); }
-.confirmation-card::before { content: ""; position: absolute; top: 0; left: 12%; right: 12%; height: 1px; background: linear-gradient(90deg, transparent, rgba(212,255,58,.75), transparent); }
-.confirmation-icon { display: grid; width: 62px; height: 62px; margin: 0 auto 17px; place-items: center; border: 1px solid rgba(212,255,58,.42); border-radius: 19px; background: linear-gradient(145deg, rgba(212,255,58,.17), rgba(34,197,94,.08)); color: #d4ff3a; box-shadow: 0 0 0 7px rgba(212,255,58,.035), 0 10px 28px rgba(0,0,0,.25); animation: confirmation-glow 2.8s ease-in-out infinite; }
-.confirmation-icon svg { width: 27px; height: 27px; }
-.confirmation-kicker { margin: 0 0 9px; color: #b7dc6d; font-size: 9px; font-weight: 800; letter-spacing: 1.6px; text-transform: uppercase; }
-.confirmation-card h2 { margin: 0; color: #f4f8ef; font-family: var(--display); font-size: 27px; font-weight: 800; letter-spacing: .3px; line-height: 1.08; text-transform: uppercase; }
-.confirmation-description { max-width: 350px; margin: 12px auto 22px; color: rgba(231,241,231,.7); font-size: 12px; line-height: 1.65; }
-.confirmation-description strong { color: #d4ff3a; font-weight: 700; }
-.confirmation-actions { display: grid; grid-template-columns: 1fr 1.25fr; gap: 9px; }
-.confirmation-actions button { min-height: 44px; border-radius: 11px; font: 800 11px "Inter", sans-serif; transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease, background .18s ease; cursor: pointer; }
-.confirmation-actions button:hover { transform: translateY(-2px); }
-.confirmation-actions button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
-.confirmation-cancel { border: 1px solid rgba(255,255,255,.15); background: rgba(255,255,255,.045); color: #e5eee4; }
-.confirmation-cancel:hover { border-color: rgba(255,255,255,.28); background: rgba(255,255,255,.09); }
-.confirmation-submit { border: 1px solid rgba(212,255,58,.78); background: linear-gradient(120deg, #d4ff3a, #a5e632); color: #102013; box-shadow: 0 9px 24px rgba(153,219,43,.18), inset 0 1px rgba(255,255,255,.45); }
-.confirmation-submit:hover { box-shadow: 0 12px 30px rgba(153,219,43,.3), inset 0 1px rgba(255,255,255,.45); }
-.confirmation-submit:disabled { cursor: wait; opacity: .65; transform: none; }
-.confirmation-footnote { margin: 18px 0 0; color: rgba(231,241,231,.43); font-size: 9px; }
-.confirmation-footnote span { margin-right: 5px; color: #a7df37; font-size: 8px; }
-@keyframes confirmation-enter { from { opacity: 0; transform: translateY(12px) scale(.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
-@keyframes confirmation-backdrop { from { opacity: 0; } to { opacity: 1; } }
-@keyframes confirmation-glow { 0%, 100% { box-shadow: 0 0 0 7px rgba(212,255,58,.035), 0 10px 28px rgba(0,0,0,.25); } 50% { box-shadow: 0 0 0 10px rgba(212,255,58,.065), 0 10px 34px rgba(34,197,94,.14); } }
-@media (max-width: 1100px) {
-  .composition-layout { grid-template-columns: minmax(0, 1fr) 260px; gap: 12px; }
-  .composition-panel { padding: 16px; }
-  .composition-pitch { min-height: 510px; }
-  .bench-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* =========================================================
+   YALLA • Studio Composition Tactique (Style FIFA / EA FC)
+   Charte claire « Matin d'entraînement » + Terrain « Night Match »
+   ========================================================= */
+
+.composition-page {
+  --comp-ink: #15803d;
+  --comp-deep: #064326;
+  --comp-lime: #d4ff3a;
+  --comp-gold: #facc15;
+  padding-bottom: 56px;
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
 }
+
+/* ---------- En-tête ---------- */
+.composition-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 18px;
+  padding: 22px 26px;
+  border-radius: 22px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+}
+
+.composition-eyebrow,
+.composition-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 6px;
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+}
+
+.composition-heading h1 {
+  font-family: var(--display);
+  font-size: clamp(32px, 4vw, 48px);
+  font-weight: 800;
+  line-height: .95;
+  text-transform: uppercase;
+  letter-spacing: .2px;
+  color: var(--text);
+}
+
+.composition-heading h1 span {
+  background: linear-gradient(92deg, #0b6b3a, #16a34a 55%, #65a30d);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.composition-intro {
+  color: var(--text-2);
+  font-size: 13.5px;
+  margin-top: 8px;
+}
+
+.composition-heading-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.btn-sm {
+  height: 40px;
+  padding: 0 15px;
+  border-radius: 12px;
+  font-size: 13px;
+}
+
+.composition-delete {
+  background: #fff1f2;
+  color: #be123c;
+  border: 1px solid #fecdd3;
+}
+
+.composition-delete:hover {
+  background: #ffe4e6;
+  border-color: #fda4af;
+}
+
+/* ---------- Barre de configuration ---------- */
+.composition-panel {
+  min-width: 0;
+  padding: 20px 22px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.composition-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.composition-panel-head h2 {
+  font-family: var(--display);
+  font-size: 24px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: .4px;
+  color: var(--text);
+  line-height: 1;
+}
+
+.composition-count {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.composition-count.is-ready {
+  background: rgba(34, 197, 94, .12);
+  border-color: rgba(34, 197, 94, .35);
+  color: #15803d;
+}
+
+.composition-count.is-pending {
+  background: rgba(245, 158, 11, .12);
+  border-color: rgba(245, 158, 11, .35);
+  color: #b45309;
+}
+
+.composition-fields {
+  display: grid;
+  grid-template-columns: 1.25fr .85fr 1.1fr;
+  gap: 14px;
+}
+
+.composition-field {
+  display: grid;
+  gap: 6px;
+  color: var(--text-2);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .6px;
+  text-transform: uppercase;
+}
+
+.composition-field small {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.composition-field input,
+.composition-field select,
+.composition-field textarea {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--line-2);
+  border-radius: 11px;
+  outline: 0;
+  background: var(--surface-2);
+  color: var(--text);
+  font: 600 13px "Inter", sans-serif;
+  padding: 10px 12px;
+  transition: border-color .2s var(--ease), box-shadow .2s var(--ease), background .2s var(--ease);
+}
+
+.composition-field textarea {
+  resize: vertical;
+  line-height: 1.5;
+}
+
+.composition-field input:focus,
+.composition-field select:focus,
+.composition-field textarea:focus {
+  background: #fff;
+  border-color: #65a30d;
+  box-shadow: 0 0 0 4px rgba(132, 204, 22, .16);
+}
+
+.composition-alert {
+  margin-top: 14px;
+  border: 1px solid #fde68a;
+  border-radius: 12px;
+  background: #fffbeb;
+  color: #92400e;
+  padding: 11px 14px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+/* ---------- Barre tactique : Pilules de dispositifs ---------- */
+.tactic-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.formation-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.formation-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 13px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--line-2);
+  color: var(--text-2);
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: 16px;
+  letter-spacing: .6px;
+  transition: all .18s var(--ease);
+}
+
+.formation-pill small {
+  font-family: "Inter", sans-serif;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.formation-pill:hover {
+  border-color: var(--ink);
+  color: var(--text);
+  transform: translateY(-1px);
+}
+
+.formation-pill.is-active {
+  background: var(--comp-lime);
+  border-color: #84cc16;
+  color: #071108;
+  box-shadow: 0 8px 18px -8px rgba(132, 204, 22, .8);
+}
+
+.formation-pill.is-active small {
+  color: rgba(7, 17, 8, .7);
+}
+
+.pitch-quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.quick-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 10px;
+  background: #fff;
+  border: 1px solid var(--line-2);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 700;
+  transition: all .18s var(--ease);
+}
+
+.quick-btn:hover {
+  border-color: var(--ink);
+  background: var(--surface-2);
+}
+
+.quick-btn-accent {
+  background: #0f2118;
+  border-color: #0f2118;
+  color: var(--comp-lime);
+}
+
+.quick-btn-accent:hover {
+  background: #173526;
+  color: #fff;
+}
+
+/* ---------- Bannière de sélection active ---------- */
+.selection-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 14px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #0f2118;
+  color: #fff;
+  border: 1px solid var(--comp-lime);
+  box-shadow: 0 10px 24px -10px rgba(132, 204, 22, .5);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.selection-banner strong {
+  color: var(--comp-lime);
+}
+
+.selection-banner button {
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, .14);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.selection-banner button:hover {
+  background: rgba(255, 255, 255, .25);
+}
+
+/* ---------- Grille principale Studio ---------- */
+.composition-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(340px, .95fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.composition-main,
+.composition-aside {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+}
+
+/* ---------- LE TERRAIN FIFA ---------- */
+.composition-pitch-wrap {
+  position: relative;
+  margin-top: 16px;
+  padding: 14px;
+  border-radius: 24px;
+  background: linear-gradient(160deg, #052e19, #094526);
+  border: 2px solid rgba(16, 48, 30, .18);
+  box-shadow: 0 28px 60px -26px rgba(6, 67, 38, .65), inset 0 0 40px rgba(0, 0, 0, .4);
+}
+
+.composition-pitch {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  aspect-ratio: 4 / 4.75;
+  min-height: 620px;
+  border: 2px solid rgba(255, 255, 255, .36);
+  border-radius: 16px;
+  background:
+    radial-gradient(ellipse 90% 65% at 50% 42%, rgba(212, 255, 58, .12), transparent 68%),
+    repeating-linear-gradient(
+      180deg,
+      rgba(255, 255, 255, .04) 0 8.333%,
+      rgba(0, 0, 0, .06) 8.333% 16.666%
+    ),
+    linear-gradient(180deg, #166534 0%, #15803d 50%, #14532d 100%);
+  box-shadow: inset 0 0 60px rgba(0, 0, 0, .35);
+  user-select: none;
+}
+
+.pitch-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  color: rgba(255, 255, 255, .36);
+}
+
+.pitch-label {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 3px 12px;
+  border-radius: 999px;
+  background: rgba(7, 17, 8, .58);
+  border: 1px solid rgba(255, 255, 255, .18);
+  color: rgba(255, 255, 255, .86);
+  font-family: var(--display);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.pitch-label-away {
+  top: 10px;
+}
+
+.pitch-label-home {
+  bottom: 10px;
+}
+
+/* ---------- SLOTS & CARTES FIFA SUR LE TERRAIN ---------- */
+.fut-slot {
+  position: absolute;
+  z-index: 5;
+  transform: translate(-50%, -50%);
+  width: 96px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  cursor: pointer;
+}
+
+.fut-slot:hover {
+  z-index: 15;
+}
+
+/* Carte FIFA vide (emplacement à remplir) */
+.fut-empty-card {
+  width: 80px;
+  height: 102px;
+  border-radius: 15px 15px 26px 26px;
+  border: 2px dashed rgba(255, 255, 255, .52);
+  background:
+    radial-gradient(circle at 50% 30%, rgba(212, 255, 58, .12), transparent 65%),
+    rgba(7, 17, 8, .48);
+  backdrop-filter: blur(6px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  color: #fff;
+  box-shadow: 0 12px 24px -10px rgba(0, 0, 0, .55);
+  transition: transform .2s var(--ease), border-color .2s var(--ease), box-shadow .2s var(--ease), background .2s var(--ease);
+}
+
+.fut-slot:hover .fut-empty-card,
+.fut-slot.is-drag-over .fut-empty-card {
+  transform: translateY(-4px) scale(1.06);
+  border-color: var(--comp-lime);
+  border-style: solid;
+  background: rgba(15, 33, 24, .82);
+  box-shadow: 0 0 0 3px rgba(212, 255, 58, .35), 0 18px 32px -10px rgba(0, 0, 0, .75);
+}
+
+.fut-slot.is-target-hint .fut-empty-card {
+  border-color: var(--comp-lime);
+  border-style: solid;
+  animation: futPulse 1.4s infinite;
+}
+
+@keyframes futPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(212, 255, 58, .55); }
+  50% { box-shadow: 0 0 0 10px rgba(212, 255, 58, 0); }
+}
+
+.fut-empty-plus {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: rgba(212, 255, 58, .18);
+  border: 1px solid rgba(212, 255, 58, .55);
+  color: var(--comp-lime);
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.fut-empty-role {
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: 15px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: #fff;
+}
+
+.fut-empty-cta {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, .7);
+  text-transform: uppercase;
+  letter-spacing: .5px;
+}
+
+/* Carte FIFA remplie (Ultimate Team Shield) */
+.fut-card {
+  position: relative;
+  width: 92px;
+  padding: 6px 6px 8px;
+  border-radius: 15px 15px 24px 24px;
+  background:
+    linear-gradient(155deg, var(--c), color-mix(in srgb, var(--c) 54%, #06120a)) top / 100% 56px no-repeat,
+    linear-gradient(180deg, #132c1e, #08150d);
+  border: 1.5px solid color-mix(in srgb, var(--c) 75%, rgba(255, 255, 255, .45));
+  box-shadow: 0 16px 28px -10px rgba(0, 0, 0, .78), inset 0 1px 0 rgba(255, 255, 255, .35);
+  color: #fff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  cursor: grab;
+  transition: transform .2s var(--ease), border-color .2s var(--ease), box-shadow .2s var(--ease);
+}
+
+.fut-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 56px;
+  border-radius: 14px 14px 0 0;
+  background: repeating-linear-gradient(115deg, rgba(255, 255, 255, .11) 0 7px, transparent 7px 15px);
+  pointer-events: none;
+}
+
+.fut-card:active {
+  cursor: grabbing;
+}
+
+.fut-slot:hover .fut-card,
+.fut-slot.is-drag-over .fut-card {
+  transform: translateY(-5px) scale(1.06);
+  border-color: var(--comp-lime);
+  box-shadow: 0 0 0 2px rgba(212, 255, 58, .55), 0 22px 36px -10px rgba(0, 0, 0, .88);
+}
+
+.fut-slot.is-selected .fut-card,
+.fut-slot.is-selected .fut-empty-card {
+  transform: translateY(-5px) scale(1.06);
+  border-color: var(--comp-gold);
+  box-shadow: 0 0 0 3px var(--comp-gold), 0 0 24px rgba(250, 204, 21, .7);
+}
+
+.fut-card.is-dragging {
+  opacity: .42;
+  transform: scale(.94);
+}
+
+.fut-card-head {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 3px;
+  font-family: var(--display);
+  font-weight: 800;
+  line-height: 1;
+}
+
+.fut-num {
+  font-size: 18px;
+  color: #fff;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, .55);
+}
+
+.fut-pos-badge {
+  font-size: 10.5px;
+  letter-spacing: .6px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(7, 17, 8, .55);
+  border: 1px solid rgba(255, 255, 255, .35);
+  color: #fff;
+}
+
+.fut-pos-badge.is-mismatch {
+  background: var(--amber);
+  color: #111;
+  border-color: #fff;
+}
+
+.fut-avatar {
+  position: relative;
+  z-index: 3;
+  width: 44px;
+  height: 44px;
+  margin-top: 2px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: #0f2118;
+  border: 2.5px solid #fff;
+  box-shadow: 0 6px 14px rgba(0, 0, 0, .5);
+  display: grid;
+  place-items: center;
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: 16px;
+  color: var(--comp-lime);
+}
+
+.fut-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.fut-name {
+  margin-top: 5px;
+  width: 100%;
+  padding: 2px 3px 0;
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: 13.5px;
+  letter-spacing: .3px;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #fff;
+}
+
+.fut-sub {
+  font-size: 9.5px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, .66);
+  line-height: 1.15;
+}
+
+/* Badges Capitaine / Penalty / CF & Bouton Retirer */
+.fut-roles {
+  position: absolute;
+  top: -8px;
+  left: -6px;
+  z-index: 6;
+  display: flex;
+  gap: 3px;
+}
+
+.fut-pip {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: 11px;
+  border: 1.5px solid #071108;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, .5);
+}
+
+.fut-pip.is-cap { background: var(--comp-gold); color: #111; }
+.fut-pip.is-pen { background: var(--comp-lime); color: #071108; }
+.fut-pip.is-fk  { background: #38bdf8; color: #082f49; }
+
+.fut-remove {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  z-index: 8;
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--red);
+  color: #fff;
+  border: 1.5px solid #fff;
+  font-size: 12px;
+  font-weight: 900;
+  opacity: 0;
+  transform: scale(.75);
+  transition: opacity .15s, transform .15s;
+}
+
+.fut-slot:hover .fut-remove {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.pitch-help,
+.bench-help {
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* ---------- DOCK VESTIAIRE (Cartes FIFA sélectionnables) ---------- */
+.vestiaire-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.vestiaire-search {
+  flex: 1 1 150px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--line-2);
+}
+
+.vestiaire-search svg {
+  width: 15px;
+  height: 15px;
+  color: var(--muted);
+}
+
+.vestiaire-search input {
+  width: 100%;
+  border: 0;
+  background: none;
+  outline: none;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.pos-filter-tabs {
+  display: flex;
+  gap: 4px;
+}
+
+.pos-tab {
+  height: 32px;
+  padding: 0 9px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: 13px;
+  color: var(--text-2);
+  transition: all .15s;
+}
+
+.pos-tab.is-active {
+  background: #0f2118;
+  border-color: #0f2118;
+  color: var(--comp-lime);
+}
+
+.fut-roster-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 10px;
+  max-height: 430px;
+  overflow-y: auto;
+  padding: 6px 4px 6px 2px;
+}
+
+/* Mini Carte FIFA dans le vestiaire */
+.roster-fut-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 15px;
+  padding: 8px 8px 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  background:
+    linear-gradient(155deg, var(--c), color-mix(in srgb, var(--c) 62%, #000)) top / 100% 48px no-repeat,
+    #fff;
+  border: 1px solid var(--line-2);
+  box-shadow: 0 10px 22px -16px rgba(16, 48, 30, .45);
+  cursor: pointer;
+  transition: transform .18s var(--ease), box-shadow .18s var(--ease), border-color .18s var(--ease);
+}
+
+.roster-fut-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 48px;
+  background: repeating-linear-gradient(115deg, rgba(255, 255, 255, .12) 0 7px, transparent 7px 14px);
+  pointer-events: none;
+}
+
+.roster-fut-card:hover {
+  transform: translateY(-3px);
+  border-color: color-mix(in srgb, var(--c) 65%, transparent);
+  box-shadow: 0 16px 28px -14px color-mix(in srgb, var(--c) 45%, transparent);
+}
+
+.roster-fut-card.is-selected {
+  border: 2px solid #ca8a04;
+  box-shadow: 0 0 0 3px rgba(250, 204, 21, .35);
+}
+
+.roster-fut-card.is-on-pitch {
+  opacity: .58;
+  background:
+    linear-gradient(155deg, #64748b, #334155) top / 100% 48px no-repeat,
+    #f8fafc;
+}
+
+.roster-fut-card.is-unavailable {
+  opacity: .45;
+  cursor: not-allowed;
+}
+
+.rfc-top {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: #fff;
+  font-family: var(--display);
+  font-weight: 800;
+}
+
+.rfc-num {
+  font-size: 20px;
+  line-height: 1;
+}
+
+.rfc-pos {
+  font-size: 11px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, .22);
+  border: 1px solid rgba(255, 255, 255, .42);
+}
+
+.rfc-av {
+  position: relative;
+  z-index: 3;
+  width: 44px;
+  height: 44px;
+  margin-top: 2px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: #0f2118;
+  border: 2.5px solid #fff;
+  box-shadow: 0 6px 14px -4px rgba(0, 0, 0, .35);
+  display: grid;
+  place-items: center;
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: 15px;
+  color: var(--comp-lime);
+}
+
+.rfc-av img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.rfc-name {
+  margin-top: 6px;
+  width: 100%;
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: 15px;
+  line-height: 1.05;
+  text-transform: uppercase;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rfc-meta {
+  margin-top: 2px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.rfc-tag {
+  margin-top: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: .4px;
+  background: rgba(21, 128, 61, .1);
+  color: #15803d;
+}
+
+.rfc-tag.is-pitch {
+  background: rgba(15, 33, 24, .1);
+  color: var(--text);
+}
+
+.rfc-tag.is-bench {
+  background: rgba(59, 130, 246, .12);
+  color: #1d4ed8;
+}
+
+.rfc-tag.is-out {
+  background: #ffe4e6;
+  color: #be123c;
+}
+
+/* ---------- BANC DES REMPLAÇANTS ---------- */
+.bench-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
+  gap: 10px;
+  min-height: 76px;
+  padding: 10px;
+  border-radius: 14px;
+  background: var(--surface-2);
+  border: 1.5px dashed var(--line-2);
+  transition: border-color .2s, background .2s;
+}
+
+.bench-grid.is-drag-over {
+  border-color: #65a30d;
+  background: rgba(212, 255, 58, .15);
+}
+
+.bench-card {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--c);
+  cursor: pointer;
+  transition: transform .15s var(--ease), border-color .15s var(--ease), box-shadow .15s var(--ease);
+}
+
+.bench-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 18px -12px rgba(16, 48, 30, .4);
+}
+
+.bench-card.is-selected {
+  border-color: #84cc16;
+  background: rgba(212, 255, 58, .12);
+}
+
+.bench-card.is-unavailable {
+  opacity: .48;
+  cursor: not-allowed;
+}
+
+.bench-av {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--c) 14%, #fff);
+  border: 1.5px solid color-mix(in srgb, var(--c) 55%, transparent);
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: 13px;
+  color: var(--c);
+}
+
+.bench-av img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.bench-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.bench-name {
+  font-weight: 700;
+  font-size: 12.5px;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bench-meta {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.bench-action {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  display: grid;
+  place-items: center;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-weight: 800;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
+.bench-action:hover {
+  background: var(--comp-lime);
+  color: #071108;
+}
+
+.composition-empty,
+.roster-empty {
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+/* ---------- Rôles clés, Sauvegardes, Actions ---------- */
+.role-fields {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.notes-field {
+  margin-top: 14px;
+}
+
+.composition-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 16px 20px;
+  border-radius: 18px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+}
+
+.composition-status {
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.composition-status.is-error {
+  color: #be123c;
+}
+
+.composition-status.is-success {
+  color: #15803d;
+}
+
+.saved-compositions {
+  display: grid;
+  gap: 8px;
+}
+
+.saved-composition {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-2);
+  transition: border-color .15s, background .15s, transform .15s;
+}
+
+.saved-composition:hover,
+.saved-composition.is-active {
+  border-color: #84cc16;
+  background: rgba(212, 255, 58, .15);
+  transform: translateX(2px);
+}
+
+.saved-formation {
+  min-width: 54px;
+  border-radius: 8px;
+  background: #0f2118;
+  color: var(--comp-lime);
+  padding: 6px 5px;
+  text-align: center;
+  font-family: var(--display);
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.saved-details {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.saved-details strong {
+  overflow: hidden;
+  color: var(--text);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.saved-details small {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.saved-arrow {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 20px;
+}
+
+/* ---------- Modal Sélecteur de Carte FIFA ---------- */
+.fifa-picker-dialog {
+  width: min(720px, calc(100vw - 28px));
+  max-width: none;
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid rgba(16, 48, 30, .18);
+  border-radius: 24px;
+  background: #fff;
+  color: var(--text);
+  box-shadow: 0 34px 90px -20px rgba(6, 67, 38, .48);
+}
+
+.fifa-picker-dialog::backdrop {
+  background: rgba(15, 33, 24, .55);
+  backdrop-filter: blur(6px);
+}
+
+.fifa-picker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 22px;
+  background: linear-gradient(120deg, #064326, #0b6b3a);
+  color: #fff;
+}
+
+.fifa-picker-head p {
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 1.3px;
+  text-transform: uppercase;
+  color: var(--comp-lime);
+}
+
+.fifa-picker-head h3 {
+  font-family: var(--display);
+  font-size: 26px;
+  font-weight: 800;
+  text-transform: uppercase;
+  line-height: 1.05;
+}
+
+.fifa-picker-close {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, .14);
+  color: #fff;
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.fifa-picker-close:hover {
+  background: rgba(255, 255, 255, .26);
+}
+
+.fifa-picker-body {
+  padding: 18px 22px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.fifa-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
+  gap: 12px;
+  max-height: 55vh;
+  overflow-y: auto;
+  padding: 4px 2px;
+}
+
+/* ---------- Modal suppression (conservée & accessible) ---------- */
+.composition-dialog {
+  width: min(460px, calc(100vw - 32px));
+  max-width: none;
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid rgba(212, 255, 58, .38);
+  border-radius: 22px;
+  background: #10251a;
+  color: #f0f7ef;
+  box-shadow: 0 28px 100px rgba(0, 0, 0, .62), 0 0 60px rgba(34, 197, 94, .13);
+}
+
+.composition-dialog::backdrop {
+  background: rgba(4, 13, 8, .76);
+  backdrop-filter: blur(7px);
+}
+
+.confirmation-card {
+  position: relative;
+  overflow: hidden;
+  padding: 32px 32px 24px;
+  text-align: center;
+  background: radial-gradient(ellipse at 50% -18%, rgba(212, 255, 58, .13), transparent 58%), linear-gradient(145deg, rgba(255, 255, 255, .035), transparent 55%);
+}
+
+.confirmation-icon {
+  display: grid;
+  width: 62px;
+  height: 62px;
+  margin: 0 auto 17px;
+  place-items: center;
+  border: 1px solid rgba(212, 255, 58, .42);
+  border-radius: 19px;
+  background: linear-gradient(145deg, rgba(212, 255, 58, .17), rgba(34, 197, 94, .08));
+  color: #d4ff3a;
+}
+
+.confirmation-icon svg {
+  width: 27px;
+  height: 27px;
+}
+
+.confirmation-kicker {
+  margin: 0 0 9px;
+  color: #b7dc6d;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 1.6px;
+  text-transform: uppercase;
+}
+
+.confirmation-card h2 {
+  margin: 0;
+  color: #f4f8ef;
+  font-family: var(--display);
+  font-size: 27px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.confirmation-description {
+  max-width: 350px;
+  margin: 12px auto 22px;
+  color: rgba(231, 241, 231, .75);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.confirmation-description strong {
+  color: #d4ff3a;
+}
+
+.confirmation-actions {
+  display: grid;
+  grid-template-columns: 1fr 1.25fr;
+  gap: 9px;
+}
+
+.confirmation-actions button {
+  min-height: 44px;
+  border-radius: 11px;
+  font: 800 12px "Inter", sans-serif;
+  cursor: pointer;
+}
+
+.confirmation-cancel {
+  border: 1px solid rgba(255, 255, 255, .15);
+  background: rgba(255, 255, 255, .06);
+  color: #e5eee4;
+}
+
+.confirmation-submit {
+  border: 1px solid rgba(212, 255, 58, .78);
+  background: linear-gradient(120deg, #d4ff3a, #a5e632);
+  color: #102013;
+}
+
+.confirmation-footnote {
+  margin: 18px 0 0;
+  color: rgba(231, 241, 231, .45);
+  font-size: 10px;
+}
+
+@media (max-width: 1160px) {
+  .composition-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (max-width: 760px) {
-  .composition-heading { align-items: flex-start; flex-direction: column; }
-  .composition-heading-actions { flex-wrap: wrap; }
-  .composition-layout { grid-template-columns: 1fr; }
-  .composition-aside { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .composition-fields { grid-template-columns: 1fr 1fr; }
-  .composition-fields .composition-field:first-child { grid-column: 1 / -1; }
-  .composition-pitch { min-height: 480px; }
-  .formation-slot { width: min(23%, 116px); }
-  .formation-slot select { font-size: 8px; }
-}
-@media (max-width: 520px) {
-  .composition-aside { grid-template-columns: 1fr; }
-  .composition-fields, .role-fields { grid-template-columns: 1fr; }
-  .composition-fields .composition-field:first-child { grid-column: auto; }
-  .composition-panel-head { align-items: flex-start; }
-  .composition-count { font-size: 9px; }
-  .composition-pitch { min-height: 440px; }
-  .formation-slot { width: 28%; }
-  .formation-slot-label { font-size: 7px; padding: 2px 5px; }
-  .formation-slot select { min-height: 28px; padding: 3px; }
-  .bench-grid { grid-template-columns: 1fr 1fr; }
-  .composition-actions { align-items: stretch; flex-direction: column; }
-  .composition-actions .btn { justify-content: center; }
-  .confirmation-card { padding: 28px 22px 22px; }
-  .confirmation-card h2 { font-size: 24px; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .composition-dialog[open], .composition-dialog::backdrop, .confirmation-icon { animation: none; }
-  .confirmation-actions button { transition: none; }
+  .composition-fields,
+  .role-fields {
+    grid-template-columns: 1fr;
+  }
+  .composition-pitch {
+    min-height: 520px;
+  }
+  .fut-slot {
+    width: 78px;
+  }
+  .fut-card,
+  .fut-empty-card {
+    width: 76px;
+  }
+  .fut-avatar {
+    width: 34px;
+    height: 34px;
+    font-size: 13px;
+  }
+  .fut-name {
+    font-size: 11.5px;
+  }
 }

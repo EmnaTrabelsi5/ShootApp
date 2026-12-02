@@ -213,13 +213,20 @@ def _fiche_joueur(j):
         "id": j.pk,
         "prenom": j.prenom,
         "nom": j.nom,
+        "nom_complet": f"{j.prenom} {j.nom}".strip(),
+        "initiales": f"{(j.prenom or ' ')[0]}{(j.nom or ' ')[0]}".strip().upper() or "JR",
         "numero": j.numero_maillot,
         "poste": j.poste,
+        "poste_css": j.poste_css,
         "poste_label": j.get_poste_display(),
         "statut": j.statut,
+        "statut_css": j.statut_css,
         "statut_label": j.get_statut_display(),
         "age": j.age,
         "pied": j.get_pied_fort_display() if j.pied_fort else "",
+        "taille": j.taille_cm,
+        "poids": str(j.poids_kg) if j.poids_kg is not None else "",
+        "photo_url": j.photo.url if j.photo else "",
     }
 
 

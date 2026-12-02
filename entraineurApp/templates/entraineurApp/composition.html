@@ -2,81 +2,147 @@
 {% load static footlab %}
 
 {% block title %}Composition tactique • {{ equipe.nom }} • YALLA{% endblock %}
+{% block body_class %}page-simple{% endblock %}
+{% block nav_joueurs_current %}{% endblock %}
 {% block nav_composition %}active{% endblock %}
+
 {% block extra_css %}
-  <link rel="stylesheet" href="{% static 'css/composition.css' %}?v=1.1">
+  <link rel="stylesheet" href="{% static 'css/composition.css' %}?v=2.0">
 {% endblock %}
 
 {% block content %}
 <section class="composition-page">
   <header class="composition-heading">
     <div>
-      <p class="composition-eyebrow">Espace entraîneur principal · {{ equipe.nom }}</p>
+      <p class="composition-eyebrow"><span class="live-dot"></span> Espace entraîneur principal · {{ equipe.nom }}</p>
       <h1>Composition <span>tactique</span></h1>
-      <p class="composition-intro">Préparez votre onze, choisissez vos remplaçants et dessinez votre plan de jeu.</p>
+      <p class="composition-intro">Glissez les cartes sur le terrain ou cliquez sur un poste pour composer votre onze FIFA et votre banc.</p>
     </div>
     <div class="composition-heading-actions">
-      <a class="btn btn-ghost composition-new" href="{% url 'entraineur:composition' %}?nouvelle=1">
-        <span aria-hidden="true">＋</span> Nouvelle composition
+      <a class="btn btn-ghost btn-sm composition-new" href="{% url 'entraineur:composition' %}?nouvelle=1">
+        {% icon "plus" 16 %}<span>Nouvelle composition</span>
       </a>
       {% if composition_active %}
         <form method="post" action="{% url 'entraineur:supprimer_composition' composition_active.pk %}" data-delete-composition>
           {% csrf_token %}
-          <button class="btn btn-ghost composition-delete" type="submit">Supprimer</button>
+          <button class="btn btn-ghost btn-sm composition-delete" type="submit">
+            {% icon "trash" 16 %}<span>Supprimer</span>
+          </button>
         </form>
       {% endif %}
+      <button id="composition-save-top" class="btn btn-primary btn-sm" type="button">
+        <span class="btn-ic">{% icon "check" 15 %}</span>
+        <span>Enregistrer</span>
+      </button>
     </div>
   </header>
 
-  <div class="composition-layout">
-    <section class="composition-main">
-      <div class="composition-panel">
-        <div class="composition-panel-head">
-          <div>
-            <p class="composition-kicker">Feuille de match</p>
-            <h2>Construisez votre onze</h2>
-          </div>
-          <span class="composition-count">{{ nb_joueurs }} joueur{{ nb_joueurs|pluralize }} au vestiaire</span>
-        </div>
+  {# Barre de configuration globale #}
+  <section class="composition-panel">
+    <div class="composition-panel-head">
+      <div>
+        <p class="composition-kicker">Feuille de match · {{ equipe.nom }}</p>
+        <h2>Construisez votre onze</h2>
+      </div>
+      <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+        <span id="titulaires-count" class="composition-count is-pending">0 / 11 titulaires</span>
+        <span class="composition-count">{{ nb_joueurs }} joueur{{ nb_joueurs|pluralize }} au vestiaire</span>
+      </div>
+    </div>
 
-        <div class="composition-fields">
-          <label class="composition-field">
-            <span>Nom de la composition</span>
-            <input id="composition-name" type="text" maxlength="120" value="{% if composition_active %}{{ composition_active.nom }}{% else %}Feuille de Match Principale{% endif %}" placeholder="Ex. Plan A — championnat">
-          </label>
-          <label class="composition-field">
-            <span>Dispositif</span>
-            <select id="composition-formation">
-              {% for formation in donnees.dispositifs %}
-                <option value="{{ formation.value }}" {% if composition_active.dispositif == formation.value %}selected{% endif %}>{{ formation.value }}{% if formation.nom %} · {{ formation.nom }}{% endif %}</option>
-              {% endfor %}
-            </select>
-          </label>
-          <label class="composition-field">
-            <span>Match concerné <small>(facultatif)</small></span>
-            <select id="composition-match">
-              <option value="">Aucun match associé</option>
-              {% for match in matchs %}
-                <option value="{{ match.pk }}" {% if composition_active.match_id == match.pk %}selected{% endif %}>
-                  {{ match.date_heure|date:"d/m/Y H:i" }} · {{ match.equipe_domicile.nom }} – {{ match.equipe_exterieur.nom }}
-                </option>
-              {% endfor %}
-            </select>
-          </label>
-        </div>
+    <div class="composition-fields">
+      <label class="composition-field">
+        <span>Nom de la composition</span>
+        <input id="composition-name" type="text" maxlength="120" value="{% if composition_active %}{{ composition_active.nom }}{% else %}Feuille de Match Principale{% endif %}" placeholder="Ex. Plan A — championnat">
+      </label>
+      <label class="composition-field">
+        <span>Dispositif</span>
+        <select id="composition-formation">
+          {% for formation in donnees.dispositifs %}
+            <option value="{{ formation.value }}" {% if composition_active.dispositif == formation.value %}selected{% endif %}>{{ formation.value }}{% if formation.nom %} · {{ formation.nom }}{% endif %}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="composition-field">
+        <span>Match concerné <small>(facultatif)</small></span>
+        <select id="composition-match">
+          <option value="">Aucun match associé</option>
+          {% for match in matchs %}
+            <option value="{{ match.pk }}" {% if composition_active.match_id == match.pk %}selected{% endif %}>
+              {{ match.date_heure|date:"d/m/Y H:i" }} · {{ match.equipe_domicile.nom }} – {{ match.equipe_exterieur.nom }}
+            </option>
+          {% endfor %}
+        </select>
+      </label>
+    </div>
 
-        {% if nb_joueurs < 11 %}
-          <div class="composition-alert" role="status">Il faut au moins 11 joueurs dans votre vestiaire pour enregistrer une composition. Ajoutez des joueurs avant de continuer.</div>
-        {% endif %}
-
-        <div class="composition-pitch-wrap">
-          <div class="pitch-label pitch-label-away">{{ equipe.nom }}</div>
-          <div id="composition-pitch" class="composition-pitch" aria-label="Terrain et onze titulaire"></div>
-          <div class="pitch-label pitch-label-home">Votre onze de départ</div>
-        </div>
-        <p class="pitch-help">Choisissez un joueur par poste. Le gardien est placé dans la cage ; un joueur ne peut être sélectionné qu’une fois.</p>
+    <div class="tactic-strip">
+      <div class="formation-pills" id="formation-pills" aria-label="Dispositifs rapides">
+        {% for formation in donnees.dispositifs %}
+          <button type="button" class="formation-pill {% if composition_active.dispositif == formation.value or not composition_active and formation.value == '4-3-3' %}is-active{% endif %}" data-formation="{{ formation.value }}">
+            <span>{{ formation.value }}</span>
+            {% if formation.nom %}<small>{{ formation.nom }}</small>{% endif %}
+          </button>
+        {% endfor %}
       </div>
 
+      <div class="pitch-quick-actions">
+        <button type="button" id="btn-auto-fill" class="quick-btn quick-btn-accent" title="Compléter automatiquement les 11 postes avec les joueurs disponibles">
+          {% icon "user-check" 15 %}<span>Auto-11 FIFA</span>
+        </button>
+        <button type="button" id="btn-clear-pitch" class="quick-btn" title="Retirer tous les joueurs du terrain">
+          {% icon "x" 15 %}<span>Vider</span>
+        </button>
+      </div>
+    </div>
+
+    {% if nb_joueurs < 11 %}
+      <div class="composition-alert" role="status">Il faut au moins 11 joueurs disponibles dans votre vestiaire pour enregistrer une composition complète.</div>
+    {% endif %}
+
+    <div id="selection-banner" class="selection-banner" hidden>
+      <span id="selection-banner-text">Carte sélectionnée</span>
+      <button type="button" id="btn-cancel-selection">Annuler (Échap)</button>
+    </div>
+  </section>
+
+  <div class="composition-layout">
+    {# =================== COLONNE GAUCHE : TERRAIN FIFA + BANC + CONSIGNES =================== #}
+    <section class="composition-main">
+      <div class="composition-panel">
+        <div class="composition-pitch-wrap">
+          <div class="pitch-label pitch-label-away" id="pitch-header-label">{{ equipe.nom }} · {{ composition_active.dispositif|default:"4-3-3" }}</div>
+          <div id="composition-pitch" class="composition-pitch" aria-label="Terrain et onze titulaire">
+            <svg class="pitch-svg" viewBox="0 0 400 475" preserveAspectRatio="none" aria-hidden="true">
+              <g fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="16" y="16" width="368" height="443" rx="4"/>
+                <line x1="16" y1="237.5" x2="384" y2="237.5"/>
+                <circle cx="200" cy="237.5" r="44"/>
+                <circle cx="200" cy="237.5" r="2.5" fill="currentColor"/>
+                <rect x="98" y="16" width="204" height="68"/>
+                <rect x="148" y="16" width="104" height="24"/>
+                <path d="M 164 84 A 40 40 0 0 0 236 84"/>
+                <circle cx="200" cy="60" r="2.2" fill="currentColor"/>
+                <rect x="176" y="8" width="48" height="8"/>
+                <rect x="98" y="391" width="204" height="68"/>
+                <rect x="148" y="435" width="104" height="24"/>
+                <path d="M 164 391 A 40 40 0 0 1 236 391"/>
+                <circle cx="200" cy="415" r="2.2" fill="currentColor"/>
+                <rect x="176" y="459" width="48" height="8"/>
+                <path d="M 16 26 A 10 10 0 0 0 26 16"/>
+                <path d="M 374 16 A 10 10 0 0 0 384 26"/>
+                <path d="M 16 449 A 10 10 0 0 1 26 459"/>
+                <path d="M 374 459 A 10 10 0 0 1 384 449"/>
+              </g>
+            </svg>
+            <div id="pitch-slots-layer"></div>
+          </div>
+          <div class="pitch-label pitch-label-home">Votre onze de départ ▲ Sens d'attaque</div>
+        </div>
+        <p class="pitch-help">Cliquez sur une carte du terrain pour choisir ou remplacer un joueur, ou glissez directement une carte du vestiaire sur le poste souhaité.</p>
+      </div>
+
+      {# BANC DES REMPLAÇANTS #}
       <div class="composition-panel bench-panel">
         <div class="composition-panel-head">
           <div>
@@ -85,11 +151,12 @@
           </div>
           <span id="bench-count" class="composition-count">0 / 9 sélectionnés</span>
         </div>
-        <p class="bench-help">Sélectionnez jusqu’à 9 remplaçants disponibles dans votre effectif.</p>
+        <p class="bench-help">Cliquez sur un remplaçant ou glissez une carte depuis le vestiaire (max 9 remplaçants).</p>
         <div id="composition-bench" class="bench-grid"></div>
         <div id="bench-empty" class="composition-empty" hidden>Aucun joueur disponible en dehors du onze.</div>
       </div>
 
+      {# RÔLES & CONSIGNES #}
       <div class="composition-panel details-panel">
         <div class="composition-panel-head">
           <div>
@@ -99,15 +166,15 @@
         </div>
         <div class="composition-fields role-fields">
           <label class="composition-field">
-            <span>Capitaine</span>
+            <span>Capitaine (C)</span>
             <select id="composition-captain"><option value="">À désigner</option></select>
           </label>
           <label class="composition-field">
-            <span>Tireur de penalty</span>
+            <span>Tireur de penalty (P)</span>
             <select id="composition-penalty"><option value="">À désigner</option></select>
           </label>
           <label class="composition-field">
-            <span>Tireur de coup franc</span>
+            <span>Tireur de coup franc (CF)</span>
             <select id="composition-free-kick"><option value="">À désigner</option></select>
           </label>
         </div>
@@ -127,7 +194,34 @@
       </div>
     </section>
 
+    {# =================== COLONNE DROITE : CARTES DU VESTIAIRE & FEUILLES =================== #}
     <aside class="composition-aside">
+      <section class="composition-panel roster-panel">
+        <div class="composition-panel-head">
+          <div>
+            <p class="composition-kicker">Cartes Joueurs FIFA</p>
+            <h2>Vestiaire</h2>
+          </div>
+          <span class="composition-count" id="roster-avail-count">{{ nb_joueurs }}</span>
+        </div>
+
+        <div class="vestiaire-tools">
+          <div class="vestiaire-search">
+            {% icon "search" %}
+            <input id="roster-search" type="search" placeholder="Nom ou numéro...">
+          </div>
+          <div class="pos-filter-tabs" id="roster-pos-tabs">
+            <button type="button" class="pos-tab is-active" data-pos="ALL">Tous</button>
+            <button type="button" class="pos-tab" data-pos="GB">GB</button>
+            <button type="button" class="pos-tab" data-pos="DEF">DEF</button>
+            <button type="button" class="pos-tab" data-pos="MIL">MIL</button>
+            <button type="button" class="pos-tab" data-pos="ATT">ATT</button>
+          </div>
+        </div>
+
+        <div id="vestiaire-cards" class="fut-roster-grid"></div>
+      </section>
+
       <section class="composition-panel roster-panel">
         <div class="composition-panel-head">
           <div>
@@ -153,24 +247,32 @@
           <p class="roster-empty">Aucune feuille enregistrée pour le moment. Votre première composition apparaîtra ici.</p>
         {% endif %}
       </section>
-
-      <section class="composition-panel roster-panel">
-        <div class="composition-panel-head">
-          <div>
-            <p class="composition-kicker">Effectif</p>
-            <h2>Disponibilité</h2>
-          </div>
-        </div>
-        <div class="availability-list">
-          <span><i class="availability-dot is-available"></i> Disponible</span>
-          <span><i class="availability-dot is-injured"></i> Blessé ou dispensé</span>
-        </div>
-        <p class="roster-empty">Seuls les joueurs disponibles peuvent être placés sur la feuille de match.</p>
-      </section>
     </aside>
   </div>
 
   <form hidden aria-hidden="true">{% csrf_token %}</form>
+
+  {# Modal FIFA pour sélectionner la carte d'un joueur pour un poste #}
+  <dialog id="fifa-picker-dialog" class="fifa-picker-dialog" aria-labelledby="fifa-picker-title">
+    <div class="fifa-picker-head">
+      <div>
+        <p id="fifa-picker-kicker">Sélection de carte FIFA</p>
+        <h3 id="fifa-picker-title">Choisir un joueur</h3>
+      </div>
+      <button type="button" class="fifa-picker-close" id="fifa-picker-close" aria-label="Fermer">×</button>
+    </div>
+    <div class="fifa-picker-body">
+      <div class="vestiaire-tools" style="margin-bottom:0;">
+        <div class="vestiaire-search">
+          {% icon "search" %}
+          <input id="picker-search" type="search" placeholder="Filtrer par nom ou numéro...">
+        </div>
+        <button type="button" id="picker-clear-slot" class="btn btn-ghost btn-sm" hidden>Libérer ce poste</button>
+      </div>
+      <div id="fifa-picker-grid" class="fifa-picker-grid"></div>
+    </div>
+  </dialog>
+
   {% if composition_active %}
     <dialog id="delete-composition-dialog" class="composition-dialog" aria-labelledby="delete-composition-title" aria-describedby="delete-composition-description">
       <div class="confirmation-card">
@@ -197,12 +299,12 @@
 {% endblock %}
 
 {% block extra_js %}
-  <script src="{% static 'js/composition.js' %}?v=1.1" defer></script>
+  <script src="{% static 'js/composition.js' %}?v=2.0" defer></script>
   <script>
     document.addEventListener("DOMContentLoaded", () => {
       if (!window.gsap || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-      gsap.from(".composition-heading", { y: 16, autoAlpha: 0, duration: 0.45, ease: "power2.out" });
-      gsap.from(".composition-panel", { y: 14, autoAlpha: 0, duration: 0.4, stagger: 0.07, delay: 0.08, ease: "power2.out" });
+      gsap.from(".composition-heading", { y: 14, autoAlpha: 0, duration: 0.4, ease: "power2.out" });
+      gsap.from(".composition-panel", { y: 12, autoAlpha: 0, duration: 0.38, stagger: 0.06, delay: 0.05, ease: "power2.out" });
     });
   </script>
 {% endblock %}

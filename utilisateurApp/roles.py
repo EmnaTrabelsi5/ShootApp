@@ -27,8 +27,8 @@ def est_president(user):
 
 
 def a_acces_dashboard(user):
-    """Admin et Président ont accès au tableau de bord."""
-    return user.is_authenticated and (est_admin(user) or est_president(user))
+    """Admin, Président et Entraîneur ont accès au tableau de bord de performance."""
+    return user.is_authenticated and (est_admin(user) or est_president(user) or est_entraineur(user))
 
 
 def est_entraineur(user):
@@ -36,13 +36,13 @@ def est_entraineur(user):
 
 
 def peut_voir_entraineurs(user):
-    """Admin, Président ou Entraîneur (notamment principal) peuvent consulter les entraîneurs."""
-    return user.is_authenticated and (a_acces_dashboard(user) or est_entraineur(user))
+    """Admin, Président ou Entraîneur peuvent consulter les entraîneurs."""
+    return user.is_authenticated and (est_admin(user) or est_president(user) or est_entraineur(user))
 
 
 def peut_gerer_entraineurs(user):
     """Créer, réaffecter ou supprimer un entraîneur : réservé à l'Admin et au Président."""
-    return user.is_authenticated and a_acces_dashboard(user)
+    return user.is_authenticated and (est_admin(user) or est_president(user))
 
 
 def peut_gerer_joueurs(user):
