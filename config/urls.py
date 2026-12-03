@@ -26,8 +26,12 @@ urlpatterns = [
     path('joueurs/', include('joueurApp.urls')),
     path('entraineurs/', include('entraineurApp.urls')),
     path('competition/', include('competitionApp.urls')),
+    path('seances/', include('training.urls')),
+    path('equipes/', include('equipeApp.urls')),
+    path('presidents/', include('presidentApp.urls')),
     path('', include('utilisateurApp.urls')),
     path('', views.accueil, name='accueil'),
+    path('scout/', include('scoutApp.urls')),
 ]
 
 if settings.DEBUG:
