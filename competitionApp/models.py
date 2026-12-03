@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.core.validators import MaxValueValidator
 from django.db import models
 from django.urls import reverse
 from django.utils import timezone
@@ -63,6 +64,8 @@ class Match(models.Model):
         blank=True,
         related_name="matchs_valides",
     )
+    # Date et heure de la validation (rempli automatiquement, jamais par un formulaire)
+    date_validation = models.DateTimeField(null=True, blank=True, verbose_name="date de validation")
 
     class Meta:
         verbose_name = "match"
@@ -85,6 +88,37 @@ class Match(models.Model):
     def est_valide(self):
         """Un match est validé quand un utilisateur a validé son résultat final."""
         return self.valide_par_id is not None
+
+    @property
+    def peut_etre_valide(self):
+        """Le résultat se valide une seule fois, quand le match est terminé."""
+        return self.statut == self.Statut.TERMINE and not self.est_valide
+
+    def marquer_valide(self, utilisateur):
+        """Enregistre QUI a validé et QUAND (la vue appelle ensuite save())."""
+        self.valide_par = utilisateur
+        self.date_validation = timezone.now()
+
+    def annuler_validation(self):
+        """Déverrouille le match (réservé à l'Admin). Le score saisi est conservé."""
+        self.valide_par = None
+        self.date_validation = None
+        self.save()
+
+    def score_selon_evenements(self):
+        """Score calculé à partir des événements « But » et « Penalty » (penalty marqué).
+        Sert à pré-remplir le formulaire de validation : le staff confirme ou corrige."""
+        types_buts = [EvenementMatch.TypeEvenement.BUT, EvenementMatch.TypeEvenement.PENALTY]
+        buts = self.evenements.filter(type_evenement__in=types_buts)
+        return (
+            buts.filter(equipe_id=self.equipe_domicile_id).count(),
+            buts.filter(equipe_id=self.equipe_exterieur_id).count(),
+        )
+
+    @property
+    def accepte_statistiques(self):
+        """Les statistiques se saisissent après le match (« Terminé »), avant la validation."""
+        return self.statut == self.Statut.TERMINE and not self.est_valide
 
     @property
     def accepte_evenements(self):
@@ -230,6 +264,79 @@ class EvenementMatch(models.Model):
                 )
         elif self.joueur_entrant_id:
             erreurs["joueur_entrant"] = "Le joueur entrant est réservé aux remplacements."
+
+        if erreurs:
+            raise ValidationError(erreurs)
+
+
+class StatistiqueMatch(models.Model):
+    """Statistiques collectives d'UNE équipe pour UN match (saisies par le staff).
+
+    Match 1 --possède-- 0..2 StatistiqueMatch ; Equipe 1 --obtient-- 0..* StatistiqueMatch.
+    Les buts et les cartons ne sont pas stockés ici : ils existent déjà
+    (score du match et événements). Les stocker deux fois créerait des incohérences.
+    """
+
+    match = models.ForeignKey(Match, on_delete=models.CASCADE, related_name="statistiques")
+    equipe = models.ForeignKey(
+        "equipeApp.Equipe", on_delete=models.CASCADE, related_name="statistiques_matchs"
+    )
+    # Valeurs maximales : on refuse les valeurs impossibles (fautes de frappe)
+    possession = models.PositiveSmallIntegerField(
+        validators=[MaxValueValidator(100)], help_text="En pourcentage (0 à 100)"
+    )
+    tirs = models.PositiveSmallIntegerField(validators=[MaxValueValidator(99)])
+    tirs_cadres = models.PositiveSmallIntegerField(
+        validators=[MaxValueValidator(99)], verbose_name="tirs cadrés"
+    )
+    passes = models.PositiveSmallIntegerField(validators=[MaxValueValidator(2000)])
+    passes_reussies = models.PositiveSmallIntegerField(
+        validators=[MaxValueValidator(2000)], verbose_name="passes réussies"
+    )
+    corners = models.PositiveSmallIntegerField(validators=[MaxValueValidator(50)])
+    fautes = models.PositiveSmallIntegerField(validators=[MaxValueValidator(99)])
+
+    class Meta:
+        verbose_name = "statistique de match"
+        verbose_name_plural = "statistiques de match"
+        ordering = ["match", "equipe"]
+        constraints = [
+            # Une seule ligne de statistiques par couple (match, équipe)
+            models.UniqueConstraint(fields=["match", "equipe"], name="statistique_unique_match_equipe"),
+        ]
+
+    def __str__(self):
+        return f"Statistiques {self.equipe} - {self.match}"
+
+    @property
+    def precision_tirs(self):
+        """Pourcentage de tirs cadrés (None s'il n'y a eu aucun tir)."""
+        return round(self.tirs_cadres * 100 / self.tirs) if self.tirs else None
+
+    @property
+    def precision_passes(self):
+        """Pourcentage de passes réussies (None s'il n'y a eu aucune passe)."""
+        return round(self.passes_reussies * 100 / self.passes) if self.passes else None
+
+    def clean(self):
+        """Règles métier d'UNE ligne. La règle « possession totale = 100 % » concerne
+        les DEUX équipes : elle est vérifiée dans la vue de saisie."""
+        erreurs = {}
+
+        if self.tirs is not None and self.tirs_cadres is not None and self.tirs_cadres > self.tirs:
+            erreurs["tirs_cadres"] = "Il ne peut pas y avoir plus de tirs cadrés que de tirs."
+        if self.passes is not None and self.passes_reussies is not None and self.passes_reussies > self.passes:
+            erreurs["passes_reussies"] = "Il ne peut pas y avoir plus de passes réussies que de passes."
+
+        if self.match_id and self.equipe_id:
+            # Erreurs générales (sans champ) : match et équipe ne sont pas dans le formulaire
+            if self.equipe_id not in [self.match.equipe_domicile_id, self.match.equipe_exterieur_id]:
+                raise ValidationError(f"L'équipe {self.equipe} ne joue pas ce match.")
+            if not self.match.accepte_statistiques:
+                raise ValidationError(
+                    "Les statistiques se saisissent pour un match « Terminé » "
+                    "dont le résultat n'est pas encore validé."
+                )
 
         if erreurs:
             raise ValidationError(erreurs)

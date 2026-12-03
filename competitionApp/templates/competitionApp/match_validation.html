@@ -1,0 +1,81 @@
+{% extends "competitionApp/base_matchs.html" %}
+{% load static footlab %}
+
+{% block titre %}Valider le résultat{% endblock %}
+
+{% block contenu %}
+<div style="max-width: 860px; margin: 0 auto 20px;">
+  <a href="{% url 'competitionApp:match_detail' match.pk %}" class="btn btn-ghost" style="font-size: 13.5px;">
+    {% icon "arrow-left" %}
+    <span>Retour au détail du match</span>
+  </a>
+</div>
+
+<div class="form-card">
+  <header style="margin-bottom: 26px;">
+    <p class="eyebrow" style="margin-bottom: 6px;">Gestion des matchs · {{ match.competition.nom }}</p>
+    <h1 style="font-family: var(--display); font-weight: 800; font-size: 38px; text-transform: uppercase; line-height: 1;">
+      Valider le résultat
+    </h1>
+    <p style="color: var(--muted); font-size: 15px; margin-top: 6px;">
+      {{ match.date_heure|date:"l d F Y · H:i" }} · {{ match.lieu|default:"Lieu à définir" }}
+    </p>
+  </header>
+
+  <form method="post" novalidate>
+    {% csrf_token %}
+
+    {% if form.non_field_errors %}
+      <div class="form-alert" role="alert" style="margin-bottom: 22px;">
+        {% icon "alert" %}
+        <div>{% for error in form.non_field_errors %}<div>{{ error }}</div>{% endfor %}</div>
+      </div>
+    {% endif %}
+
+    {# Saisie du score : une colonne par équipe, comme sur un tableau d'affichage #}
+    <div class="validation-score">
+      <div class="validation-equipe">
+        {% include "competitionApp/_ecusson.html" with equipe=match.equipe_domicile size="lg" %}
+        <label class="form-label" for="{{ form.score_domicile.id_for_label }}">{{ match.equipe_domicile.nom }} <small>(domicile)</small></label>
+        {{ form.score_domicile }}
+        {% for error in form.score_domicile.errors %}
+          <span class="form-error">{% icon "alert" %} {{ error }}</span>
+        {% endfor %}
+      </div>
+
+      <span class="validation-tiret" aria-hidden="true">-</span>
+
+      <div class="validation-equipe">
+        {% include "competitionApp/_ecusson.html" with equipe=match.equipe_exterieur size="lg" %}
+        <label class="form-label" for="{{ form.score_exterieur.id_for_label }}">{{ match.equipe_exterieur.nom }} <small>(extérieur)</small></label>
+        {{ form.score_exterieur }}
+        {% for error in form.score_exterieur.errors %}
+          <span class="form-error">{% icon "alert" %} {{ error }}</span>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="validation-infos">
+      <p>
+        {% icon "activity" %}
+        <span>D'après les événements enregistrés (buts et penalties) :
+          <b>{{ score_evenements.0 }} - {{ score_evenements.1 }}</b>.
+          Corrigez le score s'il manque un événement (par exemple un but contre son camp).</span>
+      </p>
+      <p>
+        {% icon "lock" %}
+        <span>Après validation, le match, son score et ses événements ne pourront plus être modifiés ni supprimés.
+          Seul un administrateur pourra annuler la validation.</span>
+      </p>
+    </div>
+
+    <div class="form-actions">
+      <a class="btn btn-ghost" href="{% url 'competitionApp:match_detail' match.pk %}">Annuler</a>
+      <button type="submit" class="btn btn-primary">
+        <span class="btn-ic">{% icon "check" %}</span>
+        <span>Valider le résultat</span>
+      </button>
+    </div>
+  </form>
+</div>
+{% endblock %}

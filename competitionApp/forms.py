@@ -1,6 +1,8 @@
 from django import forms
 
-from .models import Competition, EvenementMatch, Match
+from equipeApp.models import Equipe
+
+from .models import Competition, EvenementMatch, Match, StatistiqueMatch
 
 
 class CompetitionForm(forms.ModelForm):
@@ -69,3 +71,70 @@ class EvenementMatchForm(forms.ModelForm):
             "joueur_entrant": "Joueur entrant",
             "minute_additionnelle": "Temps additionnel (minutes)",
         }
+
+
+
+class ValidationResultatForm(forms.Form):
+    """Saisie du score final + validation en une seule étape.
+
+    C'est un formulaire simple (forms.Form) et non un ModelForm : un ModelForm
+    relancerait Match.clean(), c'est-à-dire les règles de PLANIFICATION (équipes
+    inscrites, période de la compétition...), qui ne concernent pas la saisie du score.
+    valide_par et date_validation ne sont pas dans le formulaire : la vue les remplit."""
+
+    score_domicile = forms.IntegerField(min_value=0, max_value=99)
+    score_exterieur = forms.IntegerField(min_value=0, max_value=99)
+
+    def __init__(self, *args, match=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        if match is not None:
+            self.fields["score_domicile"].label = f"Buts de {match.equipe_domicile}"
+            self.fields["score_exterieur"].label = f"Buts de {match.equipe_exterieur}"
+
+
+class StatistiqueMatchForm(forms.ModelForm):
+    """Statistiques d'UNE équipe. La page de saisie affiche ce formulaire deux fois
+    (une fois par équipe, avec un préfixe différent) pour tout enregistrer d'un coup."""
+
+    class Meta:
+        model = StatistiqueMatch
+        fields = ["possession", "tirs", "tirs_cadres", "passes", "passes_reussies", "corners", "fautes"]
+        labels = {
+            "possession": "Possession (%)",
+            "tirs": "Tirs",
+            "tirs_cadres": "Tirs cadrés",
+            "passes": "Passes",
+            "passes_reussies": "Passes réussies",
+            "corners": "Corners",
+            "fautes": "Fautes",
+        }
+        widgets = {nom: forms.NumberInput(attrs={"min": 0}) for nom in fields}
+
+
+class ComparateurForm(forms.Form):
+    """Critères du comparateur (formulaire envoyé en GET : l'URL peut être partagée)."""
+
+    equipe_a = forms.ModelChoiceField(queryset=Equipe.objects.order_by("nom"), label="Équipe A")
+    equipe_b = forms.ModelChoiceField(queryset=Equipe.objects.order_by("nom"), label="Équipe B")
+    competition = forms.ModelChoiceField(
+        queryset=Competition.objects.all(), required=False,
+        empty_label="Toutes les compétitions", label="Compétition",
+    )
+    date_debut = forms.DateField(
+        required=False, label="Du", widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")
+    )
+    date_fin = forms.DateField(
+        required=False, label="Au", widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")
+    )
+
+    def clean(self):
+        cleaned_data = super().clean()
+        equipe_a = cleaned_data.get("equipe_a")
+        equipe_b = cleaned_data.get("equipe_b")
+        date_debut = cleaned_data.get("date_debut")
+        date_fin = cleaned_data.get("date_fin")
+        if equipe_a and equipe_b and equipe_a == equipe_b:
+            self.add_error("equipe_b", "Choisissez deux équipes différentes.")
+        if date_debut and date_fin and date_fin < date_debut:
+            self.add_error("date_fin", "La date de fin doit être après la date de début.")
+        return cleaned_data

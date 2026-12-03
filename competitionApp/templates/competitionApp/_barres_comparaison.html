@@ -1,0 +1,23 @@
+{% load footlab %}
+{# Barres « face à face » réutilisées dans le détail d'un match et dans le comparateur.      #}
+{# Variables : lignes (liste de construire_ligne()), nom_a, nom_b                            #}
+<div class="duel-liste">
+  {% for ligne in lignes %}
+  <div class="duel-ligne">
+    <div class="duel-entete">
+      <span class="duel-valeur {% if ligne.meilleur == 'a' %}is-best{% endif %}">
+        {% if ligne.valeur_a is None %}–{% else %}{{ ligne.valeur_a }}{{ ligne.unite }}{% endif %}
+      </span>
+      <span class="duel-libelle">{{ ligne.libelle }}</span>
+      <span class="duel-valeur {% if ligne.meilleur == 'b' %}is-best{% endif %}">
+        {% if ligne.valeur_b is None %}–{% else %}{{ ligne.valeur_b }}{{ ligne.unite }}{% endif %}
+      </span>
+    </div>
+    <div class="duel-barre" role="img"
+         aria-label="{{ ligne.libelle }} : {{ nom_a }} {{ ligne.valeur_a|default_if_none:'–' }}{{ ligne.unite }}, {{ nom_b }} {{ ligne.valeur_b|default_if_none:'–' }}{{ ligne.unite }}">
+      <span class="duel-barre-a" style="width: {{ ligne.part_a }}%;"></span>
+      <span class="duel-barre-b" style="width: {{ ligne.part_b }}%;"></span>
+    </div>
+  </div>
+  {% endfor %}
+</div>

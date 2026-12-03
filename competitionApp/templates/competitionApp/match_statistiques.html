@@ -1,0 +1,81 @@
+{% extends "competitionApp/base_matchs.html" %}
+{% load static footlab %}
+
+{% block titre %}Statistiques du match{% endblock %}
+
+{% block contenu %}
+<div style="max-width: 860px; margin: 0 auto 20px;">
+  <a href="{% url 'competitionApp:match_detail' match.pk %}" class="btn btn-ghost" style="font-size: 13.5px;">
+    {% icon "arrow-left" %}
+    <span>Retour au détail du match</span>
+  </a>
+</div>
+
+<div class="form-card">
+  <header style="margin-bottom: 26px;">
+    <p class="eyebrow" style="margin-bottom: 6px;">Gestion des matchs · {{ match.competition.nom }}</p>
+    <h1 style="font-family: var(--display); font-weight: 800; font-size: 38px; text-transform: uppercase; line-height: 1;">
+      Statistiques du match
+    </h1>
+    <p style="color: var(--muted); font-size: 15px; margin-top: 6px;">
+      Saisissez les statistiques des deux équipes. La possession totale doit faire 100 %.
+    </p>
+  </header>
+
+  <form method="post" novalidate>
+    {% csrf_token %}
+
+    {# Erreurs générales des deux formulaires #}
+    {% if form_domicile.non_field_errors or form_exterieur.non_field_errors %}
+      <div class="form-alert" role="alert" style="margin-bottom: 22px;">
+        {% icon "alert" %}
+        <div>
+          {% for error in form_domicile.non_field_errors %}<div>{{ error }}</div>{% endfor %}
+          {% for error in form_exterieur.non_field_errors %}<div>{{ error }}</div>{% endfor %}
+        </div>
+      </div>
+    {% endif %}
+
+    <table class="stats-saisie">
+      <thead>
+        <tr>
+          <th scope="col">
+            {% include "competitionApp/_ecusson.html" with equipe=match.equipe_domicile %}
+            <span>{{ match.equipe_domicile.nom }}</span>
+          </th>
+          <th scope="col" class="stats-saisie-libelle">Statistique</th>
+          <th scope="col">
+            {% include "competitionApp/_ecusson.html" with equipe=match.equipe_exterieur %}
+            <span>{{ match.equipe_exterieur.nom }}</span>
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for champ_domicile, champ_exterieur in lignes_saisie %}
+        <tr>
+          <td>
+            <label class="sr-only" for="{{ champ_domicile.id_for_label }}">{{ champ_domicile.label }} {{ match.equipe_domicile.nom }}</label>
+            {{ champ_domicile }}
+            {% for error in champ_domicile.errors %}<span class="form-error">{% icon "alert" %} {{ error }}</span>{% endfor %}
+          </td>
+          <th scope="row" class="stats-saisie-libelle">{{ champ_domicile.label }}</th>
+          <td>
+            <label class="sr-only" for="{{ champ_exterieur.id_for_label }}">{{ champ_exterieur.label }} {{ match.equipe_exterieur.nom }}</label>
+            {{ champ_exterieur }}
+            {% for error in champ_exterieur.errors %}<span class="form-error">{% icon "alert" %} {{ error }}</span>{% endfor %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <div class="form-actions">
+      <a class="btn btn-ghost" href="{% url 'competitionApp:match_detail' match.pk %}">Annuler</a>
+      <button type="submit" class="btn btn-primary">
+        <span class="btn-ic">{% icon "check" %}</span>
+        <span>Enregistrer les statistiques</span>
+      </button>
+    </div>
+  </form>
+</div>
+{% endblock %}

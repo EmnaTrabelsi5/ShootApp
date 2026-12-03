@@ -1,5 +1,5 @@
 {% extends "competitionApp/base_matchs.html" %}
-{% load static footlab %}
+{% load static footlab l10n %}
 
 {% block titre %}{{ match.equipe_domicile.nom }} vs {{ match.equipe_exterieur.nom }}{% endblock %}
 
@@ -10,8 +10,16 @@
     <span>Retour au calendrier</span>
   </a>
 
-  {% if peut_gerer and not match.est_valide %}
-  <div style="display: flex; gap: 8px;">
+  <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+    {# Valider : Staff / Admin, uniquement pour un match « Terminé » non validé #}
+    {% if peut_gerer and match.peut_etre_valide %}
+    <a class="btn btn-primary" href="{% url 'competitionApp:match_validation' match.pk %}">
+      <span class="btn-ic">{% icon "check" %}</span>
+      <span>Valider le résultat</span>
+    </a>
+    {% endif %}
+
+    {% if peut_gerer and not match.est_valide %}
     <a class="btn btn-ghost" href="{% url 'competitionApp:match_update' match.pk %}">
       {% icon "pencil" %}
       <span>Modifier le match</span>
@@ -20,8 +28,16 @@
       {% icon "trash" %}
       <span>Supprimer</span>
     </a>
+    {% endif %}
+
+    {# Annuler la validation : Admin uniquement (est_admin vient du context processor) #}
+    {% if est_admin and match.est_valide %}
+    <a class="btn btn-ghost" href="{% url 'competitionApp:match_annuler_validation' match.pk %}">
+      {% icon "lock" %}
+      <span>Annuler la validation</span>
+    </a>
+    {% endif %}
   </div>
-  {% endif %}
 </div>
 
 {# =================== SCOREBOARD HERO =================== #}
@@ -49,9 +65,9 @@
 
     <div class="scoreboard-center">
       {% if match.score_domicile is not None and match.score_exterieur is not None %}
-        <div class="scoreboard-display">{{ match.score_domicile }} - {{ match.score_exterieur }}</div>
+        <div class="scoreboard-display led-panneau"><span class="led-chiffre">{{ match.score_domicile }}</span><span class="led-sep">:</span><span class="led-chiffre">{{ match.score_exterieur }}</span></div>
       {% else %}
-        <div class="scoreboard-display" style="font-size: 32px; color: var(--muted); padding: 14px 28px;">VS</div>
+        <div class="scoreboard-display led-panneau led-vs">VS</div>
       {% endif %}
       <span style="font-weight: 700; color: var(--muted); font-size: 13px;">{{ match.date_heure|date:"H:i" }} (Tunis)</span>
     </div>
@@ -69,13 +85,147 @@
     <span>{% icon "calendar" %} {{ match.date_heure|date:"l d F Y" }}</span>
     <span>{% icon "map-pin" %} {{ match.lieu|default:"Lieu à définir" }}</span>
     {% if match.est_valide %}
-      <span class="badge-valide">{% icon "check" %} Résultat validé par {{ match.valide_par }}</span>
+      <span class="badge-valide">{% icon "check" %} Résultat validé par {{ match.valide_par }}{% if match.date_validation %} le {{ match.date_validation|date:"d/m/Y à H:i" }}{% endif %}</span>
+      <a href="{% url 'competitionApp:competition_detail' match.competition.pk %}?onglet=classement" style="color: var(--ink); font-weight: 700;">
+        {% icon "trophy" %} Voir le classement
+      </a>
+    {% elif match.statut == "TERMINE" %}
+      <span style="color: var(--muted);">{% icon "activity" %} Match terminé : résultat en attente de validation</span>
     {% else %}
       <span style="color: var(--muted);">{% icon "activity" %} Résultat non encore validé</span>
     {% endif %}
   </div>
 </section>
 
+{# =================== ONGLETS : Résumé · Statistiques · Événements =================== #}
+{# L'onglet est un paramètre d'URL (?onglet=...) : la vue choisit quoi afficher, sans JavaScript. #}
+<nav class="onglets" id="onglets-match" data-garder-position aria-label="Sections du match">
+  <a href="?onglet=resume" class="onglet {% if onglet == 'resume' %}is-active{% endif %}" {% if onglet == 'resume' %}aria-current="page"{% endif %}>{% icon "flag" %}<span>Résumé</span></a>
+  <a href="?onglet=statistiques" class="onglet {% if onglet == 'statistiques' %}is-active{% endif %}" {% if onglet == 'statistiques' %}aria-current="page"{% endif %}>{% icon "activity" %}<span>Statistiques</span></a>
+  <a href="?onglet=evenements" class="onglet {% if onglet == 'evenements' %}is-active{% endif %}" {% if onglet == 'evenements' %}aria-current="page"{% endif %}>{% icon "timer" %}<span>Événements</span><span class="onglet-nb">{{ evenements|length }}</span></a>
+</nav>
+
+{% if onglet == "resume" %}
+{# ---------- RÉSUMÉ : frise 0' → 90' + faits du match ---------- #}
+<section class="classement-card" aria-label="Résumé du match">
+  <div class="timeline-head">
+    <h3 class="timeline-title">{% icon "flag" %}<span>Le match en un coup d'œil</span></h3>
+  </div>
+
+  {% if frise.reperes %}
+  {% localize off %}
+  <div class="frise">
+    <div class="frise-equipe">{{ match.equipe_domicile.nom }}</div>
+    <div class="frise-piste">
+      <span class="frise-mi-temps" style="left: {% if frise.duree == 120 %}37.5{% else %}50{% endif %}%;" title="Mi-temps"></span>
+      {% for r in frise.reperes %}
+        <span class="frise-repere {{ r.cote }} type-{{ r.type }}" style="left: {{ r.position }}%;" title="{{ r.titre }}">{{ r.symbole }}</span>
+      {% endfor %}
+    </div>
+    <div class="frise-equipe">{{ match.equipe_exterieur.nom }}</div>
+    <div class="frise-graduations"><span>0'</span><span>45'</span><span>{{ frise.duree }}'</span></div>
+  </div>
+  {% endlocalize %}
+  <p class="frise-legende">
+    <span class="frise-repere type-but">B</span> But
+    <span class="frise-repere type-pen">P</span> Penalty
+    <span class="frise-repere type-cj"></span> Carton jaune
+    <span class="frise-repere type-cr"></span> Carton rouge
+    <span class="frise-repere type-remp">⇄</span> Remplacement
+  </p>
+  {% else %}
+    <p style="color: var(--muted); font-size: 14px;">Aucun but, carton ou remplacement enregistré pour l'instant.</p>
+  {% endif %}
+
+  {% if faits %}
+  <div class="faits">
+    {% for fait in faits %}
+      <article class="fait">
+        <span class="fait-titre">{{ fait.titre }}</span>
+        <p>{{ fait.texte }}</p>
+      </article>
+    {% endfor %}
+  </div>
+  {% elif match.score_domicile is None %}
+    <p class="form-help" style="margin-top: 12px;">Les faits du match apparaîtront dès que le score sera connu.</p>
+  {% endif %}
+</section>
+
+{% elif onglet == "statistiques" %}
+{# ---------- STATISTIQUES : radar + barres, ou écart à la moyenne de la saison ---------- #}
+<section class="classement-card" aria-label="Statistiques du match">
+  <div class="timeline-head">
+    <h3 class="timeline-title">{% icon "activity" %}<span>Statistiques du match</span></h3>
+    <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
+      {% if comparaison_match %}
+      <div class="segment" id="vue-stats" data-garder-position role="group" aria-label="Affichage des statistiques">
+        <a href="?onglet=statistiques" class="{% if vue_stats == 'match' %}is-active{% endif %}">Ce match</a>
+        <a href="?onglet=statistiques&amp;vue=moyenne" class="{% if vue_stats == 'moyenne' %}is-active{% endif %}">Écart à leur moyenne</a>
+      </div>
+      {% endif %}
+      {% if peut_gerer and match.accepte_statistiques %}
+        <a class="btn btn-ghost" href="{% url 'competitionApp:match_statistiques' match.pk %}" style="font-size: 13px;">
+          {% icon "pencil" %}
+          <span>{% if comparaison_match %}Modifier les statistiques{% else %}Saisir les statistiques{% endif %}</span>
+        </a>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if comparaison_match and vue_stats == "match" %}
+    <div class="stats-duo">
+      {% include "competitionApp/_radar.html" with nom_a=match.equipe_domicile.nom nom_b=match.equipe_exterieur.nom %}
+      <div>
+        <div class="duel-equipes">
+          <span>{{ match.equipe_domicile.nom }}</span>
+          <span>{{ match.equipe_exterieur.nom }}</span>
+        </div>
+        {% include "competitionApp/_barres_comparaison.html" with lignes=comparaison_match nom_a=match.equipe_domicile.nom nom_b=match.equipe_exterieur.nom %}
+      </div>
+    </div>
+  {% elif comparaison_match %}
+    <p class="form-help" style="margin-bottom: 14px;">
+      Chaque chiffre de ce match comparé à la moyenne de l'équipe sur la saison {{ saison_match }}
+      de la compétition (matchs validés, sans compter celui-ci).
+    </p>
+    <div class="ecarts">
+      {% for bloc in ecarts %}
+        <article class="ecart-carte">
+          <header>
+            {% include "competitionApp/_ecusson.html" with equipe=bloc.equipe %}
+            <strong>{{ bloc.equipe.nom }}</strong>
+            <small>moyenne sur {{ bloc.nb_matchs }} match{{ bloc.nb_matchs|pluralize }}</small>
+          </header>
+          {% if bloc.nb_matchs %}
+          <table class="ecart-table">
+            <thead><tr><th scope="col">Indicateur</th><th scope="col">Ce match</th><th scope="col">Moyenne</th><th scope="col">Écart</th></tr></thead>
+            <tbody>
+              {% for l in bloc.lignes %}
+              <tr>
+                <td>{{ l.libelle }}</td>
+                <td>{{ l.valeur|default_if_none:"—" }}{% if l.valeur is not None %}{{ l.unite }}{% endif %}</td>
+                <td>{{ l.moyenne|default_if_none:"—" }}{% if l.moyenne is not None %}{{ l.unite }}{% endif %}</td>
+                <td class="ecart-{{ l.sens|default:'egal' }}">{% if l.ecart is None %}—{% else %}{% if l.ecart > 0 %}+{% endif %}{{ l.ecart }}{% endif %}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+          {% else %}
+            <p style="color: var(--muted); font-size: 14px;">Pas encore d'autre match validé avec statistiques cette saison : pas de moyenne à comparer.</p>
+          {% endif %}
+        </article>
+      {% endfor %}
+    </div>
+    <p class="form-help" style="margin-top: 10px;"><span class="ecart-mieux">vert</span> = mieux que d'habitude · <span class="ecart-moins">rouge</span> = moins bien (pour les fautes, moins c'est mieux).</p>
+  {% elif match.accepte_statistiques %}
+    <p style="color: var(--muted); font-size: 14px;">Les statistiques de ce match n'ont pas encore été saisies.</p>
+  {% else %}
+    <p style="color: var(--muted); font-size: 14px;">Les statistiques se saisissent quand le match est « Terminé », avant la validation du résultat.</p>
+  {% endif %}
+</section>
+
+{% else %}
+{# ---------- ÉVÉNEMENTS ---------- #}
 {# =================== TIMELINE DES ÉVÉNEMENTS =================== #}
 <section class="timeline-card" aria-label="Événements de la rencontre">
   <div class="timeline-head">
@@ -116,14 +266,14 @@
           <div class="event-title">
             <span>{{ evenement.get_type_evenement_display }}</span>
             {% if evenement.joueur %}
-              <span style="color: var(--lime);">· {{ evenement.joueur }}</span>
+              <span style="color: var(--ink);">· {{ evenement.joueur }}</span>
             {% endif %}
             <span style="font-size: 12px; font-weight: 600; color: var(--muted);">({{ evenement.equipe.nom }})</span>
           </div>
 
           <div class="event-desc">
             {% if evenement.joueur_entrant %}
-              <span style="color: #60a5fa; font-weight: 600;">Entrée en jeu : {{ evenement.joueur_entrant }}</span>
+              <span style="color: var(--comp-blue); font-weight: 600;">Entrée en jeu : {{ evenement.joueur_entrant }}</span>
             {% endif %}
             {% if evenement.description %}
               <span>{{ evenement.description }}</span>
@@ -150,4 +300,5 @@
     {% endfor %}
   </ol>
 </section>
+{% endif %}
 {% endblock %}

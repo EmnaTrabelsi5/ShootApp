@@ -1,0 +1,20 @@
+{% load l10n %}
+{# Radar à 6 axes (géométrie calculée en Python dans statistiques.geometrie_radar). #}
+{# Variables : radar, nom_a, nom_b #}
+{% localize off %}
+<figure class="radar">
+  <svg viewBox="0 0 340 300" role="img" aria-label="Radar : {{ nom_a }} contre {{ nom_b }}">
+    {% for g in radar.grille %}<polygon class="radar-grille" points="{{ g }}"/>{% endfor %}
+    {% for axe in radar.axes %}
+      <line class="radar-axe" x1="{{ radar.centre_x }}" y1="{{ radar.centre_y }}" x2="{{ axe.x }}" y2="{{ axe.y }}"/>
+      <text class="radar-libelle" x="{{ axe.lx }}" y="{{ axe.ly }}" text-anchor="{{ axe.ancre }}">{{ axe.libelle }}</text>
+    {% endfor %}
+    <polygon class="radar-a" points="{{ radar.polygone_a }}"/>
+    <polygon class="radar-b" points="{{ radar.polygone_b }}"/>
+  </svg>
+  <figcaption class="radar-legende">
+    <span class="leg-a">{{ nom_a }}</span>
+    <span class="leg-b">{{ nom_b }}</span>
+  </figcaption>
+</figure>
+{% endlocalize %}

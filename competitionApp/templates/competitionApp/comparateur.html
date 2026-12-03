@@ -1,0 +1,136 @@
+{% extends "competitionApp/base_matchs.html" %}
+{% load static footlab %}
+
+{% block titre %}Comparateur de performances{% endblock %}
+
+{% block contenu %}
+<section class="classement-card" aria-label="Critères de comparaison">
+  <div class="timeline-head">
+    <h1 class="timeline-title">
+      {% icon "activity" %}
+      <span>Comparateur de performances</span>
+    </h1>
+    <span class="form-help">Moyennes par match, calculées sur les matchs validés</span>
+  </div>
+
+  <form method="get" class="comparateur-filtres" novalidate>
+    {% for champ in form %}
+      <div class="field-single">
+        <label class="form-label" for="{{ champ.id_for_label }}">
+          {{ champ.label }}{% if champ.field.required %} <span class="req">*</span>{% endif %}
+        </label>
+        {{ champ }}
+        {% for error in champ.errors %}<span class="form-error">{% icon "alert" %} {{ error }}</span>{% endfor %}
+      </div>
+    {% endfor %}
+    <div class="comparateur-actions">
+      <button type="submit" class="btn btn-primary">
+        <span class="btn-ic">{% icon "search" %}</span>
+        <span>Comparer</span>
+      </button>
+      {% if form.is_bound %}
+        <a class="btn btn-ghost" href="{% url 'competitionApp:comparateur' %}">{% icon "x" %} <span>Effacer</span></a>
+      {% endif %}
+    </div>
+  </form>
+</section>
+
+{% if comparaison %}
+<section class="classement-card" aria-label="Résultat de la comparaison">
+  <div class="comparateur-equipes">
+    <div class="comparateur-equipe">
+      {% include "competitionApp/_ecusson.html" with equipe=equipe_a size="lg" %}
+      <strong>{{ equipe_a.nom }}</strong>
+      <small>{{ comparaison.nb_matchs_a }} match{{ comparaison.nb_matchs_a|pluralize }} analysé{{ comparaison.nb_matchs_a|pluralize }}</small>
+    </div>
+    <span class="validation-tiret" aria-hidden="true">VS</span>
+    <div class="comparateur-equipe">
+      {% include "competitionApp/_ecusson.html" with equipe=equipe_b size="lg" %}
+      <strong>{{ equipe_b.nom }}</strong>
+      <small>{{ comparaison.nb_matchs_b }} match{{ comparaison.nb_matchs_b|pluralize }} analysé{{ comparaison.nb_matchs_b|pluralize }}</small>
+    </div>
+  </div>
+
+  {% if comparaison.nb_matchs_a == 0 or comparaison.nb_matchs_b == 0 %}
+    <div class="validation-infos" style="margin-bottom: 20px;">
+      <p>{% icon "alert" %}
+        <span>Une des équipes n'a aucun match validé avec des statistiques pour ces critères : ses valeurs sont affichées « – ».</span>
+      </p>
+    </div>
+  {% elif comparaison.nb_matchs_a < 3 or comparaison.nb_matchs_b < 3 %}
+    <div class="validation-infos" style="margin-bottom: 20px;">
+      <p>{% icon "alert" %}
+        <span>Peu de matchs analysés : les moyennes sont à interpréter avec prudence.</span>
+      </p>
+    </div>
+  {% endif %}
+
+  <div class="stats-duo">
+    {% if radar %}
+      {% include "competitionApp/_radar.html" with nom_a=equipe_a.nom nom_b=equipe_b.nom %}
+    {% endif %}
+    <div>
+      {% include "competitionApp/_barres_comparaison.html" with lignes=comparaison.lignes nom_a=equipe_a.nom nom_b=equipe_b.nom %}
+    </div>
+  </div>
+
+  <p class="form-help" style="margin-top: 16px;">
+    En couleur : la meilleure valeur (pour les fautes, la plus basse).
+    Les précisions sont calculées sur le total de la période (total réussi ÷ total tenté).
+  </p>
+</section>
+
+<div class="comparateur-bas">
+  {# ---------- Forme récente : 5 derniers matchs validés ---------- #}
+  <section class="classement-card" aria-label="Forme récente">
+    <div class="timeline-head">
+      <h2 class="timeline-title">{% icon "activity" %}<span>Forme récente</span></h2>
+      <span class="form-help">5 derniers matchs validés, du plus ancien au plus récent</span>
+    </div>
+    {% for bloc in formes %}
+      <div class="forme-ligne">
+        <span class="forme-equipe">{{ bloc.equipe.nom }}</span>
+        <span class="forme-pastilles">
+          {% for r in bloc.forme %}
+            <a href="{% url 'competitionApp:match_detail' r.match.pk %}" class="forme-{{ r.lettre|lower }}"
+               title="{{ r.score }} contre {{ r.adversaire.nom }} ({{ r.match.date_heure|date:'d/m/Y' }})">{{ r.lettre }}</a>
+          {% empty %}
+            <span class="form-help">Aucun match validé</span>
+          {% endfor %}
+        </span>
+      </div>
+    {% endfor %}
+    <p class="form-help">V = victoire · N = nul · D = défaite (survolez une pastille pour le score).</p>
+  </section>
+
+  {# ---------- Confrontations directes ---------- #}
+  <section class="classement-card" aria-label="Confrontations directes">
+    <div class="timeline-head">
+      <h2 class="timeline-title">{% icon "users" %}<span>Confrontations directes</span></h2>
+      <span class="form-help">{{ confrontations.total }} match{{ confrontations.total|pluralize }} validé{{ confrontations.total|pluralize }}</span>
+    </div>
+    {% if confrontations.total %}
+      <div class="h2h-bilan">
+        <div><b>{{ confrontations.victoires_a }}</b><small>victoire{{ confrontations.victoires_a|pluralize }} {{ equipe_a.nom }}</small></div>
+        <div><b>{{ confrontations.nuls }}</b><small>nul{{ confrontations.nuls|pluralize }}</small></div>
+        <div><b>{{ confrontations.victoires_b }}</b><small>victoire{{ confrontations.victoires_b|pluralize }} {{ equipe_b.nom }}</small></div>
+      </div>
+      <ul class="h2h-liste">
+        {% for m in confrontations.derniers %}
+          <li>
+            <a href="{% url 'competitionApp:match_detail' m.pk %}">
+              <span class="h2h-date">{{ m.date_heure|date:"d/m/Y" }}</span>
+              <span>{{ m.equipe_domicile.nom }}</span>
+              <b>{{ m.score_domicile }} – {{ m.score_exterieur }}</b>
+              <span>{{ m.equipe_exterieur.nom }}</span>
+            </a>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p style="color: var(--muted); font-size: 14px;">Ces deux équipes ne se sont pas encore affrontées (avec ces critères).</p>
+    {% endif %}
+  </section>
+</div>
+{% endif %}
+{% endblock %}

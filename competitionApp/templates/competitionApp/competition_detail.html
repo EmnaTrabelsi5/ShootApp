@@ -25,11 +25,11 @@
 </div>
 
 {# =================== EN-TÊTE DE LA COMPÉTITION =================== #}
-<section class="form-card" style="margin-bottom: 28px; max-width: 100%;">
+<section class="form-card" style="margin-bottom: 20px; max-width: 100%;">
   <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; flex-wrap: wrap;">
     <div style="flex: 1; min-width: 280px;">
       <div style="display: flex; gap: 10px; align-items: center; margin-bottom: 8px;">
-        <span class="status-badge" style="background: rgba(37,99,235,.2); color: #93c5fd; border: 1px solid rgba(37,99,235,.4);">
+        <span class="status-badge type-badge">
           {% icon "trophy" %} {{ object.type }}
         </span>
         <span style="font-size: 13px; font-weight: 700; color: var(--muted);">
@@ -37,21 +37,23 @@
         </span>
       </div>
 
-      <h1 style="font-family: var(--display); font-weight: 800; font-size: clamp(32px, 4vw, 52px); text-transform: uppercase; line-height: 1; color: #fff;">
+      <h1 style="font-family: var(--display); font-weight: 800; font-size: clamp(32px, 4vw, 52px); text-transform: uppercase; line-height: 1; color: var(--text);">
         {{ object.nom }}
       </h1>
 
+      {% if onglet == "apercu" %}
       <p style="color: var(--text-2); font-size: 15px; margin-top: 14px; max-width: 700px; line-height: 1.5;">
         {{ object.description|default:"Aucune description détaillée disponible pour cette compétition." }}
       </p>
 
       <div style="display: flex; gap: 20px; margin-top: 20px; font-size: 14px;">
-        <span style="color: var(--muted);">Équipes engagées : <b style="color: var(--lime); font-size: 18px;">{{ object.equipes.count }}</b></span>
-        <span style="color: var(--muted);">Matchs planifiés : <b style="color: #60a5fa; font-size: 18px;">{{ object.matchs.count }}</b></span>
+        <span style="color: var(--muted);">Équipes engagées : <b style="color: var(--ink); font-size: 18px;">{{ object.equipes.count }}</b></span>
+        <span style="color: var(--muted);">Matchs planifiés : <b style="color: var(--comp-blue); font-size: 18px;">{{ object.matchs.count }}</b></span>
       </div>
+      {% endif %}
     </div>
 
-    {% if object.photo %}
+    {% if object.photo and onglet == "apercu" %}
     <div style="width: 220px; height: 160px; border-radius: 16px; overflow: hidden; border: 1px solid var(--line-2); flex-shrink: 0;">
       <img src="{{ object.photo.url }}" alt="{{ object.nom }}" style="width: 100%; height: 100%; object-fit: cover;">
     </div>
@@ -59,49 +61,143 @@
   </div>
 </section>
 
-{# =================== ÉQUIPES PARTICIPANTES =================== #}
-<section style="margin-bottom: 32px;" aria-label="Équipes participantes">
-  <h2 style="font-family: var(--display); font-weight: 800; font-size: 24px; text-transform: uppercase; margin-bottom: 16px;">
-    Équipes engagées <em>({{ object.equipes.count }})</em>
-  </h2>
+{# =================== ONGLETS : Aperçu · Classement · Matchs =================== #}
+<nav class="onglets" id="onglets-competition" data-garder-position aria-label="Sections de la compétition">
+  <a href="?onglet=apercu" class="onglet {% if onglet == 'apercu' %}is-active{% endif %}" {% if onglet == 'apercu' %}aria-current="page"{% endif %}>{% icon "award" %}<span>Aperçu</span></a>
+  <a href="?onglet=classement" class="onglet {% if onglet == 'classement' %}is-active{% endif %}" {% if onglet == 'classement' %}aria-current="page"{% endif %}>{% icon "trophy" %}<span>Classement</span></a>
+  <a href="?onglet=matchs" class="onglet {% if onglet == 'matchs' %}is-active{% endif %}" {% if onglet == 'matchs' %}aria-current="page"{% endif %}>{% icon "calendar" %}<span>Matchs</span><span class="onglet-nb">{{ object.matchs.count }}</span></a>
+</nav>
 
-  <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px;">
-    {% for equipe in object.equipes.all %}
-      <div style="display: flex; align-items: center; gap: 12px; padding: 12px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);">
-        {% include "competitionApp/_ecusson.html" with equipe=equipe %}
-        <div>
-          <strong style="display: block; font-size: 14px; color: var(--text);">{{ equipe.nom }}</strong>
-          <small style="color: var(--muted);">{{ equipe.ville }}</small>
-        </div>
+{% if onglet == "apercu" %}
+{# =================== PODIUM (2e · 1er · 3e) =================== #}
+{% if podium %}
+<section class="podium" aria-label="Podium" {% if competition_terminee %}data-confettis{% endif %}>
+  <p class="podium-titre">{% if competition_terminee %}Podium final{% else %}Podium provisoire{% endif %}</p>
+  {% for ligne in podium %}
+    <div class="podium-place rang-{{ ligne.rang }}">
+      <div class="podium-equipe">
+        {% include "competitionApp/_ecusson.html" with equipe=ligne.equipe %}
+        <strong>{{ ligne.equipe.nom }}</strong>
+        <span class="podium-pts">{{ ligne.points }} pts</span>
+        {% if ligne.rang == 1 and competition_terminee %}
+          <span class="podium-champion">{% icon "trophy" %} Champion</span>
+          <button type="button" class="podium-rejouer" data-rejouer-confettis title="Relancer les confettis">Rejouer l'animation</button>
+        {% endif %}
       </div>
-    {% empty %}
-      <p style="color: var(--muted); font-size: 14px;">Aucune équipe n'est encore inscrite dans cette compétition.</p>
-    {% endfor %}
+      <div class="podium-marche"><span>{{ ligne.rang }}</span></div>
+    </div>
+  {% endfor %}
+</section>
+{% else %}
+<div class="semaine-vide">
+  <p class="semaine-vide-titre">Pas encore de podium</p>
+  <p style="color: var(--muted);">Le podium apparaîtra dès qu'un match de la compétition sera validé.</p>
+</div>
+{% endif %}
+
+{% elif onglet == "classement" %}
+{# =================== CLASSEMENT (calculé à la volée) =================== #}
+<section class="classement-card" id="classement" aria-label="Classement de la compétition">
+  <div class="timeline-head">
+    <h2 class="timeline-title">
+      {% icon "trophy" %}
+      <span>Classement</span>
+    </h2>
+    <a class="btn btn-ghost" href="{% url 'competitionApp:comparateur' %}?competition={{ object.pk }}" style="font-size: 13px;">
+      {% icon "activity" %}<span>Comparer deux équipes</span>
+    </a>
+    <span class="form-help">
+      Calculé sur {{ nb_matchs_valides }} match{{ nb_matchs_valides|pluralize }} validé{{ nb_matchs_valides|pluralize }}
+    </span>
   </div>
+
+  {% if classement %}
+  <div class="classement-scroll">
+    <table class="classement-table">
+      <thead>
+        <tr>
+          <th scope="col">#</th>
+          <th scope="col" class="col-equipe">Équipe</th>
+          <th scope="col" title="Matchs joués">J</th>
+          <th scope="col" title="Victoires">G</th>
+          <th scope="col" title="Matchs nuls">N</th>
+          <th scope="col" title="Défaites">P</th>
+          <th scope="col" title="Buts marqués">BP</th>
+          <th scope="col" title="Buts encaissés">BC</th>
+          <th scope="col" title="Différence de buts">Diff</th>
+          <th scope="col" title="Points">Pts</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for ligne in classement %}
+        <tr {% if ligne.rang == 1 and ligne.joues %}class="is-leader"{% endif %}>
+          <td class="col-rang">{{ ligne.rang }}{% if ligne.departage %}<sup class="departage-marque" title="Départagé par {{ ligne.departage }}">*</sup>{% endif %}</td>
+          <td class="col-equipe">
+            {% include "competitionApp/_ecusson.html" with equipe=ligne.equipe %}
+            <span>{{ ligne.equipe.nom }}</span>
+          </td>
+          <td>{{ ligne.joues }}</td>
+          <td>{{ ligne.victoires }}</td>
+          <td>{{ ligne.nuls }}</td>
+          <td>{{ ligne.defaites }}</td>
+          <td>{{ ligne.buts_pour }}</td>
+          <td>{{ ligne.buts_contre }}</td>
+          <td>{% if ligne.difference > 0 %}+{% endif %}{{ ligne.difference }}</td>
+          <td class="col-points">{{ ligne.points }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if departages %}
+  <ul class="departage-notes">
+    {% for ligne in departages %}
+      <li><sup>*</sup> {{ ligne.equipe.nom }} ({{ ligne.rang }}<sup>e</sup>) : à égalité de points, départagée par {{ ligne.departage }}.</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  <p class="form-help" style="margin-top: 12px;">
+    Victoire 3 pts · Nul 1 pt · Défaite 0 pt. À égalité de points, on départage dans cet ordre :
+    {% for critere in criteres_departage %}{{ critere }}{% if not forloop.last %} → {% endif %}{% endfor %}.
+    Fair-play : carton jaune 1 pt, carton rouge 3 pts (le moins en a, le mieux c'est).
+    L'ordre alphabétique remplace le tirage au sort. Seuls les matchs dont le résultat est validé comptent.
+  </p>
+  {% else %}
+  <p style="color: var(--muted); font-size: 14px;">Aucune équipe inscrite : le classement s'affichera dès que des équipes participeront.</p>
+  {% endif %}
 </section>
 
+
+{% else %}
 {# =================== MATCHS DE LA COMPÉTITION =================== #}
 <section aria-label="Matchs de la compétition">
-  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
-    <h2 style="font-family: var(--display); font-weight: 800; font-size: 24px; text-transform: uppercase;">
-      Matchs de la compétition <em>({{ object.matchs.count }})</em>
-    </h2>
-    {% if peut_gerer %}
-    <a href="{% url 'competitionApp:match_create' %}" class="btn btn-ghost" style="font-size: 13px;">
-      {% icon "plus" %}
-      <span>Planifier un match</span>
-    </a>
-    {% endif %}
+  {% if peut_gerer %}
+  <div style="display: flex; justify-content: flex-end; margin-bottom: 12px;">
+    <a href="{% url 'competitionApp:match_create' %}" class="btn btn-ghost" style="font-size: 13px;">{% icon "plus" %}<span>Planifier un match</span></a>
   </div>
+  {% endif %}
 
-  <div class="match-grid">
-    {% for match in object.matchs.all %}
-      {% include "competitionApp/_carte_match.html" %}
-    {% empty %}
-      <div style="grid-column: 1 / -1; padding: 36px 20px; text-align: center; background: var(--surface); border: 1px dashed var(--line-2); border-radius: var(--radius); color: var(--muted);">
-        Aucun match programmé dans cette compétition pour l'instant.
-      </div>
-    {% endfor %}
-  </div>
+  {% if matchs_a_venir %}
+    <div class="jour-groupe">
+      <h2 class="jour-titre"><span class="jour-nom">À venir</span><span class="jour-nb">{{ matchs_a_venir|length }} match{{ matchs_a_venir|length|pluralize:"s" }}</span></h2>
+      <div class="billets">{% for match in matchs_a_venir %}{% include "competitionApp/_carte_match.html" %}{% endfor %}</div>
+    </div>
+  {% endif %}
+  {% if matchs_joues %}
+    <div class="jour-groupe">
+      <h2 class="jour-titre"><span class="jour-nom">Joués</span><span class="jour-nb">{{ matchs_joues|length }} match{{ matchs_joues|length|pluralize:"s" }}</span></h2>
+      <div class="billets">{% for match in matchs_joues %}{% include "competitionApp/_carte_match.html" %}{% endfor %}</div>
+    </div>
+  {% endif %}
+  {% if matchs_annules %}
+    <div class="jour-groupe">
+      <h2 class="jour-titre"><span class="jour-nom">Annulés</span><span class="jour-nb">{{ matchs_annules|length }} match{{ matchs_annules|length|pluralize:"s" }}</span></h2>
+      <div class="billets">{% for match in matchs_annules %}{% include "competitionApp/_carte_match.html" %}{% endfor %}</div>
+    </div>
+  {% endif %}
+  {% if not matchs_a_venir and not matchs_joues and not matchs_annules %}
+    <div class="semaine-vide"><p class="semaine-vide-titre">Aucun match programmé dans cette compétition</p></div>
+  {% endif %}
 </section>
+{% endif %}
 {% endblock %}

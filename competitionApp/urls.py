@@ -13,6 +13,20 @@ urlpatterns = [
     path("matchs/<int:pk>/modifier/", views.MatchUpdateView.as_view(), name="match_update"),
     path("matchs/<int:pk>/supprimer/", views.MatchDeleteView.as_view(), name="match_delete"),
 
+    # Validation du résultat (Staff / Admin) et annulation (Admin)
+    path("matchs/<int:pk>/valider/", views.MatchValidationView.as_view(), name="match_validation"),
+    path(
+        "matchs/<int:pk>/annuler-validation/",
+        views.MatchAnnulerValidationView.as_view(),
+        name="match_annuler_validation",
+    ),
+
+    # Statistiques d'un match (saisie des deux équipes)
+    path("matchs/<int:pk>/statistiques/", views.MatchStatistiquesView.as_view(), name="match_statistiques"),
+
+    # Comparateur de performances
+    path("comparateur/", views.ComparateurView.as_view(), name="comparateur"),
+
     # Événements d'un match
     path(
         "matchs/<int:match_pk>/evenements/ajouter/",

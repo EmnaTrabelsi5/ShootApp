@@ -1,68 +1,55 @@
 {% load static footlab %}
-<article class="match-card {% if match == prochain_match %}is-prochain{% endif %}" id="match-{{ match.pk }}">
-  <header class="match-card-head">
-    <span class="match-comp-pill" title="{{ match.competition.nom }}">
-      {% icon "trophy" %} {{ match.competition.nom }}
-    </span>
-    <span class="status-badge status-{{ match.statut|lower }}">
-      {% if match.statut == "EN_COURS" %}<span class="live-dot"></span>{% endif %}
-      {{ match.get_statut_display }}
-    </span>
-  </header>
-
-  <div class="match-clash">
-    <div class="match-team domicile">
-      {% include "competitionApp/_ecusson.html" with equipe=match.equipe_domicile %}
-      <span class="team-name">{{ match.equipe_domicile.nom }}</span>
-      <span class="team-side">Domicile</span>
-    </div>
-
-    <div class="match-score-wrap">
-      {% if match.score_domicile is not None and match.score_exterieur is not None %}
-        <span class="match-score">{{ match.score_domicile }} - {{ match.score_exterieur }}</span>
-      {% else %}
-        <span class="match-score vs">VS</span>
-      {% endif %}
-      <span class="match-time">{{ match.date_heure|date:"H:i" }}</span>
-    </div>
-
-    <div class="match-team exterieur">
-      {% include "competitionApp/_ecusson.html" with equipe=match.equipe_exterieur %}
-      <span class="team-name">{{ match.equipe_exterieur.nom }}</span>
-      <span class="team-side">Extérieur</span>
-    </div>
-  </div>
-
-  <footer class="match-card-meta">
-    <span class="match-meta-item">
-      {% icon "calendar" %}
-      <span>{{ match.date_heure|date:"D d M Y" }}</span>
-    </span>
-    <span class="match-meta-item">
-      {% icon "map-pin" %}
-      <span>{{ match.lieu|default:"Lieu à définir"|truncatechars:22 }}</span>
-    </span>
-    {% if match.est_valide %}
-      <span class="badge-valide" title="Résultat validé par {{ match.valide_par }}">
-        {% icon "check" %} Validé
+{# Carte « billet » : toute la carte est cliquable (lien étiré .carte-lien), #}
+{# les boutons Modifier / Supprimer passent au-dessus du lien. #}
+<article class="billet {% if match == prochain_match %}is-prochain{% endif %} {% if match.est_valide %}is-valide{% endif %}" id="match-{{ match.pk }}">
+  <div class="billet-corps">
+    <header class="billet-tete">
+      <span class="match-comp-pill" title="{{ match.competition.nom }}">{% icon "trophy" %} {{ match.competition.nom }}</span>
+      <span class="status-badge status-{{ match.statut|lower }}">
+        {% if match.statut == "EN_COURS" %}<span class="live-dot"></span>{% endif %}
+        {{ match.get_statut_display }}
       </span>
-    {% endif %}
-  </footer>
+    </header>
 
-  <div class="match-card-actions">
-    <a href="{% url 'competitionApp:match_detail' match.pk %}" class="act-btn">
-      {% icon "eye" %}
-      <span>Détails</span>
-    </a>
-    {% if peut_gerer and not match.est_valide %}
-      <a href="{% url 'competitionApp:match_update' match.pk %}" class="act-btn">
-        {% icon "pencil" %}
-        <span>Modifier</span>
-      </a>
-      <a href="{% url 'competitionApp:match_delete' match.pk %}" class="act-btn danger">
-        {% icon "trash" %}
-        <span>Supprimer</span>
-      </a>
-    {% endif %}
+    <div class="billet-affiche">
+      <div class="billet-equipe">
+        {% include "competitionApp/_ecusson.html" with equipe=match.equipe_domicile %}
+        <span class="team-name">{{ match.equipe_domicile.nom }}</span>
+      </div>
+      <span class="billet-contre">contre</span>
+      <div class="billet-equipe">
+        {% include "competitionApp/_ecusson.html" with equipe=match.equipe_exterieur %}
+        <span class="team-name">{{ match.equipe_exterieur.nom }}</span>
+      </div>
+    </div>
+
+    <footer class="billet-infos">
+      <span>{% icon "map-pin" %} {{ match.lieu|default:"Lieu à définir"|truncatechars:28 }}</span>
+      {% if peut_gerer and not match.est_valide %}
+        <span class="billet-actions">
+          <a href="{% url 'competitionApp:match_update' match.pk %}" class="act-btn" title="Modifier">{% icon "pencil" %}<span>Modifier</span></a>
+          <a href="{% url 'competitionApp:match_delete' match.pk %}" class="act-btn danger" title="Supprimer">{% icon "trash" %}<span>Supprimer</span></a>
+        </span>
+      {% endif %}
+    </footer>
   </div>
+
+  {# Talon détachable #}
+  <div class="billet-talon">
+    {% if match.score_domicile is not None and match.score_exterieur is not None %}
+      <span class="talon-label">Score final</span>
+      <span class="talon-valeur">{{ match.score_domicile }}–{{ match.score_exterieur }}</span>
+    {% else %}
+      <span class="talon-label">Coup d'envoi</span>
+      <span class="talon-valeur">{{ match.date_heure|date:"H:i" }}</span>
+    {% endif %}
+    <span class="talon-date">{{ match.date_heure|date:"d/m/Y" }}</span>
+  </div>
+
+  {% if match.est_valide %}
+    <span class="billet-tampon" title="Résultat validé par {{ match.valide_par }}">Validé</span>
+  {% endif %}
+
+  <a class="carte-lien" href="{% url 'competitionApp:match_detail' match.pk %}"
+     aria-label="Voir le match {{ match.equipe_domicile.nom }} contre {{ match.equipe_exterieur.nom }}"></a>
 </article>

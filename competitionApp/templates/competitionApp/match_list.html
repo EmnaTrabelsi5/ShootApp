@@ -26,9 +26,9 @@
 
   <aside class="hero-kpis" aria-label="Statistiques du calendrier">
     <div class="kpi-card">
-      <span class="kpi-label">Matchs affichés</span>
+      <span class="kpi-label">Cette semaine</span>
       <b class="kpi-num">{{ nb_total }}</b>
-      <small class="kpi-sub">rencontres</small>
+      <small class="kpi-sub">rencontre{{ nb_total|pluralize }}</small>
     </div>
     <div class="kpi-card">
       <span class="kpi-label">Programmés</span>
@@ -43,75 +43,78 @@
   </aside>
 </section>
 
-{# =================== BARRE D'OUTILS & FILTRES =================== #}
-<section class="comp-toolbar" aria-label="Filtres des matchs">
-  <form method="get" class="comp-filters" action="{% url 'competitionApp:match_list' %}">
-    <div class="comp-select-wrap">
-      {% icon "trophy" %}
-      <select name="competition" class="comp-select" onchange="this.form.submit()">
-        <option value="">Toutes les compétitions</option>
-        {% for c in competitions %}
-          <option value="{{ c.pk }}" {% if competition_choisie == c.pk|stringformat:"s" %}selected{% endif %}>
-            {{ c.nom }}
-          </option>
-        {% endfor %}
-      </select>
-    </div>
-
-    <div class="comp-select-wrap">
-      {% icon "activity" %}
-      <select name="statut" class="comp-select" onchange="this.form.submit()">
-        <option value="">Tous les statuts</option>
-        {% for code, label in statuts %}
-          <option value="{{ code }}" {% if statut_choisi == code %}selected{% endif %}>
-            {{ label }}
-          </option>
-        {% endfor %}
-      </select>
-    </div>
-
-    <noscript>
-      <button type="submit" class="btn btn-ghost" style="height: 44px; padding: 0 16px;">Filtrer</button>
-    </noscript>
-
-    {% if competition_choisie or statut_choisi %}
-      <a href="{% url 'competitionApp:match_list' %}" class="btn btn-ghost" style="height: 44px; padding: 0 16px;" title="Réinitialiser les filtres">
-        {% icon "x" %}
-        <span>Effacer filtres</span>
-      </a>
-    {% endif %}
-  </form>
-
-  {% if prochain_match %}
-    <div class="badge-valide" style="background: rgba(212, 255, 58, .12); color: var(--lime); border-color: rgba(212, 255, 58, .3); padding: 8px 14px; font-size: 12.5px;">
-      {% icon "calendar" %}
-      <span>Prochain : <strong>{{ prochain_match.equipe_domicile.nom }} vs {{ prochain_match.equipe_exterieur.nom }}</strong> ({{ prochain_match.date_heure|date:"d/m · H:i" }})</span>
-    </div>
+{# =================== NAVIGATION PAR SEMAINE =================== #}
+<section class="semaine-nav" id="nav-semaine" data-garder-position aria-label="Choix de la semaine">
+  <a class="semaine-fleche" href="{{ url_semaine_precedente }}" title="Semaine précédente" aria-label="Semaine précédente">‹</a>
+  <div class="semaine-titre">
+    <span class="semaine-label">{% if est_semaine_courante %}Cette semaine{% else %}Semaine{% endif %}</span>
+    <strong>du {{ lundi|date:"j M" }} au {{ dimanche|date:"j M Y" }}</strong>
+  </div>
+  <a class="semaine-fleche" href="{{ url_semaine_suivante }}" title="Semaine suivante" aria-label="Semaine suivante">›</a>
+  {% if not est_semaine_courante %}
+    <a class="btn btn-ghost semaine-aujourdhui" href="{{ url_cette_semaine }}">{% icon "calendar" %}<span>Cette semaine</span></a>
   {% endif %}
 </section>
 
-{# =================== LISTE DES MATCHS =================== #}
-<section aria-label="Grille des matchs">
-  <div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px;">
-    <h2 style="font-family: var(--display); font-weight: 800; font-size: 26px; text-transform: uppercase;">
-      Rencontres <em>({{ match_list|length }})</em>
-    </h2>
-  </div>
+{# =================== FILTRES =================== #}
+<section class="comp-toolbar" id="filtres-matchs" data-garder-position aria-label="Filtres des matchs">
+  <form method="get" class="comp-filters" action="{% url 'competitionApp:match_list' %}">
+    {# On garde la semaine et le statut choisis quand on change de compétition #}
+    {% if request.GET.semaine %}<input type="hidden" name="semaine" value="{{ request.GET.semaine }}">{% endif %}
+    {% if statut_choisi %}<input type="hidden" name="statut" value="{{ statut_choisi }}">{% endif %}
+    <div class="comp-select-wrap">
+      {% icon "trophy" %}
+      <select name="competition" class="comp-select" onchange="this.form.submit()" aria-label="Compétition">
+        <option value="">Toutes les compétitions</option>
+        {% for c in competitions %}
+          <option value="{{ c.pk }}" {% if competition_choisie == c.pk|stringformat:"s" %}selected{% endif %}>{{ c.nom }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <noscript><button type="submit" class="btn btn-ghost">Filtrer</button></noscript>
+  </form>
 
-  <div class="match-grid">
-    {% for match in match_list %}
-      {% include "competitionApp/_carte_match.html" %}
-    {% empty %}
-      <div style="grid-column: 1 / -1; padding: 48px 24px; text-align: center; background: var(--surface); border: 1px dashed var(--line-2); border-radius: var(--radius);">
-        <p style="font-size: 16px; color: var(--text-2); margin-bottom: 16px;">Aucun match ne correspond aux critères sélectionnés.</p>
-        {% if peut_gerer %}
-          <a class="btn btn-primary" href="{% url 'competitionApp:match_create' %}">
-            <span class="btn-ic">{% icon "plus" %}</span>
-            <span>Planifier le premier match</span>
-          </a>
-        {% endif %}
-      </div>
+  <nav class="statut-pastilles" aria-label="Filtrer par statut">
+    {% for p in pastilles_statut %}
+      <a href="{{ p.url }}" class="pastille {% if p.actif %}is-active{% endif %}" {% if p.actif %}aria-current="true"{% endif %}>
+        {{ p.libelle }} <span class="pastille-nb">{{ p.nombre }}</span>
+      </a>
     {% endfor %}
-  </div>
+  </nav>
+</section>
+
+{# =================== MATCHS DE LA SEMAINE, PAR JOUR =================== #}
+<section aria-label="Matchs de la semaine">
+  {% for jour in jours %}
+    <div class="jour-groupe">
+      <h2 class="jour-titre">
+        <span class="jour-nom">{{ jour.date|date:"l" }}</span>
+        <span class="jour-date">{{ jour.date|date:"j F" }}</span>
+        <span class="jour-nb">{{ jour.matchs|length }} match{{ jour.matchs|length|pluralize:"s" }}</span>
+      </h2>
+      <div class="billets">
+        {% for match in jour.matchs %}
+          {% include "competitionApp/_carte_match.html" %}
+        {% endfor %}
+      </div>
+    </div>
+  {% empty %}
+    <div class="semaine-vide">
+      <p class="semaine-vide-titre">Aucun match cette semaine</p>
+      {% if match_suivant %}
+        <a class="semaine-vide-lien" href="{{ url_match_suivant }}">
+          Prochain match le {{ match_suivant.date_heure|date:"l j F" }} · {{ match_suivant.equipe_domicile.nom }} – {{ match_suivant.equipe_exterieur.nom }} →
+        </a>
+      {% elif match_precedent %}
+        <a class="semaine-vide-lien" href="{{ url_match_precedent }}">
+          ← Dernier match le {{ match_precedent.date_heure|date:"l j F" }} · {{ match_precedent.equipe_domicile.nom }} – {{ match_precedent.equipe_exterieur.nom }}
+        </a>
+      {% elif peut_gerer %}
+        <a class="btn btn-primary" href="{% url 'competitionApp:match_create' %}">
+          <span class="btn-ic">{% icon "plus" %}</span><span>Planifier un match</span>
+        </a>
+      {% endif %}
+    </div>
+  {% endfor %}
 </section>
 {% endblock %}
