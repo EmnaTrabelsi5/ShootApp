@@ -23,6 +23,38 @@ DATE_FORMATS = ["%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y"]
 NIVEAUX = ["Amateur", "Semi-pro", "Pro"]
 
 
+def affecter_joueurs_equipe(equipe, joueurs_selectionnes, scope_pks=None):
+    """Met à jour les joueurs d'une équipe (ou d'un sous-ensemble ``scope_pks``) sans collision de maillot."""
+    pks_sel = {j.pk for j in joueurs_selectionnes}
+
+    # 1. Retirer uniquement les joueurs décochés dans le périmètre ciblé
+    a_retirer = equipe.joueurs.exclude(pk__in=pks_sel)
+    if scope_pks is not None:
+        a_retirer = a_retirer.filter(pk__in=scope_pks)
+    a_retirer.update(equipe=None)
+
+    # 2. Réserver les numéros de tous les joueurs maintenus dans l'équipe
+    numeros_pris = set(
+        equipe.joueurs.exclude(numero_maillot__isnull=True).values_list("numero_maillot", flat=True)
+    )
+
+    # 3. Affecter les nouveaux joueurs sans collision de (equipe, numero_maillot)
+    nouveaux = sorted(
+        [j for j in joueurs_selectionnes if j.equipe_id != equipe.pk],
+        key=lambda j: j.pk,
+    )
+    for j in nouveaux:
+        if j.numero_maillot is not None and j.numero_maillot in numeros_pris:
+            j.numero_maillot = next(
+                (n for n in range(1, 100) if n not in numeros_pris),
+                None,
+            )
+        if j.numero_maillot is not None:
+            numeros_pris.add(j.numero_maillot)
+        j.equipe = equipe
+        j.save(update_fields=["equipe", "numero_maillot"])
+
+
 class EquipeForm(forms.ModelForm):
     niveau = forms.ChoiceField(label="Niveau", choices=[])
     logo = forms.ImageField(
@@ -270,30 +302,6 @@ class EquipeForm(forms.ModelForm):
                     nouvel_entraineur.save()
 
                 # Gestion des joueurs affectés sans conflit de (equipe, numero_maillot)
-                joueurs_selectionnes = list(self.cleaned_data.get("joueurs", []))
-                pks = {j.pk for j in joueurs_selectionnes}
-
-                # 1. Retirer d'abord les joueurs décochés pour libérer leurs numéros
-                equipe.joueurs.exclude(pk__in=pks).update(equipe=None)
-
-                # 2. Conserver en priorité les numéros des joueurs déjà présents dans l'équipe
-                restants = list(equipe.joueurs.filter(pk__in=pks).order_by("pk"))
-                numeros_pris = {j.numero_maillot for j in restants if j.numero_maillot is not None}
-
-                # 3. Affecter les nouveaux joueurs en évitant toute collision de maillot
-                nouveaux = sorted(
-                    [j for j in joueurs_selectionnes if j.equipe_id != equipe.pk],
-                    key=lambda j: j.pk,
-                )
-                for j in nouveaux:
-                    if j.numero_maillot is not None and j.numero_maillot in numeros_pris:
-                        j.numero_maillot = next(
-                            (n for n in range(1, 100) if n not in numeros_pris),
-                            None,
-                        )
-                    if j.numero_maillot is not None:
-                        numeros_pris.add(j.numero_maillot)
-                    j.equipe = equipe
-                    j.save(update_fields=["equipe", "numero_maillot"])
+                affecter_joueurs_equipe(equipe, list(self.cleaned_data.get("joueurs", [])))
 
             return equipe

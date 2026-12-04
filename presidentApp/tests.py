@@ -7,6 +7,7 @@ from django.urls import reverse
 from PIL import Image
 
 from equipeApp.models import Equipe
+from equipeApp.outils import age_a_la_date
 from utilisateurApp.models import Utilisateur
 from .forms import PresidentForm
 from .models import President
@@ -76,6 +77,9 @@ class PresidentAppTests(TestCase):
         r = self.client.get(reverse("presidents:liste"))
         self.assertEqual(r.status_code, 200)
         self.assertContains(r, "Ben Ahmed")
+        self.assertContains(r, 'id="btn-presidents-vue"')
+        html_pres = r.content.decode("utf-8")
+        self.assertLess(html_pres.index('id="btn-presidents-vue"'), html_pres.index("Ajouter un président"))
 
         r_create = self.client.get(reverse("presidents:creer"))
         self.assertContains(r_create, "ID Président")
@@ -97,3 +101,66 @@ class PresidentAppTests(TestCase):
         self.assertFalse(President.objects.filter(pk=self.pres.pk).exists())
         self.equipe.refresh_from_db()
         self.assertIsNone(self.equipe.president)
+
+    def test_affichage_age_dynamique_grille_et_detail_sans_ia(self):
+        self.client.force_login(self.admin)
+        age_attendu = age_a_la_date(self.pres.date_naissance)
+        self.assertEqual(self.pres.age, age_attendu)
+
+        r_liste = self.client.get(reverse("presidents:liste"))
+        self.assertContains(r_liste, f"{age_attendu} ans")
+        self.assertNotContains(r_liste, "Analyser la meilleure équipe")
+        self.assertNotContains(r_liste, "K-Means")
+
+        r_detail = self.client.get(reverse("presidents:detail", args=[self.pres.pk]))
+        self.assertContains(r_detail, f"{age_attendu} ans")
+
+    def test_recherche_et_filtres_equipe_sans_equipe_ajax_sans_filtre_age(self):
+        # Créer un second président dirigeant 2 équipes et un président sans équipe
+        eq2 = Equipe.objects.create(
+            nom="Deuxième Club", ville="Sousse", pays="Tunisie", president=self.pres,
+        )
+        pres_libre = President.objects.create(
+            email="libre@club.tn", nom="Khelil", prenom="Nabil",
+            nationalite="Tunisienne", date_naissance=date(1996, 2, 29),
+            date_debut_presidence=date(2022, 1, 1),
+        )
+        eq_autre = Equipe.objects.create(nom="Club Orphelin", ville="Sfax", pays="Tunisie")
+        pres_jeune = President.objects.create(
+            email="jeune@club.tn", nom="Zouari", prenom="Karim",
+            nationalite="Tunisienne", date_naissance=date(2000, 1, 15),
+            date_debut_presidence=date(2023, 1, 1),
+        )
+        eq_autre.president = pres_jeune
+        eq_autre.save()
+
+        self.client.force_login(self.admin)
+        url = reverse("presidents:liste")
+        headers = {"x-requested-with": "XMLHttpRequest"}
+
+        # Vérifier absence du filtre âge dans la barre, mais présence de l'âge calculé sur les cartes
+        r_page = self.client.get(url)
+        self.assertNotContains(r_page, 'name="age"')
+        self.assertContains(r_page, 'name="equipe"')
+        self.assertContains(r_page, f"{pres_libre.age} ans")
+
+        # Recherche par prénom puis nom (ordre inversé)
+        r_q = self.client.get(url, {"q": "Mohamed Ben Ahmed"}, headers=headers)
+        self.assertContains(r_q, "Mohamed Ben Ahmed")
+        self.assertNotContains(r_q, "Nabil Khelil")
+
+        # Filtre par équipe : doit retourner self.pres et conserver nb_equipes = 2
+        r_eq = self.client.get(url, {"equipe": str(eq2.pk)}, headers=headers)
+        self.assertContains(r_eq, "Mohamed Ben Ahmed")
+        self.assertNotContains(r_eq, "Nabil Khelil")
+        self.assertContains(r_eq, "Équipes :</strong> 2")
+
+        # Filtre « Sans équipe »
+        r_sans = self.client.get(url, {"equipe": "sans"}, headers=headers)
+        self.assertContains(r_sans, "Nabil Khelil")
+        self.assertNotContains(r_sans, "Mohamed Ben Ahmed")
+        self.assertNotContains(r_sans, "Karim Zouari")
+
+        # Combinaison q + equipe
+        r_combo = self.client.get(url, {"q": "nabil", "equipe": "sans"}, headers=headers)
+        self.assertContains(r_combo, "Nabil Khelil")

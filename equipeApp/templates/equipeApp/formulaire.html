@@ -6,14 +6,14 @@
 
 {% block extra_css %}
   <link rel="stylesheet" href="{% static 'css/entraineurs.css' %}?v=2.0">
-  <link rel="stylesheet" href="{% static 'css/equipes.css' %}?v=2.1">
+  <link rel="stylesheet" href="{% static 'css/equipes.css' %}?v=4.7">
 {% endblock %}
 
 {% block content %}
 <div style="max-width: 860px; margin: 0 auto 20px;">
-  <a href="{% if mode == 'editer' %}{% url 'equipes:detail' equipe.pk %}{% else %}{% url 'equipes:liste' %}{% endif %}" class="btn btn-ghost" style="display: inline-flex; align-items: center; gap: 8px; font-weight: 700; font-size: 13.5px;">
+  <a href="{% if retour_url %}{{ retour_url }}{% elif mode == 'editer' %}{% url 'equipes:detail' equipe.pk %}{% else %}{% url 'equipes:liste' %}{% endif %}" class="btn btn-ghost" style="display: inline-flex; align-items: center; gap: 8px; font-weight: 700; font-size: 13.5px;">
     {% icon "arrow-left" %}
-    <span>{% if mode == 'editer' %}Retour à la fiche{% else %}Retour aux équipes{% endif %}</span>
+    <span>{% if retour_label %}{{ retour_label }}{% elif mode == 'editer' %}Retour à la fiche{% else %}Retour aux équipes{% endif %}</span>
   </a>
 </div>
 
@@ -42,8 +42,10 @@
     </div>
   {% endif %}
 
-  <form method="post" enctype="multipart/form-data" novalidate id="equipe-form">
+  <form method="post" enctype="multipart/form-data" novalidate id="equipe-form" data-mode="{{ mode }}">
     {% csrf_token %}
+    {% if retour_param %}<input type="hidden" name="retour" value="{{ retour_param }}">{% endif %}
+    {% if alerte_id %}<input type="hidden" name="alerte_id" value="{{ alerte_id }}">{% endif %}
     {{ form.supprimer_logo }}
 
     {# =================== LOGO DE L'ÉQUIPE (TOUT EN HAUT) =================== #}
@@ -218,8 +220,13 @@
       {% if form.joueurs.errors %}<span class="form-error" data-for="picker-joueurs">{{ form.joueurs.errors.0 }}</span>{% endif %}
     </div>
 
-    <div class="form-actions-bar" style="margin-top: 36px;">
-      <a href="{% if mode == 'editer' %}{% url 'equipes:detail' equipe.pk %}{% else %}{% url 'equipes:liste' %}{% endif %}" class="btn btn-ghost">Annuler</a>
+    <div class="form-alert eq-nochange-alert" id="eq-nochange-alert" {% if not erreur_aucune_modif %}hidden{% endif %} role="alert">
+      {% icon "alert" %}
+      <span>{{ erreur_aucune_modif|default:"Aucune modification détectée. Veuillez modifier au moins un champ avant d'enregistrer, ou cliquez sur Annuler." }}</span>
+    </div>
+
+    <div class="form-actions-bar" style="margin-top: 24px;">
+      <a href="{% if retour_url %}{{ retour_url }}{% elif mode == 'editer' %}{% url 'equipes:detail' equipe.pk %}{% else %}{% url 'equipes:liste' %}{% endif %}" class="btn btn-ghost">Annuler</a>
       <button type="submit" class="btn btn-primary magnetic">
         {% icon "check" %}
         <span>{% if mode == "creer" %}Créer l'équipe{% else %}Enregistrer les modifications{% endif %}</span>
@@ -233,7 +240,7 @@
 <script>
   window.PAYS_VILLES_DATA = {{ pays_villes_json|safe }};
 </script>
-<script src="{% static 'js/equipes.js' %}?v=2.1" defer></script>
+<script src="{% static 'js/equipes.js' %}?v=4.7" defer></script>
 <script>
   document.addEventListener("DOMContentLoaded", () => {
     if (window.gsap) gsap.from(".form-card", { y: 20, opacity: 0, duration: 0.45, ease: "power2.out" });

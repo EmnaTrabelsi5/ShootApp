@@ -1,9 +1,14 @@
 {% load static footlab %}
-{# Fragment AJAX remplacé en direct par la recherche dynamique #}
-<div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 16px;">
+{# Fragment AJAX remplacé en direct par la recherche et les filtres dynamiques #}
+<div style="display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 10px; margin-bottom: 16px;">
   <h2 class="list-title" style="margin: 0;">Présidents <em>{{ total }}</em></h2>
-  {% if q %}
-    <span class="text-muted" style="font-size: 13.5px; font-weight: 600;">Résultats pour : <strong>« {{ q }} »</strong></span>
+  {% if filtre_actif %}
+    <span class="text-muted" style="font-size: 13.5px; font-weight: 600;">
+      Filtres actifs :
+      {% if q %}<strong>Nom « {{ q }} »</strong>{% endif %}
+      {% if q and equipe_nom_filtre %} · {% endif %}
+      {% if equipe_nom_filtre %}<strong>Équipe : {{ equipe_nom_filtre }}</strong>{% endif %}
+    </span>
   {% endif %}
 </div>
 
@@ -38,11 +43,15 @@
           {% icon "flag" %} {{ p.nationalite|default:"Nationalité non renseignée" }}
         </p>
 
-        {# E-mail & Équipes dirigées #}
+        {# E-mail, Âge calculé dynamiquement & Équipes dirigées #}
         <div class="coach-details">
           <div class="coach-detail-item" title="{{ p.email }}">
             {% icon "mail" %}
             <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ p.email }}</span>
+          </div>
+          <div class="coach-detail-item">
+            {% icon "calendar" %}
+            <span><strong>Âge :</strong> {% if p.age is not None %}{{ p.age }} ans{% else %}Non renseigné{% endif %}</span>
           </div>
           <div class="coach-detail-item">
             {% icon "shield" %}
@@ -77,7 +86,7 @@
       </div>
       <h3 style="font-family: var(--display); font-size: 24px; text-transform: uppercase;">Aucun président trouvé</h3>
       <p style="color: var(--muted); font-size: 14.5px; max-width: 440px; margin: 8px auto 20px;">
-        {% if filtre_actif %}Aucun président ne correspond à « {{ q }} ». Modifiez votre recherche.{% else %}Aucun président n'a encore été créé.{% endif %}
+        {% if filtre_actif %}Aucun président ne correspond aux critères sélectionnés. Modifiez votre recherche ou vos filtres.{% else %}Aucun président n'a encore été créé.{% endif %}
       </p>
       {% if not filtre_actif %}
         <a class="btn btn-primary" href="{% url 'presidents:creer' %}">

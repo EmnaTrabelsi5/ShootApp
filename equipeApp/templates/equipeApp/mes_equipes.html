@@ -1,19 +1,27 @@
 {% extends "base.html" %}
 {% load static footlab %}
 
-{% block title %}Mon équipe • YALLA{% endblock %}
-{% block nav_mon_equipe %}active{% endblock %}
+{% block title %}{% if user.role == "PRESIDENT" and equipes|length != 1 %}Mes équipes{% else %}Mon équipe{% endif %} • YALLA{% endblock %}
+{% block nav_equipes %}{% if user.role == "PRESIDENT" %}active{% endif %}{% endblock %}
+{% block nav_mon_equipe %}{% if user.role != "PRESIDENT" %}active{% endif %}{% endblock %}
 
 {% block extra_css %}
   <link rel="stylesheet" href="{% static 'css/entraineurs.css' %}?v=2.0">
-  <link rel="stylesheet" href="{% static 'css/equipes.css' %}?v=2.1">
+  <link rel="stylesheet" href="{% static 'css/equipes.css' %}?v=3.0">
 {% endblock %}
 
 {% block content %}
+{% if user.role == "PRESIDENT" %}
+<div style="margin-bottom: 20px;">
+  <a href="{% url 'equipes:liste' %}" class="btn btn-ghost" style="display: inline-flex; align-items: center; gap: 8px; font-weight: 700; font-size: 13.5px;">
+    {% icon "arrow-left" %} <span>Retour aux équipes</span>
+  </a>
+</div>
+{% endif %}
 <section class="hero">
   <div class="hero-copy">
     <p class="eyebrow"><span class="live-dot"></span>{{ role_libelle }} · Saison {{ saison }}</p>
-    <h1 class="hero-title" data-split>Mon<br><span class="hero-title-2">équipe</span></h1>
+    <h1 class="hero-title" data-split>{% if user.role == "PRESIDENT" and equipes|length != 1 %}Mes<br><span class="hero-title-2">équipes</span>{% else %}Mon<br><span class="hero-title-2">équipe</span>{% endif %}</h1>
     <p class="hero-sub">Consultez les informations complètes de votre équipe : identité, président, entraîneur, staff, scouts et effectif.</p>
   </div>
 </section>
@@ -71,7 +79,7 @@
               <div class="fiche-member-card">
                 <div class="fiche-member-info">
                   <small>{% icon "award" %} Président</small>
-                  <strong>{% if equipe.president %}{{ equipe.president.nom_complet }}{% else %}Non assigné{% endif %}</strong>
+                  <strong>{% if equipe.president %}{{ equipe.president.nom_complet }}{% else %}À désigner{% endif %}</strong>
                 </div>
               </div>
 
@@ -79,7 +87,7 @@
               <div class="fiche-member-card">
                 <div class="fiche-member-info">
                   <small>{% icon "clipboard" %} Entraîneur</small>
-                  <strong>{% if equipe.entraineur %}{{ equipe.entraineur.prenom }} {{ equipe.entraineur.nom }}{% else %}Non assigné{% endif %}</strong>
+                  <strong>{% if equipe.entraineur %}{{ equipe.entraineur.prenom }} {{ equipe.entraineur.nom }}{% else %}À désigner{% endif %}</strong>
                 </div>
               </div>
 

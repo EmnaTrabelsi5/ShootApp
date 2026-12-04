@@ -6,7 +6,7 @@
 
 {% block extra_css %}
   <link rel="stylesheet" href="{% static 'css/entraineurs.css' %}?v=2.0">
-  <link rel="stylesheet" href="{% static 'css/equipes.css' %}?v=2.1">
+  <link rel="stylesheet" href="{% static 'css/equipes.css' %}?v=3.0">
 {% endblock %}
 
 {% block content %}
@@ -61,6 +61,10 @@
       <div class="fiche-meta-row">
         <dt>Date de naissance</dt>
         <dd>{{ president.date_naissance|date:"d/m/Y"|default:"Non renseignée" }}</dd>
+      </div>
+      <div class="fiche-meta-row">
+        <dt>Âge calculé</dt>
+        <dd>{% if president.age is not None %}{{ president.age }} ans{% else %}Non renseigné{% endif %}</dd>
       </div>
       <div class="fiche-meta-row">
         <dt>Date de début de présidence</dt>

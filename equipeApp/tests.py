@@ -1,5 +1,5 @@
 import io
-from datetime import date, timedelta
+from datetime import date, time, timedelta
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
@@ -7,14 +7,16 @@ from django.urls import reverse
 from django.utils import timezone
 from PIL import Image
 
-from competitionApp.models import Competition, Match
-from entraineurApp.models import Entraineur
-from joueurApp.models import Joueur
+from competitionApp.models import Competition, EvenementMatch, Match
+from entraineurApp.models import Entrainement, Entraineur
+from joueurApp.models import Joueur, Performance
 from presidentApp.models import President
-from scoutApp.models import Scout
+from scoutApp.models import RapportScouting, Recommandation, Scout
 from staffApp.models import Staff
+from training.models import Seance
 from utilisateurApp.models import Utilisateur
 
+from .ia import _appliquer_kmeans, executer_analyse_equipes
 from .models import Equipe
 from .outils import normalize_text
 
@@ -229,3 +231,372 @@ class EquipesTests(TestCase):
         r = self.client.get(reverse("presidents:detail", args=[self.pres.pk]))
         self.assertContains(r, self.pres.duree_presidence)
         self.assertNotContains(r, "Adresse")
+
+    def test_recherche_et_filtre_niveau_combines_ajax(self):
+        eq_amateur = Equipe.objects.create(
+            nom="Club Amateur", ville="Gabès", pays="Tunisie", niveau="Amateur",
+            date_creation=date(2012, 1, 1),
+        )
+        self.client.force_login(self.admin)
+        url = reverse("equipes:liste")
+        headers = {"x-requested-with": "XMLHttpRequest"}
+
+        # Vérifier la présence du select niveau et l'absence du filtre année
+        r_page = self.client.get(url)
+        self.assertContains(r_page, 'name="niveau"')
+        self.assertNotContains(r_page, 'name="annee"')
+
+        # Filtrage seul par niveau
+        r_niv = self.client.get(url, {"niveau": "Amateur"}, headers=headers)
+        self.assertEqual(r_niv.status_code, 200)
+        self.assertContains(r_niv, "Club Amateur")
+        self.assertNotContains(r_niv, "Étoile Test")
+        self.assertNotContains(r_niv, "Autre")
+
+        # Recherche seule par nom
+        r_nom = self.client.get(url, {"q": "autre"}, headers=headers)
+        self.assertContains(r_nom, "Autre")
+        self.assertNotContains(r_nom, "Étoile Test")
+
+        # Combinaison nom + niveau concordants
+        r_combo_ok = self.client.get(url, {"q": "etoile", "niveau": "Pro"}, headers=headers)
+        self.assertContains(r_combo_ok, "Étoile Test")
+        self.assertNotContains(r_combo_ok, "Club Amateur")
+
+        # Combinaison nom + niveau discordants
+        r_combo_vide = self.client.get(url, {"q": "etoile", "niveau": "Amateur"}, headers=headers)
+        self.assertContains(r_combo_vide, "Aucune équipe trouvée")
+        eq_amateur.delete()
+
+    def test_president_acces_lecture_seule_mon_ou_mes_equipes_et_blocage_autres_roles(self):
+        url_liste = reverse("equipes:liste")
+
+        # 1) Président dirigeant 1 équipe : bouton dynamique « Mon équipe », lecture seule
+        self.client.force_login(self.pres)
+        r_pres = self.client.get(url_liste)
+        self.assertEqual(r_pres.status_code, 200)
+        self.assertContains(r_pres, "Mon équipe")
+        self.assertNotContains(r_pres, "Mes équipes")
+        self.assertNotContains(r_pres, "Créer une équipe")
+        self.assertNotContains(r_pres, "data-delete-trigger")
+        self.assertContains(r_pres, "Analyser la meilleure équipe")
+        self.assertContains(r_pres, "Étoile Test")
+        self.assertContains(r_pres, "Autre")
+        # Lien Équipes présent dans base.html pour le Président
+        self.assertContains(r_pres, f'href="{url_liste}"')
+
+        # Le Président peut consulter n'importe quelle fiche équipe en lecture seule avec retour vers /equipes/
+        r_det = self.client.get(reverse("equipes:detail", args=[self.autre.pk]))
+        self.assertEqual(r_det.status_code, 200)
+        self.assertContains(r_det, "Autre")
+        self.assertContains(r_det, "Retour aux équipes")
+        self.assertContains(r_det, f'href="{url_liste}"')
+        self.assertNotContains(r_det, "Modifier l&#x27;équipe")
+        self.assertNotContains(r_det, "Modifier l'équipe")
+
+        # Toute tentative de création / modification / suppression est bloquée côté backend
+        for nom, args in [("creer", []), ("modifier", [self.equipe.pk]), ("supprimer", [self.equipe.pk])]:
+            r_block = self.client.post(reverse(f"equipes:{nom}", args=args), {})
+            self.assertRedirects(r_block, reverse("equipes:mon_equipe"))
+
+        # 2) Président dirigeant 0 équipe -> « Mes équipes »
+        pres_zero = compte(
+            President, "p_zero@t.tn", nationalite="Tunisienne",
+            date_debut_presidence=date(2022, 1, 1), date_naissance=date(1982, 3, 10),
+        )
+        self.client.force_login(pres_zero)
+        r_zero = self.client.get(url_liste)
+        self.assertContains(r_zero, "Mes équipes")
+
+        # 3) Président dirigeant 2 équipes -> « Mes équipes »
+        eq3 = Equipe.objects.create(
+            nom="Troisième FC", ville="Sfax", pays="Tunisie", president=self.pres,
+            niveau="Pro", date_creation=date(2005, 1, 1),
+        )
+        self.client.force_login(self.pres)
+        r_multi = self.client.get(url_liste)
+        self.assertContains(r_multi, "Mes équipes")
+        eq3.delete()
+
+        # 4) Joueur, Entraîneur, Staff, Scout restent bloqués hors de /equipes/
+        for acteur in (self.joueur, self.coach, self.staff, self.scout):
+            self.client.force_login(acteur)
+            r_list_block = self.client.get(url_liste)
+            self.assertRedirects(r_list_block, reverse("equipes:mon_equipe"))
+            self.assertContains(self.client.get(reverse("equipes:mon_equipe")), 'href="/equipes/mon-equipe/"')
+
+    def test_analyse_ia_kmeans_score_classement_alertes_et_droits(self):
+        # Construire un scénario complet avec 3 équipes distinctes, matchs, performances, séances, scouting
+        gb_libre = compte(Joueur, "gb_libre@t.tn", poste="GB", numero_maillot=1, statut="DISPONIBLE")
+        gb_eq1 = compte(Joueur, "gb_eq1@t.tn", poste="GB", numero_maillot=1, equipe=self.equipe, statut="DISPONIBLE")
+        def_eq1 = compte(Joueur, "def_eq1@t.tn", poste="DEF", numero_maillot=4, equipe=self.equipe, statut="DISPONIBLE")
+        att_eq1 = compte(Joueur, "att_eq1@t.tn", poste="ATT", numero_maillot=9, equipe=self.equipe, statut="DISPONIBLE")
+
+        # Équipe faible : sans président, sans entraîneur, sans gardien, joueur blessé
+        equipe_fragile = Equipe.objects.create(
+            nom="Fragile FC", ville="Gabès", pays="Tunisie", niveau="Amateur", date_creation=date(2015, 6, 1),
+        )
+        compte(Joueur, "j_bl@t.tn", poste="ATT", numero_maillot=11, equipe=equipe_fragile, statut="BLESSE")
+
+        # Matchs terminés + Performances + Cartons
+        comp = Competition.objects.create(
+            nom="Ligue IA", type="Championnat",
+            date_debut=date.today() - timedelta(days=30),
+            date_fin=date.today() + timedelta(days=30),
+        )
+        comp.equipes.add(self.equipe, self.autre, equipe_fragile)
+        m1 = Match.objects.create(
+            competition=comp, equipe_domicile=self.equipe, equipe_exterieur=equipe_fragile,
+            date_heure=timezone.now() - timedelta(days=10),
+            score_domicile=4, score_exterieur=0, statut=Match.Statut.TERMINE,
+        )
+        m2 = Match.objects.create(
+            competition=comp, equipe_domicile=self.equipe, equipe_exterieur=self.autre,
+            date_heure=timezone.now() - timedelta(days=5),
+            score_domicile=2, score_exterieur=1, statut=Match.Statut.TERMINE,
+        )
+        Performance.objects.create(
+            joueur=att_eq1, match=m1, titulaire=True, minutes_jouees=90, buts=3, passes_decisives=1,
+        )
+        Performance.objects.create(
+            joueur=def_eq1, match=m2, titulaire=True, minutes_jouees=90, cartons_jaunes=1,
+        )
+        EvenementMatch.objects.create(
+            match=m1, equipe=equipe_fragile, type_evenement=EvenementMatch.TypeEvenement.CARTON_ROUGE, minute=70,
+        )
+
+        # Entraînement + Séance (training.Seance via joueurs_ids) + RapportScouting + Recommandation
+        Entrainement.objects.create(
+            entraineur=self.coach, titre="Tactique IA", date=date.today(),
+            heure_debut=time(9, 0), heure_fin=time(11, 0),
+            type=Entrainement.Type.ATTAQUE, statut=Entrainement.Statut.TERMINE,
+        )
+        Seance.objects.create(
+            date=date.today() + timedelta(days=1),
+            heure_debut=time(10, 0), heure_fin=time(11, 30),
+            titre="Prépa match IA",
+            joueurs_ids=[gb_eq1.pk, def_eq1.pk, att_eq1.pk],
+        )
+        RapportScouting.objects.create(
+            scout=self.scout, joueur=att_eq1,
+            evaluation_technique=9.0, evaluation_physique=8.5,
+            evaluation_tactique=8.5, evaluation_mentale=9.0,
+        )
+        Recommandation.objects.create(
+            joueur=gb_libre, score_compatibilite=94.0,
+            justification="Gardien fiable pour renforcer le poste GB.",
+        )
+
+        # Accès refusé aux autres rôles sur l'API IA
+        url_ia = reverse("equipes:analyse_ia")
+        self.client.force_login(self.joueur)
+        self.assertEqual(
+            self.client.get(url_ia, headers={"x-requested-with": "XMLHttpRequest"}).status_code,
+            403,
+        )
+        self.assertRedirects(self.client.get(url_ia), reverse("equipes:mon_equipe"))
+
+        # Accès autorisé au Président (sans edit_url)
+        self.client.force_login(self.pres)
+        r_pres_ia = self.client.get(url_ia, headers={"x-requested-with": "XMLHttpRequest"})
+        self.assertEqual(r_pres_ia.status_code, 200)
+        data_pres = r_pres_ia.json()
+        self.assertTrue(all(a["edit_url"] is None for a in data_pres["alertes"]))
+
+        # Accès autorisé à l'Admin (avec edit_url + structure complète)
+        self.client.force_login(self.admin)
+        r_adm_ia = self.client.get(url_ia, headers={"x-requested-with": "XMLHttpRequest"})
+        self.assertEqual(r_adm_ia.status_code, 200)
+        data = r_adm_ia.json()
+
+        self.assertEqual(data["equipes_count"], 3)
+        self.assertEqual(data["kmeans_info"]["k"], 3)
+        self.assertEqual(data["meilleure_equipe"]["nom"], "Étoile Test")
+        self.assertEqual(data["meilleure_equipe"]["cluster_label"], "Élite structurée")
+        self.assertEqual(data["classement"][0]["rang"], 1)
+        self.assertEqual(
+            len(data["classement_elite"]) + len(data["classement_autres"]),
+            data["equipes_count"],
+        )
+        # Clusters affichés sans scores
+        for c in data["clusters_resume"]:
+            self.assertNotIn("score_moyen", c)
+            self.assertIn("equipes", c)
+
+        # Vérifier classement strictement décroissant au sein d'Élite et bornes des piliers (/100)
+        scores_elite = [eq["score_global"] for eq in data["classement_elite"]]
+        self.assertEqual(scores_elite, sorted(scores_elite, reverse=True))
+        for eq in data["classement"]:
+            self.assertGreaterEqual(eq["score_global"], 0)
+            self.assertLessEqual(eq["score_global"], 100)
+            self.assertLessEqual(eq["piliers"]["encadrement"], 25)
+            self.assertLessEqual(eq["piliers"]["effectif"], 25)
+            self.assertLessEqual(eq["piliers"]["performance"], 30)
+            self.assertLessEqual(eq["piliers"]["preparation"], 20)
+            self.assertIn(eq["cluster_label"], {"Élite structurée", "En progression", "Sous-encadrée / Fragile"})
+
+        # Alertes Critiques (Sous-encadrée / Fragile) & Moyennes (En progression) + Recommandations concrètes
+        alertes_fragile = [a for a in data["alertes"] if a["equipe_nom"] == "Fragile FC"]
+        titres_fragile = [a["titre"] for a in alertes_fragile]
+        self.assertIn("Absence de président", titres_fragile)
+        self.assertIn("Absence d'entraîneur", titres_fragile)
+        self.assertIn("Aucun gardien (GB) disponible", titres_fragile)
+        self.assertTrue(alertes_fragile and all(a["priorite"] == "CRITIQUE" for a in alertes_fragile))
+
+        alertes_autre = [a for a in data["alertes"] if a["equipe_nom"] == "Autre"]
+        self.assertTrue(any(a["priorite"] == "MOYENNE" for a in alertes_autre))
+
+        alerte_gb = next(a for a in alertes_fragile if a["titre"] == "Aucun gardien (GB) disponible")
+        self.assertTrue(any("Test" in r["titre"] and r["score"] == 94.0 for r in alerte_gb["recommandations"]))
+
+        # Bouton fixe gris (icône bouclier) avant Créer/Analyser + bouton flottant d'alertes + modale 2 onglets
+        r_liste = self.client.get(reverse("equipes:liste"))
+        self.assertContains(r_liste, "btn-analyser-equipes")
+        self.assertContains(r_liste, "data-sw-url=")
+        self.assertContains(r_liste, 'id="btn-equipes-vue"')
+        self.assertNotContains(r_liste, "eq-ia-topbar")
+        self.assertNotContains(r_liste, 'btn-enable-browser-notif')
+        self.assertNotContains(r_liste, 'eq-notif-stack')
+        self.assertContains(r_liste, "eq-ia-alert-fab")
+        self.assertContains(r_liste, "eq-alerte-modal")
+        self.assertContains(r_liste, 'data-prio-tab="CRITIQUE"')
+        self.assertContains(r_liste, 'data-prio-tab="MOYENNE"')
+        self.assertNotContains(r_liste, 'data-prio-filter="TOUTES"')
+        html_liste = r_liste.content.decode("utf-8")
+        self.assertLess(html_liste.index('id="btn-equipes-vue"'), html_liste.index("Créer une équipe"))
+        self.assertLess(html_liste.index('id="btn-equipes-vue"'), html_liste.index('id="btn-analyser-equipes"'))
+        r_detail = self.client.get(reverse("equipes:detail", args=[self.equipe.pk]))
+        self.assertNotContains(r_detail, "btn-analyser-equipes")
+        self.assertNotContains(r_detail, "eq-ia-alert-fab")
+
+        # Cas limite KMeans avec 1 équipe et 2 équipes
+        items_mock = [{"score_global": 75.0, "vecteur_kmeans": [1.0] * 13}]
+        info_1 = _appliquer_kmeans(items_mock)
+        self.assertEqual(info_1["k"], 1)
+        self.assertEqual(items_mock[0]["cluster_label"], "Élite structurée")
+
+        items_2 = [
+            {"score_global": 80.0, "vecteur_kmeans": [1.0] * 13},
+            {"score_global": 30.0, "vecteur_kmeans": [0.0] * 13},
+        ]
+        info_2 = _appliquer_kmeans(items_2)
+        self.assertEqual(info_2["k"], 2)
+        self.assertEqual(len({it["cluster_label"] for it in items_2}), 2)
+
+        # Vérifier exécution directe avec est_admin=False
+        res_direct = executer_analyse_equipes(est_admin=False)
+        self.assertEqual(res_direct["meilleure_equipe"]["nom"], "Étoile Test")
+
+    def test_retour_alerte_et_service_worker(self):
+        # Service Worker accessible sous /equipes/sw.js avec portée /equipes/
+        r_sw = self.client.get(reverse("equipes:sw_js"))
+        self.assertEqual(r_sw.status_code, 200)
+        self.assertIn("javascript", r_sw["Content-Type"])
+        self.assertEqual(r_sw.get("Service-Worker-Allowed"), "/equipes/")
+
+        self.client.force_login(self.admin)
+        alerte_id = f"eq-{self.equipe.pk}-sans-gardien"
+        retour_alerte = f"/equipes/?ia=1&alerte_tab=CRITIQUE&alerte_id={alerte_id}"
+
+        # Fiche détail depuis une alerte -> bouton "Retour à l'alerte", sans bouton "Modifier l'équipe"
+        r_detail = self.client.get(
+            reverse("equipes:detail", args=[self.equipe.pk]),
+            {"retour": retour_alerte},
+        )
+        self.assertEqual(r_detail.status_code, 200)
+        self.assertContains(r_detail, "Retour à l&#x27;alerte")
+        self.assertContains(r_detail, "ia=1")
+        self.assertNotContains(r_detail, "Modifier l'équipe")
+
+        # Fiche détail normale admin -> "Modifier l'équipe" reste visible
+        r_detail_normal = self.client.get(reverse("equipes:detail", args=[self.equipe.pk]))
+        self.assertContains(r_detail_normal, "Modifier l'équipe")
+
+        # Bouton Remplacer complètement retiré : edit_url à None et aucune recommandation issue d'un autre club
+        gb_blesse = compte(Joueur, "gb_bl@t.tn", poste="GB", numero_maillot=99, statut="BLESSE", equipe=self.equipe)
+        gb_autre_club = Joueur.objects.create(
+            email="gb_autre@t.tn", password="x", prenom="ClubAutre", nom="GardienClub",
+            poste="GB", numero_maillot=22, statut="DISPONIBLE", equipe=self.autre,
+        )
+        res_sans_gb = executer_analyse_equipes(est_admin=True)
+        al_gb_self = next(a for a in res_sans_gb["alertes"] if a["id"] == alerte_id)
+        self.assertIsNone(al_gb_self["edit_url"])
+        for rec in al_gb_self["recommandations"]:
+            self.assertNotIn("Actuellement à", rec["detail"])
+            self.assertNotIn(self.autre.nom, rec["detail"])
+            self.assertNotIn("GardienClub", rec["titre"])
+
+        # Vérifier qu'un gardien libre reste recommandé pour le poste vide, mais aucun joueur d'un autre club
+        gb = Joueur.objects.create(
+            email="gb_fix@t.tn", password="x", prenom="GardienLibre", nom="SansEquipe",
+            poste="GB", numero_maillot=1, statut="DISPONIBLE",
+        )
+        res_avec_gb_libre = executer_analyse_equipes(est_admin=True)
+        al_gb_libre = next(a for a in res_avec_gb_libre["alertes"] if a["id"] == alerte_id)
+        self.assertTrue(
+            any("GardienLibre SansEquipe" in r["titre"] and "sans équipe" in r["detail"].lower() for r in al_gb_libre["recommandations"])
+        )
+        self.assertFalse(any("ClubAutre" in r["titre"] for r in al_gb_libre["recommandations"]))
+        gb_autre_club.delete()
+
+        # Route /remplacer/ désactivée -> redirige vers retour sans modifier l'effectif
+        url_corriger = reverse("equipes:corriger", args=[self.equipe.pk])
+        r_corr_redir = self.client.get(url_corriger, {"retour": retour_alerte, "alerte_id": alerte_id})
+        self.assertRedirects(r_corr_redir, retour_alerte, fetch_redirect_response=False)
+        gb_blesse.refresh_from_db()
+        self.assertEqual(gb_blesse.equipe_id, self.equipe.pk)
+
+        # Tester qu'un attaquant dispensé/malade déclenche l'alerte même sans cliquer Analyser (via executer_analyse_equipes)
+        att_malade = compte(Joueur, "att_mal@t.tn", poste="ATT", numero_maillot=19, statut="DISPENSE", equipe=self.equipe)
+        res_maladie = executer_analyse_equipes(est_admin=True)
+        al_att = [a for a in res_maladie["alertes"] if a["equipe_id"] == self.equipe.pk and a["code"] == "desequilibre-postes"]
+        self.assertTrue(al_att)
+        self.assertIn("blessé(s)/dispensé(s) sur cette période", al_att[0]["diagnostic"])
+        att_malade.delete()
+        gb_blesse.delete()
+
+        # Président bloqué sur equipes:corriger
+        self.client.force_login(self.pres)
+        self.assertRedirects(
+            self.client.get(url_corriger, {"retour": retour_alerte, "alerte_id": alerte_id}),
+            reverse("equipes:mon_equipe"),
+        )
+        self.client.force_login(self.admin)
+
+        # Formulaire complet modifier : soumettre sans aucune modification -> message rouge "Aucune modification détectée"
+        self.client.post(
+            reverse("equipes:modifier", args=[self.equipe.pk]),
+            self.donnees(
+                nom="Étoile Test",
+                ville="Monastir",
+                entraineur=self.coach.pk,
+                staff=[self.staff.pk],
+                scouts=[self.scout.pk],
+                joueurs=[self.joueur.pk, gb.pk],
+                logo=creer_image("logo_retour.png"),
+            ),
+        )
+        self.equipe.refresh_from_db()
+        self.assertEqual(self.equipe.ville, "Monastir")
+        r_aucun_changement = self.client.post(
+            reverse("equipes:modifier", args=[self.equipe.pk]),
+            {
+                "nom": self.equipe.nom,
+                "ville": self.equipe.ville,
+                "pays": self.equipe.pays,
+                "niveau": self.equipe.niveau,
+                "date_creation": str(self.equipe.date_creation),
+                "description": self.equipe.description,
+                "president": self.equipe.president_id,
+                "entraineur": self.coach.pk,
+                "staff": [self.staff.pk],
+                "scouts": [self.scout.pk],
+                "joueurs": [self.joueur.pk, gb.pk],
+            },
+        )
+        self.assertEqual(r_aucun_changement.status_code, 200)
+        self.assertContains(r_aucun_changement, "Aucune modification détectée")
+
+        from .outils import valider_ville
+        self.assertEqual(valider_ville("Tunisie", "Ben Guerdane"), "Ben Guerdane")
+        self.assertEqual(valider_ville("Tunisie", "Le Bardo"), "Le Bardo")

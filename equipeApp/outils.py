@@ -61,7 +61,7 @@ def prochain_id_modele(model_cls):
 PAYS_VILLES_MONDE = {
     "Tunisie": [
         "Tunis", "Sfax", "Sousse", "Kairouan", "Bizerte", "Gabès", "Ariana", "Gafsa",
-        "Monastir", "Ben Arous", "Kasserine", "Médenine", "Nabeul", "Tataouine", "Béja",
+        "Monastir", "Ben Arous", "Ben Guerdane", "Kasserine", "Médenine", "Nabeul", "Tataouine", "Béja",
         "Le Kef", "Mahdia", "Sidi Bouzid", "Jendouba", "Tozeur", "La Manouba", "Siliana",
         "Zaghouan", "Kébili", "La Marsa", "Le Bardo", "Carthage", "Hammamet", "Djerba", "Zarzis", "Mornag", "Radès"
     ],
@@ -323,6 +323,36 @@ def validate_not_future(value):
 def age_a_la_date(naissance, ref=None):
     ref = ref or date.today()
     return ref.year - naissance.year - ((ref.month, ref.day) < (naissance.month, naissance.day))
+
+
+def plage_naissance_pour_age(age_cible, ref=None):
+    """Retourne (date_min, date_max) inclusive des dates de naissance ayant exactement ``age_cible`` à ``ref``.
+
+    Gère proprement les années bissextiles et le 29 février, sans rien stocker en base.
+    """
+    import calendar
+    from datetime import timedelta
+
+    ref = ref or date.today()
+    if age_cible is None or age_cible < 0 or age_cible > 150 or ref.year - age_cible - 1 < 1:
+        return None
+
+    y_min = ref.year - age_cible - 1
+    y_max = ref.year - age_cible
+
+    if (ref.month, ref.day) == (2, 29) and not calendar.isleap(y_max):
+        date_max = date(y_max, 2, 28)
+    else:
+        date_max = date(y_max, ref.month, ref.day)
+
+    if (ref.month, ref.day) == (2, 29):
+        date_min = date(y_min, 3, 1)
+    elif (ref.month, ref.day) == (2, 28) and calendar.isleap(y_min):
+        date_min = date(y_min, 2, 29)
+    else:
+        date_min = date(y_min, ref.month, ref.day) + timedelta(days=1)
+
+    return date_min, date_max
 
 
 def validate_min_age_18(value):

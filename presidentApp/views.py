@@ -11,7 +11,12 @@ from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
 
 from equipeApp.acces import admin_requis
-from equipeApp.outils import NATIONALITES_SUGGESTIONS, normalize_text, prochain_id_modele
+from equipeApp.models import Equipe
+from equipeApp.outils import (
+    NATIONALITES_SUGGESTIONS,
+    normalize_text,
+    prochain_id_modele,
+)
 from utilisateurApp.models import Utilisateur
 
 from .forms import PresidentForm
@@ -26,21 +31,49 @@ def _est_ajax(request):
 
 def _contexte_liste(request):
     q = request.GET.get("q", "").strip()
+    equipe_id = request.GET.get("equipe", "").strip()
 
     presidents = President.objects.annotate(nb_equipes=Count("equipes", distinct=True))
     if q:
-        presidents = presidents.filter(nom_recherche__icontains=normalize_text(q))
+        for mot in normalize_text(q).split():
+            presidents = presidents.filter(nom_recherche__icontains=mot)
+
+    if equipe_id == "sans":
+        presidents = presidents.filter(equipes__isnull=True)
+    elif equipe_id:
+        if equipe_id.isdigit():
+            presidents = presidents.filter(
+                pk__in=Equipe.objects.filter(pk=int(equipe_id), president__isnull=False).values("president_id")
+            )
+        else:
+            presidents = presidents.none()
+
     presidents = presidents.order_by("nom", "prenom")
 
     page = Paginator(presidents, PAR_PAGE).get_page(request.GET.get("page", 1))
-    qs = urlencode({"q": q}) if q else ""
+    params = {}
+    if q:
+        params["q"] = q
+    if equipe_id:
+        params["equipe"] = equipe_id
+    qs = urlencode(params)
+
+    equipe_nom_filtre = ""
+    if equipe_id == "sans":
+        equipe_nom_filtre = "Sans équipe"
+    elif equipe_id.isdigit():
+        eq_obj = Equipe.objects.filter(pk=int(equipe_id)).only("nom").first()
+        equipe_nom_filtre = eq_obj.nom if eq_obj else ""
 
     return {
         "page": page,
         "total": page.paginator.count,
         "q": q,
+        "equipe_selectionnee": equipe_id,
+        "equipe_nom_filtre": equipe_nom_filtre,
+        "equipes_filtre": Equipe.objects.order_by("nom"),
         "qs": qs,
-        "filtre_actif": bool(q),
+        "filtre_actif": bool(q or equipe_id),
         "stats": {
             "total": President.objects.count(),
             "actifs": President.objects.filter(is_active=True).count(),

@@ -6,7 +6,7 @@
 
 {% block extra_css %}
   <link rel="stylesheet" href="{% static 'css/entraineurs.css' %}?v=2.0">
-  <link rel="stylesheet" href="{% static 'css/equipes.css' %}?v=2.1">
+  <link rel="stylesheet" href="{% static 'css/equipes.css' %}?v=4.7">
 {% endblock %}
 
 {% block content %}
@@ -18,6 +18,9 @@
       <h1 class="hero-title" data-split>Les présidents<br><span class="hero-title-2">des équipes</span></h1>
       <p class="hero-sub">Gestion des comptes présidentiels et des équipes dirigées au sein du club.</p>
       <div class="hero-actions">
+        <a class="btn-eq-shield-switch magnetic" id="btn-presidents-vue" href="{% url 'presidents:liste' %}" title="Afficher les présidents" aria-label="Afficher les présidents">
+          {% icon "award" %}
+        </a>
         <a class="btn btn-primary magnetic" href="{% url 'presidents:creer' %}">
           <span class="btn-ic">{% icon "plus" %}</span><span>Ajouter un président</span>
         </a>
@@ -43,17 +46,27 @@
     </aside>
   </section>
 
-  {# =================== BARRE DE RECHERCHE SIMPLE =================== #}
-  <section class="coach-toolbar" aria-label="Recherche président">
-    <form class="eq-filters-simple" method="get" action="{% url 'presidents:liste' %}" data-live-search data-target="#presidents-resultats">
+  {# =================== BARRE DE RECHERCHE & FILTRES PRO =================== #}
+  <section class="coach-toolbar" aria-label="Recherche et filtrage des présidents">
+    <form class="eq-filters-simple eq-filters-bar" method="get" action="{% url 'presidents:liste' %}" data-live-search data-target="#presidents-resultats">
       <div class="coach-search-box">
         {% icon "search" %}
         <input type="text" name="q" value="{{ q }}" placeholder="Rechercher par nom ou prénom…" autocomplete="off" aria-label="Rechercher un président">
-        {% if filtre_actif %}
-          <a class="clear-search" href="{% url 'presidents:liste' %}" title="Réinitialiser la recherche">{% icon "x" %}</a>
-        {% endif %}
       </div>
-      <noscript><button class="btn btn-primary" type="submit">Rechercher</button></noscript>
+      <div class="eq-filter-box eq-filter-select">
+        {% icon "shield" %}
+        <select name="equipe" aria-label="Filtrer par équipe">
+          <option value="">Toutes les équipes</option>
+          <option value="sans" {% if equipe_selectionnee == "sans" %}selected{% endif %}>Sans équipe</option>
+          {% for eq in equipes_filtre %}
+            <option value="{{ eq.pk }}" {% if equipe_selectionnee == eq.pk|stringformat:"s" %}selected{% endif %}>{{ eq.nom }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <a class="eq-reset-filters" href="{% url 'presidents:liste' %}" data-reset-filters {% if not filtre_actif %}hidden{% endif %} title="Réinitialiser la recherche et les filtres">
+        {% icon "x" %}<span>Réinitialiser</span>
+      </a>
+      <noscript><button class="btn btn-primary" type="submit">Filtrer</button></noscript>
     </form>
   </section>
 
@@ -82,5 +95,5 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'js/equipes.js' %}?v=2.1" defer></script>
+<script src="{% static 'js/equipes.js' %}?v=4.7" defer></script>
 {% endblock %}
