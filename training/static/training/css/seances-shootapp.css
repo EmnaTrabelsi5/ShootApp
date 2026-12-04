@@ -18,6 +18,7 @@
   --bg: transparent;
   --radius: 16px;
   --lime-sa: #d4ff3a;
+  --maillot: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='1 1 22 22' preserveAspectRatio='none'%3E%3Cpath d='M8 2 2 6l3 5 2-1v12h10V10l2 1 3-5-6-4a4 4 0 0 1-8 0z'/%3E%3C/svg%3E");
   --shadow-sa: 0 18px 40px -22px rgba(16, 48, 30, .35);
   --shadow-sm-sa: 0 8px 24px -12px rgba(16, 48, 30, .25);
 
@@ -47,43 +48,74 @@
   box-shadow: var(--shadow-sa);
 }
 
-/* ---------- Barre d'outils (semaine + filtres) ---------- */
-.seances .se-toolbar { padding: 16px 20px; }
-.seances .se-toolbar .head-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin-top: 0; }
-.seances .week-nav-wrap { flex-direction: row; align-items: center; gap: 10px; }
+/* ---------- Barre d'outils : tableau d'affichage du stade + filtres en maillots ---------- */
+.seances .se-toolbar {
+  position: relative; overflow: hidden; padding: 18px 20px; border: 0; color: #fff;
+  background:
+    radial-gradient(circle at 100% 120%, rgba(250,204,21,.18), transparent 45%),
+    repeating-linear-gradient(115deg, rgba(255,255,255,.035) 0 18px, transparent 18px 36px),
+    linear-gradient(135deg, var(--green-deep), #0a5a31);
+}
+/* Surface de réparation et ballon qui jongle, dans l'espace libre à droite */
+.seances .se-toolbar::before {
+  content: ""; position: absolute; right: -2px; top: 50%; width: 250px; height: 190px; translate: 0 -50%; opacity: .28;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 250 190' fill='none' stroke='white' stroke-width='2'%3E%3Cpath d='M250 10H90V180H250M250 55H190V135H250M90 65A38 38 0 0 0 90 125'/%3E%3C/svg%3E") right center / contain no-repeat;
+}
+.seances .se-toolbar::after {
+  content: ""; position: absolute; right: 112px; bottom: 34px; width: 34px; height: 34px;
+  background: url("../img/stickers/ballon.svg") center / contain no-repeat;
+  animation: tb-jongle 1.1s cubic-bezier(.3,0,.7,1) infinite alternate, tb-tourne 4.4s linear infinite;
+}
+@keyframes tb-jongle { from { translate: 0 0; } to { translate: 0 -62px; } }
+@keyframes tb-tourne { to { rotate: 360deg; } }
+.seances .se-toolbar .head-tools { position: relative; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 14px 24px; margin-top: 0; }
+.seances .week-nav-wrap { flex-flow: row wrap; align-items: center; gap: 10px 14px; min-width: 0; }
+
+/* Période : écran à LED */
 .seances .week-nav {
-  background: #f3f7f1; border: 1px solid var(--line); border-radius: 999px; padding: 4px 6px;
-  font-family: "Barlow Condensed", "Inter", sans-serif; font-weight: 800; font-size: 16px; letter-spacing: .4px; color: var(--ink);
-  white-space: nowrap;
+  gap: 4px; padding: 5px; border-radius: 10px; border: 2px solid #04210f; min-width: 0;
+  background: radial-gradient(rgba(250,204,21,.13) 1px, transparent 1.3px) 0 0 / 5px 5px, #06170d;
+  box-shadow: 0 0 0 2px rgba(255,255,255,.16), 0 10px 20px -10px #000;
+  font-family: "Barlow Condensed", "Inter", sans-serif; font-weight: 800; font-size: 18px; letter-spacing: 1px; line-height: 1.1;
+  color: var(--yellow); text-align: center; text-shadow: 0 0 9px rgba(250,204,21,.55);
 }
 .seances .week-nav span { padding: 0 10px; }
-.seances .wk-btn { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: var(--ink-2); }
-.seances .wk-btn:hover { background: #fff; color: var(--green); }
+.seances .wk-btn { flex: none; width: 34px; height: 34px; border-radius: 7px; display: grid; place-items: center; color: #fff; background: rgba(255,255,255,.1); transition: background .2s ease, color .2s ease; }
+.seances .wk-btn:hover { background: var(--yellow); color: var(--navy); }
 .seances .btn-today {
-  border: 1px solid rgba(16, 48, 30, .16); border-radius: 999px; padding: 8px 16px;
-  font-weight: 700; font-size: 12px; letter-spacing: .4px; color: var(--ink); background: #fff;
-  transition: border-color .2s ease, color .2s ease;
+  border: 1.5px dashed rgba(255,255,255,.55); border-radius: 8px; padding: 9px 14px; background: none; color: #fff;
+  font-weight: 800; font-size: 12px; letter-spacing: .6px; transition: background .2s ease, color .2s ease;
 }
-.seances .btn-today:hover { border-color: var(--green); color: var(--green); }
+.seances .btn-today:hover { background: #fff; color: var(--green-deep); }
 
-.seances .segmented { background: #f3f7f1; border: 1px solid var(--line); border-radius: 999px; padding: 3px; }
-.seances .segmented button { border-radius: 999px; padding: 6px 16px; font-size: 13px; }
-.seances .segmented button.active { background: var(--green); color: #fff; box-shadow: 0 4px 14px -4px rgba(31, 122, 58, .4); }
+/* Vue : l'onglet choisi est un autocollant jaune */
+.seances .segmented { background: rgba(0,0,0,.24); border: 0; border-radius: 10px; padding: 4px; }
+.seances .segmented a { border-radius: 7px; padding: 8px 16px; font-size: 13px; font-weight: 700; color: #d1fae5; text-decoration: none; transition: color .2s ease; }
+.seances .segmented a:hover { color: #fff; }
+.seances .segmented a.active { background: var(--yellow); color: var(--navy); font-weight: 800; rotate: -3deg; box-shadow: 2px 2px 0 #000; }
 
+/* Filtres : le nombre de séances est le numéro du maillot */
 .seances .filters { max-width: none; flex: 1 1 100%; gap: 8px; }
-.seances .filters-label { font-size: 12px; letter-spacing: 1.4px; color: var(--muted); margin-right: 4px; }
-/* Filtres = pastilles ShootApp (comme les filtres Entraîneurs) */
+.seances .filters-label { font-size: 12px; letter-spacing: 1.4px; color: #d1fae5; margin-right: 4px; }
 .seances .chip.chip-groupe {
-  padding: 8px 14px; border-radius: 999px; border: 1px solid rgba(16, 48, 30, .16);
-  background: #fff; color: var(--ink); font-size: 13px; font-weight: 600;
-  transition: border-color .2s ease, color .2s ease, transform .2s ease;
+  gap: 8px; padding: 5px 14px 5px 8px; border-radius: 10px; border: 0; background: #fff; color: var(--ink); font-size: 13px; font-weight: 700;
+  transition: translate .2s ease, box-shadow .2s ease;
 }
-.seances .chip.chip-groupe:hover { border-color: var(--green); color: var(--green); transform: translateY(-1px); }
-.seances .chip.chip-groupe.active {
-  background: var(--green); border-color: var(--green); color: #fff;
-  box-shadow: 0 4px 14px -4px rgba(31, 122, 58, .4);
+.seances .chip.chip-groupe:hover { color: var(--ink); translate: 0 -2px; box-shadow: 0 8px 14px -6px rgba(0,0,0,.5); }
+.seances .chip.chip-groupe.active { background: var(--yellow); color: var(--navy); rotate: -1.5deg; box-shadow: 3px 3px 0 #000; }
+.seances .chip-nb {
+  position: relative; isolation: isolate; min-width: 32px; height: 30px; padding: 3px 9px 0;
+  display: inline-grid; place-items: center; font-family: "Barlow Condensed", "Inter", sans-serif; font-size: 15px; font-weight: 800; color: #fff;
 }
-.seances .chip.chip-groupe.active .chip-dot { background: var(--lime-sa); }
+.seances .chip-nb::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; background: var(--g);
+  -webkit-mask: var(--maillot) 0 0 / 100% 100% no-repeat; mask: var(--maillot) 0 0 / 100% 100% no-repeat;
+}
+.seances .chip:hover .chip-nb { animation: tb-maillot .4s ease; }
+@keyframes tb-maillot { 30% { rotate: -12deg; } 70% { rotate: 10deg; } }
+@media (max-width: 1180px) { .seances .se-toolbar::before, .seances .se-toolbar::after { display: none; } }
+@media (max-width: 600px) { .seances .week-nav { font-size: 15px; letter-spacing: .4px; } }
+@media (prefers-reduced-motion: reduce) { .seances .se-toolbar::after, .seances .chip .chip-nb { animation: none !important; } }
 
 /* ---------- KPI ---------- */
 .seances .kpi { border-top: 1px solid var(--line); }
@@ -98,18 +130,11 @@
 }
 
 /* ---------- Bas de page : terrain à hauteur raisonnable ---------- */
-.seances .bottom { gap: 16px; align-items: start; }
-.seances .pitch { height: 340px; border-radius: 12px; }
-.seances .tactic-foot { flex-wrap: wrap; gap: 8px 16px; }
-
-/* ---------- Boutons secondaires des jours ---------- */
-.seances .btn-edit, .seances .day-foot .btn-ghost { border-radius: 999px; }
-.seances .day-foot .btn-ghost { box-shadow: none; height: auto; }
+.seances .bottom { gap: 16px; }
 
 /* ---------- Classes homonymes de yalla.css : on annule ce qui déborde ---------- */
 .seances .pitch {                 /* yalla.css a sa propre vue terrain (page Joueurs) */
   display: block; grid-template-columns: none; min-height: 0;
-  box-shadow: inset 0 0 60px rgba(0, 0, 0, .25);
 }
 .seances .chip i { width: auto; height: auto; background: none; box-shadow: none; }
 .seances .err { display: block; margin-top: 4px; }
@@ -117,7 +142,7 @@
 /* Le planning reste lisible sur les écrans moyens */
 @media (max-width: 1280px) {
   .seances .kpis { grid-template-columns: repeat(2, 1fr); }
-  .seances .bottom { grid-template-columns: 1fr; }
+  .seances .bottom { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* ---------- Popups : toujours dans l'écran, boutons toujours visibles ----------
@@ -129,58 +154,111 @@
   box-shadow: 0 -12px 16px -12px rgba(16, 48, 30, .18);
 }
 
-/* ---------- Tableau tactique : bascule 2D / 3D et caméras ---------- */
-.seances .tactic-head .t3d-switch { margin-left: auto; }
-.seances .tactic-head .t3d-switch + .pill-dispo { margin-left: 0; }
-.seances .t3d-switch, .seances .t3d-cams {
-  display: inline-flex; gap: 2px; padding: 3px;
-  background: #f3f7f1; border: 1px solid var(--line); border-radius: 999px;
+/* ---------- Tableau tactique : le stade de YALLA ---------- */
+.seances .tactic { padding: 0 0 14px; overflow: hidden; }
+.seances .tactic-head {
+  flex-wrap: wrap; gap: 10px 14px; padding: 14px 18px; color: #fff;
+  background: repeating-linear-gradient(115deg, rgba(255,255,255,.035) 0 18px, transparent 18px 36px), linear-gradient(135deg, var(--green-deep), #0a5a31);
 }
+.seances .tac-titre { display: grid; gap: 3px; margin-right: auto; }
+.seances .tactic-head h2 { color: #fff; font-size: 22px; line-height: 1; }
+.seances .tac-seance { display: inline-flex; align-items: center; gap: 6px; color: #d1fae5; font-size: 12.5px; font-weight: 600; }
+.seances .tac-seance svg { width: 14px; height: 14px; flex: none; }
+.seances .tactic-head .tac-save { margin: 0; color: #d1fae5; }
+.seances .tactic-head .tac-save.ok { color: #86efac; }
+.seances .tactic-head .tac-save.ko { color: #fecaca; }
+.seances .t3d-switch, .seances .t3d-cams { display: inline-flex; gap: 2px; padding: 4px; border-radius: 10px; background: rgba(0,0,0,.24); }
 .seances .t3d-switch button, .seances .t3d-cams button {
-  display: inline-flex; align-items: center; gap: 6px;
-  padding: 6px 14px; border-radius: 999px;
-  font-size: 12.5px; font-weight: 700; color: var(--ink-2);
-  transition: background .2s ease, color .2s ease;
+  display: inline-flex; align-items: center; gap: 6px; padding: 7px 13px; border-radius: 7px; white-space: nowrap;
+  font-size: 12.5px; font-weight: 700; color: #d1fae5; transition: color .2s ease;
 }
 .seances .t3d-switch button svg, .seances .t3d-cams button svg { width: 15px; height: 15px; }
-.seances .t3d-switch button:hover, .seances .t3d-cams button:hover { color: var(--green); }
-.seances .t3d-switch button.active { background: var(--green); color: #fff; box-shadow: 0 4px 14px -4px rgba(31, 122, 58, .4); }
+.seances .t3d-switch button:hover, .seances .t3d-cams button:hover { color: #fff; }
+.seances .t3d-switch button.active, .seances .t3d-cams button.active { background: var(--yellow); color: var(--navy); rotate: -3deg; box-shadow: 2px 2px 0 #000; }
 .seances .t3d-switch button[disabled] { opacity: .4; cursor: not-allowed; }
+.seances .pill-dispo {                        /* dispositif : écran à LED, comme la semaine */
+  display: inline-flex; align-items: center; gap: 9px; padding: 6px 12px; border-radius: 10px; border: 2px solid #04210f; white-space: nowrap;
+  background: radial-gradient(rgba(250,204,21,.13) 1px, transparent 1.3px) 0 0 / 5px 5px, #06170d; box-shadow: 0 0 0 2px rgba(255,255,255,.16);
+  font-size: 11.5px; font-weight: 700; color: #d1fae5;
+}
+.seances .pill-dispo b { font-family: "Barlow Condensed", "Inter", sans-serif; font-size: 21px; line-height: 1; letter-spacing: 1px; color: var(--yellow); text-shadow: 0 0 9px rgba(250,204,21,.55); }
+
+/* Panneaux publicitaires qui défilent au bord du terrain */
+.seances .tac-pub { overflow: hidden; background: #06170d; border-block: 2px solid #04210f; }
+.seances .tac-pub span { display: flex; width: max-content; animation: tac-pub 40s linear infinite; }
+.seances .tac-pub b { padding: 3px 18px; font-family: "Permanent Marker", cursive; font-weight: 400; font-size: 14px; letter-spacing: 2px; color: var(--yellow); }
+.seances .tac-pub img { width: 15px; align-self: center; }
+@keyframes tac-pub { to { translate: -50% 0; } }
+
+.seances .pitch {
+  height: 390px; margin: 0; border: 0; border-radius: 0; box-shadow: none; --craie: rgba(255,255,255,.75);
+  background:
+    radial-gradient(ellipse at 50% 45%, rgba(255,255,255,.16), transparent 60%),
+    repeating-linear-gradient(90deg, #1b8a45 0 8.333%, #167a3b 8.333% 16.666%);
+}
+.seances .pitch::before { content: ""; position: absolute; inset: 12px; border: 2px solid var(--craie); pointer-events: none; }
+.seances .line-mid { top: 12px; bottom: 12px; border-left: 2px solid var(--craie); translate: -1px 0; }
+.seances .circle-mid { width: 104px; height: 104px; border-color: var(--craie); background: radial-gradient(var(--craie) 4px, transparent 4.5px); }
+.seances .box, .seances .box6 { border-color: var(--craie); }
+.seances .box-l, .seances .box6-l { left: 12px; } .seances .box-r, .seances .box6-r { right: 12px; }
+.seances .box::after { content: ""; position: absolute; top: 50%; width: 26px; height: 76px; translate: 0 -50%; border: 2px solid var(--craie); }
+.seances .box-l::after { left: 100%; border-left: 0; border-radius: 0 100% 100% 0 / 0 50% 50% 0; }
+.seances .box-r::after { right: 100%; border-right: 0; border-radius: 100% 0 0 100% / 50% 0 0 50%; }
+.seances .box6::after {                       /* le but et son filet */
+  content: ""; position: absolute; top: 18%; bottom: 18%; width: 12px; border: 2px solid #fff;
+  background: repeating-linear-gradient(45deg, rgba(255,255,255,.5) 0 1px, transparent 1px 4px), repeating-linear-gradient(-45deg, rgba(255,255,255,.5) 0 1px, transparent 1px 4px);
+}
+.seances .box6-l::after { right: 100%; } .seances .box6-r::after { left: 100%; }
+
+.seances .tactic-foot { flex-wrap: wrap; gap: 8px 16px; padding: 0 18px; }
+.seances .tac-legende { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; }
+.seances .tac-legende i { width: 18px; height: 18px; margin-left: 8px; background: #a9b8af; -webkit-mask: var(--maillot) 0 0 / 100% 100%; mask: var(--maillot) 0 0 / 100% 100%; }
+.seances .tac-legende .convoque { background: #eab308; }
+@media (prefers-reduced-motion: reduce) { .seances .tac-pub span { animation: none; } }
 
 .seances .t3d {
-  position: relative; margin-top: 16px; height: 460px;
-  border-radius: 12px; overflow: hidden; background: #eef5ef;
-  border: 1px solid var(--line);
+  position: relative; height: 460px; overflow: hidden; background: #eef5ef;
 }
 .seances .t3d canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
 .seances .t3d canvas:active { cursor: grabbing; }
 .seances .t3d-cams {
   position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%);
-  background: rgba(255, 255, 255, .92); backdrop-filter: blur(8px);
-  box-shadow: var(--shadow-sm-sa);
+  background: rgba(6, 23, 13, .85);
 }
-.seances .t3d-cams button.active { background: var(--lime-sa); color: var(--ink); }
 
-/* ---------- Pions = joueurs convoqués à la prochaine séance ---------- */
-.seances .tac-seance {
-  display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px;
-  background: var(--green-soft); color: var(--green); font-size: 12px; font-weight: 700;
+/* ---------- Matériel de la prochaine séance : clair et simple ---------- */
+.seances .materiel { display: flex; flex-direction: column; padding: 18px 20px; }
+.seances .materiel h2 { font-size: 22px; line-height: 1; }
+.seances .mat-seance { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
+.seances .mat-board { flex: 1; display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); align-content: space-evenly; gap: 14px; margin-top: 12px; }
+.seances .mat-item { display: grid; justify-items: center; text-align: center; }
+.seances .mat-item canvas { width: 100%; max-width: 170px; aspect-ratio: 4 / 3; }
+.seances .mat-item b { font-family: "Barlow Condensed", "Inter", sans-serif; font-weight: 800; font-size: 26px; line-height: 1; color: var(--ink); }
+.seances .mat-item span { font-size: 13px; color: var(--muted); }
+.seances .mat-empty { margin: auto; padding: 32px 18px; text-align: center; color: var(--muted); font-size: 13px; line-height: 1.6; }
+.seances .mat-empty svg { display: block; margin: 0 auto 8px; width: 28px; height: 28px; color: var(--green); }
+.seances .mat-empty b { color: var(--green); }
+
+/* ---------- Pions : maillot jaune = convoqué à la prochaine séance, blanc = poste libre ---------- */
+.seances .player {
+  --m: rgba(255,255,255,.82); position: absolute; transform: translate(-50%, -50%); width: 42px; height: 40px; display: grid; place-items: center;
+  font-family: "Barlow Condensed", "Inter", sans-serif; font-size: 17px; color: var(--navy); filter: drop-shadow(0 3px 2px rgba(0,0,0,.4));
 }
-.seances .tac-seance svg { width: 14px; height: 14px; }
-.seances .player { width: 30px; height: 30px; font-size: 12px; overflow: visible; }
+.seances .player::before { content: ""; position: absolute; inset: 0; background: var(--m); -webkit-mask: var(--maillot) 0 0 / 100% 100%; mask: var(--maillot) 0 0 / 100% 100%; }
+.seances .player.has-nom { --m: var(--yellow); }
+.seances .player.gk { --m: var(--navy); color: var(--yellow); }
 .seances .player b { position: relative; z-index: 1; font-weight: 800; }
+.seances .player:has(.player-photo)::before { display: none; }
 .seances .player-photo {
-  position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; pointer-events: none;
+  width: 40px; height: 40px; border-radius: 50%; border: 3px solid var(--yellow); object-fit: cover; pointer-events: none;
 }
 .seances .player-photo + b {               /* numéro en petite pastille quand il y a une photo */
-  position: absolute; right: -8px; top: -8px; min-width: 16px; height: 16px; padding: 0 3px;
-  border-radius: 999px; background: var(--ink); color: #fff; font-size: 9.5px; display: grid; place-items: center;
+  position: absolute; right: -7px; top: -6px; min-width: 20px; height: 20px; padding: 0 4px;
+  border-radius: 999px; background: var(--navy); color: var(--yellow); font-size: 13px; display: grid; place-items: center;
 }
 .seances .player-nom {
   position: absolute; top: calc(100% + 3px); left: 50%; transform: translateX(-50%);
-  white-space: nowrap; font-style: normal; font-size: 10.5px; font-weight: 700; color: #fff;
+  white-space: nowrap; font-family: "Inter", sans-serif; font-style: normal; font-size: 11px; font-weight: 700; color: #fff;
   background: rgba(15, 33, 24, .72); padding: 1px 6px; border-radius: 999px; pointer-events: none;
 }
 .seances .tac-banc { color: var(--ink-2); }
-.seances .tactic-head { flex-wrap: wrap; row-gap: 8px; }
-.seances .tactic-head h2, .seances .t3d-switch button, .seances .pill-dispo, .seances .tac-seance { white-space: nowrap; }
