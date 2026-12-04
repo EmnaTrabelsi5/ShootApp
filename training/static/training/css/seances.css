@@ -213,11 +213,6 @@
 .seances .kpi-dark { background: var(--green-deep); border-color: var(--green-deep); color: #fff; }
 .seances .kpi-top { display: flex; justify-content: space-between; align-items: center; font-weight: 800; font-size: 11.5px; letter-spacing: .3px; color: var(--ink-2); }
 .seances .kpi-dark .kpi-top { color: #d1fae5; }
-.seances .kpi-ic { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; }
-.seances .kpi-ic.green { background: var(--green-soft); color: var(--green); }
-.seances .kpi-ic.blue { background: var(--blue-soft); color: var(--blue); }
-.seances .kpi-ic.orange { background: var(--orange-soft); color: var(--orange); }
-.seances .kpi-ic.dark { background: rgba(255,255,255,.12); color: #fff; }
 .seances .kpi-bottom { display: flex; justify-content: space-between; align-items: flex-end; }
 .seances .kpi-val { font-size: 26px; font-weight: 900; letter-spacing: -.3px; }
 .seances .kpi-val small { font-size: 12px; color: var(--muted); font-weight: 600; margin-left: 2px; }
@@ -229,87 +224,6 @@
 .seances .kpi-tag.orange { background: var(--orange-soft); color: var(--orange); }
 .seances .kpi-tag.yellow { background: var(--yellow); color: #422006; font-weight: 800; }
 
-/* ---------- Semaine ---------- */
-.seances .week {
-  display: grid; grid-template-columns: repeat(7, 1fr); gap: 12px;
-  background: var(--white); border: 1px solid var(--line); border-radius: var(--radius);
-  padding: 12px;
-}
-.seances .day { display: flex; flex-direction: column; gap: 9px; border-radius: 12px; padding: 4px; min-width: 0; }
-.seances .day-head {
-  align-self: center; width: 80%;
-  background: #f8faf9; border: 1px solid var(--line); border-radius: 9px;
-  padding: 7px 6px; text-align: center;
-  display: flex; flex-direction: column; gap: 2px;
-}
-.seances .day-name { font-size: 10.5px; font-weight: 700; color: var(--muted); letter-spacing: .4px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; white-space: nowrap; }
-.seances .day-date { font-size: 14px; font-weight: 900; }
-
-.seances .slot {
-  flex: 1; min-height: 172px;
-  border: 1px solid var(--line); border-radius: 10px;
-  padding: 10px 9px 8px; display: flex; flex-direction: column; gap: 6px;
-  background: #fff; overflow: hidden;
-}
-.seances .slot strong { font-size: 12.5px; font-weight: 900; line-height: 1.2; }
-.seances .slot p { font-size: 11px; color: var(--muted); line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.seances .slot-top { display: flex; justify-content: space-between; align-items: center; gap: 4px; }
-.seances .time { display: inline-flex; align-items: center; gap: 4px; font-weight: 800; font-size: 11px; white-space: nowrap; }
-.seances .time svg { width: 12px; height: 12px; color: var(--orange); }
-.seances .tag { font-size: 9.5px; font-weight: 800; padding: 3px 6px; border-radius: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 64px; }
-.seances .tag-orange { background: var(--orange-soft); color: var(--orange); }
-.seances .tag-blue { background: var(--blue-soft); color: var(--blue); }
-.seances .tag-green { background: var(--green-soft); color: var(--green-text); }
-.seances .tag-yellow { background: var(--yellow-soft); color: #a16207; }
-.seances .slot-foot { margin-top: auto; display: flex; justify-content: space-between; align-items: center; padding-top: 7px; border-top: 1px solid var(--line); font-size: 10.5px; color: var(--muted); font-weight: 600; }
-
-.seances .day-foot { display: flex; gap: 6px; align-items: center; justify-content: center; min-height: 34px; }
-.seances .btn-ghost { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 8px; font-weight: 800; font-size: 11.5px; color: var(--ink-2); background: #fff; }
-.seances .btn-edit { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--line); border-radius: 8px; padding: 8px 6px; font-weight: 700; font-size: 11.5px; color: var(--ink); background: #fff; }
-.seances .btn-edit svg { width: 12px; height: 12px; }
-.seances .btn-trash { width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; color: var(--muted); border: 1px solid transparent; }
-.seances .btn-trash svg { width: 14px; height: 14px; }
-.seances .btn-trash:hover { border-color: var(--line); color: var(--red); }
-
-/* Repos actif */
-.seances .slot-repos {
-  background: var(--green-soft); border: 1.5px dashed #9fd4b5;
-  align-items: center; justify-content: center; text-align: center; gap: 6px;
-}
-.seances .slot-repos svg { width: 24px; height: 24px; color: var(--green); margin-bottom: 6px; }
-.seances .slot-repos strong { color: var(--green); font-size: 12.5px; }
-.seances .slot-repos span { font-size: 11px; color: var(--ink-2); font-weight: 600; }
-.seances .slot-repos em { font-style: normal; font-size: 10px; font-weight: 700; color: var(--green); background: #fff; border-radius: 5px; padding: 3px 8px; margin-top: 4px; }
-
-/* Aujourd'hui */
-.seances .day-aujourdhui { background: var(--green-soft); outline: 1.5px solid #9fd4b5; }
-.seances .day-aujourdhui .day-head { background: var(--green); border-color: var(--green); color: #fff; width: 92%; }
-.seances .day-aujourdhui .day-name { color: #d1fae5; font-size: 9.5px; }
-.seances .day-aujourdhui .slot { border: 1.5px solid var(--green); box-shadow: 0 4px 12px rgba(11,107,58,.15); }
-.seances .day-aujourdhui .btn-edit { border-color: var(--green); color: var(--green); }
-
-/* Match */
-.seances .day-match .day-head { background: var(--navy); border-color: var(--navy); color: #fff; }
-.seances .day-match .day-name { color: var(--yellow); }
-.seances .dot-yellow { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--yellow); }
-.seances .slot-match { background: var(--navy); border-color: var(--navy); color: #fff; }
-.seances .slot-match .time svg { color: var(--yellow); }
-.seances .slot-match strong { color: #fff; font-size: 13px; }
-.seances .slot-match p { color: #94a3b8; }
-.seances .slot-match .tag-yellow { background: rgba(250,204,21,.18); color: var(--yellow); }
-.seances .slot-match .slot-foot { border-top-color: rgba(255,255,255,.12); color: #cbd5e1; }
-.seances .match-foot { justify-content: space-between; padding: 0 6px; font-weight: 700; font-size: 11.5px; color: var(--ink-2); }
-.seances .match-foot svg { color: #eab308; width: 15px; height: 15px; }
-
-/* Journée libre */
-.seances .slot-libre {
-  background: #f8fafc; border: 1.5px dashed #cbd5e1;
-  align-items: center; justify-content: center; text-align: center; color: var(--muted);
-}
-.seances .slot-libre svg { width: 24px; height: 24px; margin-bottom: 6px; color: #94a3b8; }
-.seances .slot-libre strong { color: var(--ink-2); font-size: 12px; }
-.seances .slot-libre span { font-size: 11px; font-weight: 600; }
-.seances .libre-txt { font-size: 11.5px; color: var(--muted); font-weight: 600; }
 
 /* ---------- Bas de page ---------- */
 .seances .bottom { display: grid; grid-template-columns: 1.7fr 1fr; gap: 14px; }
@@ -318,7 +232,6 @@
 
 .seances .tactic { padding: 14px 18px 14px; }
 .seances .tactic-head { display: flex; align-items: center; gap: 12px; }
-.seances .pill-dispo { display: inline-flex; align-items: center; gap: 6px; background: var(--blue-soft); color: var(--blue); font-weight: 800; font-size: 10.5px; padding: 4px 9px; border-radius: 6px; letter-spacing: .2px; }
 
 .seances .pitch {
   position: relative; margin-top: 16px; height: 290px;
@@ -332,16 +245,6 @@
 .seances .box6 { position: absolute; top: 38%; height: 24%; width: 5.5%; border: 2px solid rgba(255,255,255,.55); }
 .seances .box6-l { left: -2px; } .seances .box6-r { right: -2px; }
 
-.seances .player {
-  position: absolute; transform: translate(-50%, -50%);
-  width: 26px; height: 26px; border-radius: 50%;
-  background: #fff; color: var(--ink); border: 2px solid #e2e8f0;
-  font-weight: 800; font-size: 11px; display: grid; place-items: center;
-  box-shadow: 0 2px 6px rgba(0,0,0,.3);
-}
-.seances .player.gk { background: var(--ink); color: #fff; border-color: #fff; }
-.seances .player.p-green { background: #22c55e; color: #fff; border-color: #fff; }
-.seances .player.p-red { background: #fff; color: var(--red); border-color: var(--red); }
 .seances .zone-label {
   position: absolute; transform: translate(-50%, -50%);
   display: inline-flex; align-items: center; gap: 6px;
@@ -355,46 +258,14 @@
 .seances .tactic-foot a { display: inline-flex; align-items: center; gap: 5px; color: var(--green); font-weight: 800; font-size: 11.5px; letter-spacing: .2px; }
 .seances .tactic-foot a svg { width: 14px; height: 14px; }
 
-/* Ateliers */
-.seances .ateliers { padding: 14px 16px 10px; display: flex; flex-direction: column; }
-.seances .at-head { display: flex; justify-content: space-between; align-items: center; }
-.seances .pill-total { background: #f1f5f9; color: var(--ink-2); font-weight: 800; font-size: 11px; padding: 4px 9px; border-radius: 6px; }
-.seances .at-list { list-style: none; margin-top: 14px; display: flex; flex-direction: column; gap: 8px; }
-.seances .at-list li { display: flex; align-items: center; gap: 12px; border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; }
-.seances .at-num { width: 28px; height: 28px; border-radius: 7px; display: grid; place-items: center; font-weight: 900; font-size: 11.5px; flex-shrink: 0; }
-.seances .at-green { background: var(--green-soft); color: var(--green); border: 1px solid #9fd4b5; }
-.seances .at-blue { background: var(--blue-soft); color: var(--blue); border: 1px solid #bfd3fb; }
-.seances .at-orange { background: var(--orange-soft); color: var(--orange); border: 1px solid #fcd5ad; }
-.seances .at-slate { background: #334155; color: #fff; border: 1px solid #334155; }
-.seances .at-txt { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.seances .at-txt strong { font-size: 12.5px; font-weight: 800; }
-.seances .at-txt span { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.seances .at-dur { border: 1px solid var(--line); border-radius: 7px; padding: 4px 9px; font-weight: 800; font-size: 11.5px; color: var(--ink-2); }
-
-.seances .materiel {
-  display: flex; align-items: center; gap: 20px; margin-top: 12px;
-  background: #f8faf9; border: 1px dashed #cbd5e1; border-radius: 10px; padding: 10px 12px;
-}
-.seances .mat-label { white-space: nowrap; display: flex; align-items: center; gap: 8px; font-weight: 900; font-size: 11px; letter-spacing: .3px; line-height: 1.25; }
-.seances .mat-label svg { color: var(--green); }
-.seances .mat-val { font-size: 12px; color: var(--ink-2); line-height: 1.4; }
-.seances .at-foot { margin-top: auto; padding-top: 12px; text-align: right; font-size: 9.5px; font-weight: 700; color: #94a3b8; letter-spacing: .4px; }
-
 /* ---------- Échelle globale : la page à 100 % s'affiche comme à 80 % ---------- */
 .seances .layout  { min-height: calc(100vh - 72px); }
 .seances .sidebar { height: calc(100vh - 72px); }
 
 /* ---------- Liens (données de la base) ---------- */
-.seances a.btn-plan, .seances a.btn-today, .seances a.btn-edit, .seances a.btn-trash, .seances a.btn-ghost, .seances a.wk-btn { text-decoration: none; }
-.seances a.btn-ghost { display: block; text-align: center; }
+.seances a.btn-plan, .seances a.btn-today, .seances a.wk-btn { text-decoration: none; }
 .seances .wk-btn { width: 28px; height: 28px; border-radius: 7px; display: grid; place-items: center; color: var(--ink-2); }
 .seances .wk-btn:hover { background: #fff; }
-.seances a.slot-libre { text-decoration: none; cursor: pointer; transition: border-color .2s, background .2s; }
-.seances a.slot-libre:hover { border-color: var(--green); background: var(--green-soft); }
-.seances .match-foot a { color: var(--ink-2); }
-.seances .match-foot a:hover { color: var(--green); }
-.seances .day-today:not(.day-aujourdhui) .day-head { background: var(--green); border-color: var(--green); color: #fff; width: 92%; }
-.seances .day-today:not(.day-aujourdhui) .day-name { color: #d1fae5; font-size: 9.5px; }
 .seances .at-empty { justify-content: center; color: var(--muted); font-size: 12px; border-style: dashed !important; padding: 18px !important; gap: 6px !important; }
 .seances .at-empty a { color: var(--green); font-weight: 700; }
 
@@ -472,7 +343,6 @@
 .seances .btn-danger { background: var(--red); color: #fff; border-radius: 9px; padding: 10px 20px; font-weight: 800; font-size: 12.5px; }
 .seances .btn-danger:hover { background: #b91c1c; }
 .seances .btn-danger:disabled { opacity: .6; }
-.seances .match-foot .btn-trash { width: 28px; height: 28px; }
 
 /* =========================================================
    Groupes ciblés (Équipe / Défense / Milieu / Attaque)
@@ -491,7 +361,6 @@
   background: var(--gs); color: var(--g); font-weight: 800; font-size: 10px;
   letter-spacing: .3px; text-transform: uppercase; padding: 3px 7px; border-radius: 5px;
 }
-.seances .plus-seances { font-size: 10px; font-weight: 700; color: var(--muted); text-align: right; margin-top: -2px; }
 
 /* Filtres par groupe */
 .seances a.chip-groupe { text-decoration: none; background: #fff; color: var(--ink-2); border-color: #d6dde3; transition: all .15s ease; }
@@ -753,9 +622,7 @@
 }
 .seances .st-ballon  { width: 62px;  top: -16px;  right: 26px;   transform: rotate(14deg); }
 .seances .st-goal    { width: 84px;  top: -30px;  right: -14px;  transform: rotate(12deg); }
-.seances .st-plot    { width: 38px;  bottom: -14px; left: -10px; transform: rotate(-14deg); }
 .seances .st-sifflet { width: 64px;  top: -18px;  right: 18px;   transform: rotate(-10deg); }
-.seances .st-crampon { width: 74px;  bottom: -16px; left: -18px; transform: rotate(-8deg); }
 .seances .st-coupe   { width: 40px;  top: -22px;  right: 34px;   transform: rotate(10deg); }
 .seances .st-maillot { width: 60px;  bottom: 18px; left: 18px;   transform: rotate(-12deg); }
 .seances .st-mvp     { width: 44px;  bottom: 30px; right: 22px;  transform: rotate(16deg); }
@@ -839,11 +706,7 @@
 .seances .kpi-dark .kpi-val { font-family: "Permanent Marker", "Inter", sans-serif; font-weight: 400; font-size: 19px; letter-spacing: .5px; white-space: nowrap; }
 .seances .kpi-dark .kpi-tag { white-space: nowrap; }
 
-/* Carte match du samedi façon "tag" */
-.seances .slot-match strong { font-family: "Permanent Marker", "Inter", sans-serif; font-weight: 400; font-size: 14px; line-height: 1.15; color: #facc15; }
 
-/* Repos actif : petit tag */
-.seances .slot-repos strong { font-family: "Permanent Marker", "Inter", sans-serif; font-weight: 400; font-size: 15px; }
 
 /* =========================================================
    KPI • style "premium sport" (touche street discrète)
@@ -883,9 +746,8 @@
 .seances .kpi > * { position: relative; z-index: 1; }
 
 .seances .kpi-top > span:first-child { font-family: "Inter", sans-serif; font-weight: 800; font-size: 11px; letter-spacing: 1px; color: var(--muted); }
-.seances .kpi:not(.kpi-dark) .kpi-ic { background: var(--soft); color: var(--c); border-radius: 10px; width: 34px; height: 34px; }
 
-.seances .kpi-bottom { align-items: center; margin-top: 6px; gap: 8px; }
+.seances .kpi-bottom { align-items: center; flex-wrap: wrap; margin-top: 6px; gap: 8px; }
 .seances .kpi-val {
   font-family: "Barlow Condensed", "Inter", sans-serif; font-weight: 800;
   font-size: 38px; line-height: 1; letter-spacing: .2px; color: var(--ink);
@@ -895,9 +757,44 @@
 .seances .kpi:not(.kpi-dark) .kpi-tag { background: var(--soft); color: var(--c); border-radius: 999px; padding: 4px 8px; font-size: 11px; font-weight: 700; white-space: nowrap; flex-shrink: 0; }
 .seances .kpi-tag.green { color: var(--green-text) !important; }
 
-/* Jauge de progression */
-.seances .kpi-bar { height: 5px; border-radius: 99px; background: #eef2f0; margin-top: 12px; overflow: hidden; }
-.seances .kpi-bar span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, color-mix(in srgb, var(--c) 70%, #fff), var(--c)); }
+/* Une jauge par mesure, remplie jusqu'à --p : terrain, maillots, échelle d'effort */
+@property --p { syntax: "<percentage>"; inherits: true; initial-value: 0%; }
+.seances .kpi-sticker { width: 42px; height: 38px; object-fit: contain; margin: -6px -4px -4px 0; rotate: 10deg; transition: rotate .25s ease, scale .25s ease; }
+.seances .kpi:hover .kpi-sticker { rotate: -8deg; scale: 1.15; }
+.seances .kpi-viz { position: relative; height: 28px; margin-top: 10px; animation: kpi-rempli 1.4s cubic-bezier(.2,.8,.3,1); }
+@keyframes kpi-rempli { from { --p: 0%; } }
+
+/* Temps de terrain : le ballon avance vers le but adverse */
+.seances .viz-terrain {
+  border-radius: 5px; border: 2px solid #fff; box-shadow: 0 0 0 1px var(--c);
+  background:
+    linear-gradient(90deg, transparent var(--p), rgba(255,255,255,.62) var(--p)),
+    radial-gradient(circle at 50% 50%, transparent 6px, #fff 6.5px 7.5px, transparent 8px),
+    linear-gradient(90deg, transparent calc(50% - .75px), #fff 0 calc(50% + .75px), transparent 0),
+    repeating-linear-gradient(90deg, #1f7a3a 0 10%, #2a9249 10% 20%);
+}
+.seances .viz-terrain::before, .seances .viz-terrain::after { content: ""; position: absolute; top: 5px; bottom: 5px; width: 12px; border: 1.5px solid #fff; }
+.seances .viz-terrain::before { left: 0; border-left: 0; }
+.seances .viz-terrain::after { right: 0; border-right: 0; }
+.seances .viz-terrain img { position: absolute; z-index: 1; top: 3px; left: clamp(0px, calc(var(--p) - 9px), calc(100% - 18px)); width: 18px; height: 18px; rotate: calc(var(--p) / 1% * 14deg); }
+
+/* Disponibilité : un maillot par joueur de l'effectif, en couleur s'il est disponible */
+.seances .viz-maillots {
+  background: linear-gradient(90deg, var(--c) var(--p), #d5deea var(--p));
+  --maillot: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='1 1 22 22'%3E%3Cpath d='M8 2 2 6l3 5 2-1v12h10V10l2 1 3-5-6-4a4 4 0 0 1-8 0z'/%3E%3C/svg%3E");
+  -webkit-mask: var(--maillot) 0 50% / calc(100% / var(--n)) 100% repeat-x;
+          mask: var(--maillot) 0 50% / calc(100% / var(--n)) 100% repeat-x;
+}
+
+/* RPE : dix crans de plus en plus hauts, du vert au rouge ; le trait marque la zone cible 6–7 */
+.seances .viz-effort span {
+  position: absolute; inset: 0 0 5px; clip-path: polygon(0 68%, 100% 0, 100% 100%, 0 100%);
+  background: linear-gradient(90deg, transparent var(--p), #e6e9e7 var(--p)), linear-gradient(90deg, #22c55e, #facc15 45%, #f97316 70%, #dc2626);
+  -webkit-mask: linear-gradient(90deg, #000 calc(100% - 4px), transparent 0) 0 0 / 10% 100%;
+          mask: linear-gradient(90deg, #000 calc(100% - 4px), transparent 0) 0 0 / 10% 100%;
+}
+.seances .viz-effort::after { content: ""; position: absolute; left: 60%; width: calc(10% - 4px); bottom: 0; height: 3px; border-radius: 2px; background: var(--ink); }
+@media (prefers-reduced-motion: reduce) { .seances .kpi-viz { animation: none; } }
 .seances .kpi-note { display: flex; justify-content: space-between; margin-top: 6px; font-size: 10.5px; color: var(--muted); font-weight: 600; }
 
 /* Carte prochain match : version graffiti d'origine */
@@ -1231,9 +1128,63 @@
 .seances .km-comp { color: var(--yellow) !important; }
 .seances .km-vide { margin: auto; font-family: "Permanent Marker", cursive; font-size: 16px; color: #d1fae5; }
 
+/* Animation : un tir, le filet tremble, « GOAL! » (boucle de 6 s, but marqué à 34 %) */
+.seances .km-label .dot-green { animation: km-direct 2s ease-out infinite; }
+.seances .km-vs { animation: km-vs 1.8s ease-in-out infinite; }
+.seances .kpi-match .st-goal { animation: km-goal 6s ease-out infinite; }
+.seances .km-sans-match .km-vide { position: relative; z-index: 1; padding-bottom: 38px; }
+.seances .km-scene { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; pointer-events: none; container-type: inline-size; }
+.seances .km-scene::before { content: ""; position: absolute; left: 18px; right: 18px; bottom: 13px; border-top: 2px solid rgba(255,255,255,.22); }
+.seances .km-but { position: absolute; right: 18px; bottom: 12px; width: 58px; fill: none; overflow: visible; }
+.seances .km-filet { stroke: rgba(255,255,255,.4); stroke-width: 1; transform-origin: 6px 57px; animation: km-filet 6s ease-out infinite; }
+.seances .km-poteau { stroke: #fff; stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; }
+.seances .km-ballon { position: absolute; left: 0; bottom: 14px; animation: km-ballon-x 6s linear infinite; }
+.seances .km-ballon img { display: block; width: 20px; height: 20px; animation: km-ballon-y 6s infinite, km-ballon-tourne 6s linear infinite; }
+.seances .km-scene i {
+  position: absolute; right: 60px; bottom: 44px; width: 5px; height: 8px; border-radius: 1px; opacity: 0;
+  background: var(--yellow); animation: km-confetti 6s ease-out infinite;
+}
+.seances .km-scene i:nth-of-type(3n) { background: #fff; }
+.seances .km-scene i:nth-of-type(3n+1) { background: #4ade80; }
+.seances .km-scene i:nth-of-type(1) { --x: -62px; --y: -22px; }
+.seances .km-scene i:nth-of-type(2) { --x: -44px; --y: -50px; }
+.seances .km-scene i:nth-of-type(3) { --x: -22px; --y: -66px; }
+.seances .km-scene i:nth-of-type(4) { --x: -4px;  --y: -48px; }
+.seances .km-scene i:nth-of-type(5) { --x: 14px;  --y: -70px; }
+.seances .km-scene i:nth-of-type(6) { --x: 30px;  --y: -44px; }
+.seances .km-scene i:nth-of-type(7) { --x: 46px;  --y: -60px; }
+.seances .km-scene i:nth-of-type(8) { --x: 52px;  --y: -26px; }
+
+@keyframes km-direct { 0% { box-shadow: 0 0 0 0 rgba(34,197,94,.7); } 70%, 100% { box-shadow: 0 0 0 9px rgba(34,197,94,0); } }
+@keyframes km-vs { 50% { scale: 1.18; } }
+@keyframes km-goal { 0%, 33% { scale: 1; rotate: 0deg; } 37% { scale: 1.35; rotate: -14deg; } 41% { scale: .94; rotate: 7deg; } 45% { scale: 1.08; rotate: -3deg; } 50%, 100% { scale: 1; rotate: 0deg; } }
+@keyframes km-ballon-x {
+  0% { translate: -24px 0; } 14%, 20% { translate: 24px 0; }
+  34% { translate: calc(100cqw - 54px) 0; } 44%, 100% { translate: calc(100cqw - 64px) 0; }
+}
+@keyframes km-ballon-y {
+  0%, 20% { translate: 0 0; animation-timing-function: ease-out; }
+  29% { translate: 0 -34px; animation-timing-function: ease-in; }
+  34% { translate: 0 -22px; animation-timing-function: ease-in; }
+  39% { translate: 0 0; animation-timing-function: ease-out; }
+  42% { translate: 0 -6px; animation-timing-function: ease-in; }
+  45%, 100% { translate: 0 0; }
+  0%, 92% { opacity: 1; } 97%, 100% { opacity: 0; }
+}
+@keyframes km-ballon-tourne { 0% { rotate: 0deg; } 14%, 20% { rotate: 280deg; } 34% { rotate: 1000deg; } 44%, 100% { rotate: 940deg; } }
+@keyframes km-filet { 0%, 33% { transform: none; } 36% { transform: scaleX(1.16); } 40% { transform: scaleX(.96); } 44% { transform: scaleX(1.04); } 48%, 100% { transform: none; } }
+@keyframes km-confetti {
+  0%, 34% { opacity: 0; translate: 0 0; rotate: 0deg; } 35% { opacity: 1; }
+  43% { opacity: 1; translate: var(--x) var(--y); rotate: 200deg; }
+  58%, 100% { opacity: 0; translate: var(--x) calc(var(--y) + 46px); rotate: 480deg; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .seances .kpi-match *, .seances .km-ballon img { animation: none !important; }
+  .seances .km-ballon { translate: calc(100cqw - 64px) 0; }
+}
+
 /* Logo de l'adversaire (fourni par le module Match) */
 .seances .km-logo-adv { object-fit: contain; background: #fff; border-radius: 8px; padding: 3px; }
-.seances .slot-logo { width: 34px; height: 34px; object-fit: contain; background: #fff; border-radius: 8px; padding: 3px; margin: 4px 0 2px; }
 
 /* =========================================================
    Tableau tactique : glisser-déposer
@@ -1267,7 +1218,7 @@
 /* Dispositif détecté automatiquement + sifflet déplacé (ne cache plus le badge) */
 .seances #tac-dispo b { font-weight: 900; letter-spacing: .5px; }
 .seances #tac-dispo.pulse { animation: dispo-pulse .5s ease; }
-@keyframes dispo-pulse { 0% { transform: scale(1); } 40% { transform: scale(1.12); background: var(--yellow); color: var(--navy); } 100% { transform: scale(1); } }
+@keyframes dispo-pulse { 0% { transform: scale(1); } 40% { transform: scale(1.12); } 100% { transform: scale(1); } }
 
 /* ==== exercices3d.css ==== */
 /* =========================================================
@@ -1467,44 +1418,6 @@
   font-weight: 800; font-size: 12.5px; background: transparent; -moz-appearance: textfield; box-shadow: none;
 }
 .seances .mat-step input::-webkit-outer-spin-button, .seances .mat-step input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
-
-/* ---------- Bloc « Matériel préparé » ---------- */
-.seances .materiel.materiel-3d { align-items: flex-start; }
-.seances .mat-pack { display: flex; flex-direction: column; gap: 8px; min-width: 0; flex: 1; }
-.seances .mat-for { font-size: 11px; font-weight: 700; color: var(--muted); }
-.seances .mat-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.seances .mat-chip {
-  display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px 2px 2px;
-  background: #fff; border: 1px solid var(--line); border-radius: 999px;
-  font-size: 11.5px; font-weight: 600; color: var(--ink-2);
-}
-.seances .mat-chip canvas { width: 44px; height: 33px; border-radius: 999px; background: var(--green-soft); }
-.seances .mat-chip b { color: var(--green); font-weight: 800; }
-
-/* ---------- Bloc « Matériel • Prochaine séance » ---------- */
-.seances .ateliers .mat-for {
-  display: flex; align-items: center; gap: 6px; margin-top: 8px;
-  font-size: 12.5px; font-weight: 800; color: var(--ink-2);
-}
-.seances .ateliers .mat-for svg { width: 14px; height: 14px; color: var(--green); }
-.seances .mat-board { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 10px; }
-.seances .mat-item {
-  display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; align-items: center;
-  column-gap: 6px; padding: 6px 8px 8px; border: 1px solid var(--line); border-radius: 12px;
-  background: linear-gradient(180deg, var(--green-soft) 0%, #fff 70%);
-}
-.seances .mat-item canvas { grid-column: 1 / -1; width: 100%; aspect-ratio: 4 / 3; display: block; }
-.seances .mat-item b {
-  font-family: "Barlow Condensed", "Inter", sans-serif; font-weight: 800; font-size: 20px; line-height: 1;
-  color: var(--green);
-}
-.seances .mat-item span { font-size: 11.5px; font-weight: 700; color: var(--ink-2); line-height: 1.15; }
-.seances .mat-empty {
-  margin-top: 12px; padding: 22px 12px; text-align: center; border: 1px dashed #cbd5e1; border-radius: 10px;
-  color: var(--muted); font-size: 12.5px; line-height: 1.6; background: #f8faf9;
-}
-.seances .mat-empty svg { display: block; margin: 0 auto 6px; width: 24px; height: 24px; color: var(--green); }
-.seances .mat-empty b { color: var(--green); }
 
 /* =========================================================
    Validation en direct de la popup

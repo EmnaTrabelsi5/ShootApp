@@ -1,4 +1,5 @@
-/* Yalla • Popup de séance en 6 étapes : on termine une partie, puis on passe à la suivante. */
+/* Yalla • Popup de séance en 6 étapes : on termine une partie, puis on passe à la suivante.
+   Un repos n'a que le type et les infos (titre, date, description). */
 (function () {
   const form = document.getElementById("form-planif");
   if (!form || !document.getElementById("wz-steps")) return;
@@ -15,16 +16,20 @@
   const JOUEURS = Object.fromEntries(lire("joueurs-data").map(j => [String(j.id), j]));
   const EXOS = Object.fromEntries(lire("exercices-data").map(e => [e.id, e]));
   const MAT = Object.fromEntries(lire("materiel-data").map(m => [m.id, m]));
-  const TYPES = { ENTRAINEMENT: "Entraînement", DECRASSAGE: "Décrassage", REPOS: "Repos actif" };
+  const TYPES = { ENTRAINEMENT: "Entraînement", DECRASSAGE: "Décrassage" };
   const OBJ = { TACTIQUE: "Tactique", TECHNIQUE: "Technique", PHYSIQUE: "Physique", FINITION: "Finition", RECUPERATION: "Récupération" };
 
-  let courante = 1, maxAtteinte = 1;
+  const radioRepos = form.querySelector('input[name="type_seance"][value="REPOS"]');
+  let courante = 1, maxAtteinte = 1, debut = 1;
+  const fin = () => radioRepos.checked ? 2 : N;
   const V = () => window.YallaValidation;
   const champs = n => (etapes[n - 1].dataset.champs || "").split(" ").filter(Boolean);
   const erreursEtape = n => { const err = V() ? V().erreurs() : {}; return champs(n).filter(k => err[k]); };
   const etapeValide = n => erreursEtape(n).length === 0;
 
   function afficher() {
+    form.classList.toggle("est-repos", radioRepos.checked);
+    form.classList.toggle("une-page", debut === fin());
     etapes.forEach((e, i) => { e.hidden = i + 1 !== courante; });
     puces.forEach((p, i) => {
       const n = i + 1;
@@ -33,21 +38,21 @@
       p.classList.toggle("ko", n !== courante && n <= maxAtteinte && n < N && !etapeValide(n));
       p.classList.toggle("open", n <= maxAtteinte);
     });
-    bar.style.width = `${((courante - 1) / (N - 1)) * 100}%`;
-    btnPrec.hidden = courante === 1;
-    btnAnnuler.hidden = courante !== 1;
-    btnSuiv.hidden = courante === N;
-    btnSave.hidden = courante !== N;
-    compte.textContent = `Étape ${courante} / ${N}`;
+    bar.style.width = `${((courante - 1) / (fin() - 1)) * 100}%`;
+    btnPrec.hidden = courante === debut;
+    btnAnnuler.hidden = courante !== debut;
+    btnSuiv.hidden = courante === fin();
+    btnSave.hidden = courante !== fin();
+    compte.textContent = `Étape ${courante} / ${fin()}`;
     majSuivant();
     if (courante === N) construireRecap();
     if (window.lucide) lucide.createIcons();
   }
 
-  function majSuivant() { btnSuiv.classList.toggle("off", courante < N && !etapeValide(courante)); }
+  function majSuivant() { btnSuiv.classList.toggle("off", courante < fin() && !etapeValide(courante)); }
 
   function aller(n, sansScroll) {
-    courante = Math.max(1, Math.min(N, n));
+    courante = Math.max(debut, Math.min(fin(), n));
     maxAtteinte = Math.max(maxAtteinte, courante);
     afficher();
     if (!sansScroll && modal) modal.scrollTo({ top: 0, behavior: "smooth" });
@@ -88,9 +93,10 @@
   }));
   // Entrée dans un champ texte = étape suivante (pas d'envoi prématuré)
   form.addEventListener("keydown", e => {
-    if (e.key === "Enter" && e.target.matches("input:not([type=checkbox])") && courante < N) { e.preventDefault(); suivant(); }
+    if (e.key === "Enter" && e.target.matches("input:not([type=checkbox])") && courante < fin()) { e.preventDefault(); suivant(); }
   });
   ["input", "change"].forEach(t => form.addEventListener(t, () => setTimeout(() => { majSuivant(); afficherPuces(); }, 0)));
+  form.addEventListener("change", e => { if (e.target.name === "type_seance") afficher(); });
   document.addEventListener("mat-change", () => setTimeout(majSuivant, 0));
   const pkInputs = document.getElementById("pk-inputs");
   if (pkInputs) new MutationObserver(() => setTimeout(majSuivant, 0)).observe(pkInputs, { childList: true });
@@ -152,13 +158,16 @@
   // ------------------------------------------------------------ API pour planifier.js
   window.YallaWizard = {
     reset(modification) {
-      courante = 1;
+      debut = modification && radioRepos.checked ? 2 : 1;      // modifier un repos : une seule page
+      courante = debut;
+      radioRepos.disabled = modification && !radioRepos.checked;
+      radioRepos.closest("label").hidden = radioRepos.disabled;
       maxAtteinte = modification ? N : 1;   // en modification, toutes les étapes sont accessibles
       afficher();
     },
     /** Appelé avant l'envoi : renvoie true seulement à la dernière étape et si tout est valide. */
     avantEnvoi() {
-      if (courante < N) { suivant(); return false; }
+      if (courante < fin()) { suivant(); return false; }
       const err = V() ? V().erreurs() : {};
       for (let n = 1; n < N; n++) {
         if (champs(n).some(k => err[k])) {

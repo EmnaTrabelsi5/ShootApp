@@ -21,6 +21,9 @@ class SeanceForm(forms.ModelForm):
     # Matériel : JSON {"ballon": 12, ...} envoyé par le sélecteur 3D
     materiel = forms.CharField(required=False, widget=forms.HiddenInput)
 
+    # Valeurs fixes d'un repos (rien de tout cela n'est demandé)
+    REPOS = {"objectif": "RECUPERATION", "heure_debut": None, "heure_fin": None, "terrain": "", "rpe": 2.0}
+
     class Meta:
         model = Seance
         fields = ["type_seance", "objectif", "titre", "date", "heure_debut", "heure_fin",
@@ -58,7 +61,14 @@ class SeanceForm(forms.ModelForm):
         # Les matchs sont gérés par le module Match : pas de type "Match" ici
         self.fields["type_seance"].choices = [
             c for c in self.fields["type_seance"].choices if c[0] != "MATCH"
+            # une séance ne devient pas un repos en douce : on la supprime, et les joueurs sont prévenus
+            and (not self.instance.pk or (c[0] == "REPOS") == (self.instance.type_seance == "REPOS"))
         ]
+        # Repos : seulement un titre, une date et une description
+        self.repos = self.data.get("type_seance") == "REPOS"
+        if self.repos:
+            for nom in (*self.REPOS, "joueurs", "exercices", "materiel"):
+                del self.fields[nom]
 
     def clean_joueurs(self):
         ids = self.cleaned_data.get("joueurs") or []
@@ -114,7 +124,9 @@ class SeanceForm(forms.ModelForm):
 
         # Horaires
         duree = None
-        if not debut or not fin:
+        if self.repos:
+            pass
+        elif not debut or not fin:
             err_h("Indique l'heure de début et l'heure de fin.")
         else:
             if debut < R.HEURE_MIN or fin > R.HEURE_MAX:
@@ -174,6 +186,9 @@ class SeanceForm(forms.ModelForm):
 
     def clean(self):
         data = super().clean()
+        if self.repos:
+            for nom, valeur in self.REPOS.items():
+                setattr(self.instance, nom, valeur)
         type_seance, objectif, rpe = data.get("type_seance"), data.get("objectif"), data.get("rpe")
         autorises = Seance.OBJECTIFS_PAR_TYPE.get(type_seance)
         if autorises and objectif and objectif not in autorises:

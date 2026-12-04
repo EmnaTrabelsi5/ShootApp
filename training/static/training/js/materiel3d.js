@@ -1,6 +1,6 @@
 /* Yalla • Matériel de la séance en 3D (Three.js, hors ligne)
    - sélecteur dans la popup : chaque matériel est un modèle 3D qui tourne, avec sa quantité
-   - vignettes 3D dans le bloc « Matériel préparé »
+   - vignettes 3D dans le bloc « Matériel » et dans la vue Semaine (un objet par objectif de séance)
    Catalogue : training/materiel.py (json "materiel-data"). */
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/RoomEnvironment.js";
@@ -219,9 +219,9 @@ function init(CATALOGUE) {
       return ombre(g);
     },
 
-    haie() {
+    haie(couleur = 0x22c55e) {
       const g = new THREE.Group();
-      const mat = pbr(0x22c55e, { roughness: 0.35, clearcoat: 0.6 });
+      const mat = pbr(couleur, { roughness: 0.35, clearcoat: 0.6 });
       const blanc = pbr(0xf8fafc, { roughness: 0.35 });
       const W2 = 0.9, Hh = 0.38;
       const barre = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, W2, 20), mat);
@@ -242,6 +242,69 @@ function init(CATALOGUE) {
       [[0xef4444, -0.3, 0.1], [0x2563eb, 0.32, -0.15], [0xfacc15, 0, -0.55]].forEach(([c, x, z], i) => {
         const t = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.022, 16, 80), pbr(c, { roughness: 0.3, clearcoat: 0.7 }));
         t.rotation.x = Math.PI / 2; t.position.set(x, 0.022 + i * 0.001, z); g.add(t);
+      });
+      return ombre(g);
+    },
+
+    // ---- vue Semaine : un objet par objectif
+    technique() { return MODELES.ballon(); },
+    physique() { return MODELES.haie(0xf97316); },
+
+    finition() {
+      const g = new THREE.Group(), b = MODELES.ballon();
+      b.scale.setScalar(0.5); b.position.set(0.25, 0.21, 0.75);
+      g.add(but(1.5, 0.9, 0.7, 0xdc2626), b);
+      return g;
+    },
+
+    tactique() {
+      // tableau du coach : terrain, pions et flèche
+      const face = texture(512, 360, (ctx, w, h) => {
+        ctx.fillStyle = "#1f9d4d"; ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = "#fff"; ctx.lineWidth = 7;
+        ctx.strokeRect(24, 24, w - 48, h - 48);
+        ctx.beginPath(); ctx.moveTo(w / 2, 24); ctx.lineTo(w / 2, h - 24); ctx.stroke();
+        ctx.beginPath(); ctx.arc(w / 2, h / 2, 52, 0, 7); ctx.stroke();
+        ctx.strokeRect(24, 105, 70, 150); ctx.strokeRect(w - 94, 105, 70, 150);
+        ctx.strokeStyle = "#facc15"; ctx.lineWidth = 12; ctx.lineCap = "round";
+        ctx.beginPath(); ctx.moveTo(150, 265); ctx.quadraticCurveTo(250, 270, 345, 130); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(300, 145); ctx.lineTo(345, 130); ctx.lineTo(352, 178); ctx.stroke();
+      });
+      const g = new THREE.Group();
+      g.add(new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.08, 0.07), pbr(0xf8fafc, { roughness: 0.35, clearcoat: 0.5 })));
+      const terrain = new THREE.Mesh(new THREE.PlaneGeometry(1.38, 0.96), pbr(0xffffff, { map: face, roughness: 0.5 }));
+      terrain.position.z = 0.037; g.add(terrain);
+      [[-0.36, -0.24, 0xfacc15], [-0.3, 0.22, 0xfacc15], [0.4, -0.14, 0xdc2626], [0.12, 0.3, 0xdc2626]].forEach(([x, y, c]) => {
+        const pion = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.05, 32), pbr(c, { roughness: 0.3, clearcoat: 0.6 }));
+        pion.rotation.x = Math.PI / 2; pion.position.set(x, y, 0.06); g.add(pion);
+      });
+      g.rotation.x = -0.25; g.position.y = 0.56;
+      return ombre(g);
+    },
+
+    recuperation() {
+      // gourde
+      const profil = [[0, 0], [0.25, 0], [0.28, 0.04], [0.28, 0.4], [0.24, 0.48], [0.24, 0.56], [0.28, 0.64], [0.28, 0.84], [0.2, 0.95], [0, 0.95]];
+      const g = new THREE.Group();
+      g.add(new THREE.Mesh(new THREE.LatheGeometry(profil.map(p => new THREE.Vector2(...p)), 48), pbr(0x14b8a6, { roughness: 0.3, clearcoat: 0.7 })));
+      [[0.21, 0.23, 0.12, 1.0, 0xf8fafc], [0.07, 0.1, 0.14, 1.12, 0xf8fafc], [0.06, 0.06, 0.07, 1.21, 0x0f766e]].forEach(([haut, bas, h, y, c]) => {
+        const m = new THREE.Mesh(new THREE.CylinderGeometry(haut, bas, h, 40), pbr(c, { roughness: 0.35 }));
+        m.position.y = y; g.add(m);
+      });
+      return ombre(g);
+    },
+
+    match() {
+      // coupe
+      const or = pbr(0xf5b921, { metalness: 0.75, roughness: 0.25, side: THREE.DoubleSide });
+      const profil = [[0, 0.16], [0.2, 0.16], [0.07, 0.26], [0.06, 0.42], [0.26, 0.58], [0.35, 0.8], [0.37, 1.1], [0.33, 1.1], [0.3, 0.8], [0, 0.6]];
+      const g = new THREE.Group();
+      g.add(new THREE.Mesh(new THREE.LatheGeometry(profil.map(p => new THREE.Vector2(...p)), 48), or));
+      const socle = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.3, 0.16, 40), pbr(0x14532d, { roughness: 0.4 }));
+      socle.position.y = 0.08; g.add(socle);
+      [-1, 1].forEach(cote => {
+        const anse = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.03, 14, 40), or);
+        anse.position.set(cote * 0.39, 0.87, 0); g.add(anse);
       });
       return ombre(g);
     },
@@ -301,15 +364,26 @@ function init(CATALOGUE) {
     camera.lookAt(s.centre.x, s.centre.y * 0.85, s.centre.z);
     renderer.render(s.scene, camera);
     const ctx = canvas2d.getContext("2d");
-    if (canvas2d.width !== renderer.domElement.width) {
+    if (canvas2d.width !== renderer.domElement.width || canvas2d.height !== renderer.domElement.height) {
       canvas2d.width = renderer.domElement.width; canvas2d.height = renderer.domElement.height;
     }
     ctx.clearRect(0, 0, canvas2d.width, canvas2d.height);
     ctx.drawImage(renderer.domElement, 0, 0);
   }
 
-  // ---------------------------------------------------------------- vignettes (bloc « Matériel préparé »)
-  document.querySelectorAll("canvas[data-mat-thumb]").forEach(c => dessiner(c.dataset.matThumb, c, -0.5));
+  // ---------------------------------------------------------------- vignettes (carte « Matériel »)
+  document.querySelectorAll("canvas[data-mat-thumb]").forEach(c => {
+    const id = c.dataset.matThumb;
+    dessiner(id, c, -0.5);
+    c.parentElement.addEventListener("mouseenter", () => {      // un tour complet au survol
+      const debut = performance.now();
+      requestAnimationFrame(function tourner(t) {
+        const p = Math.min(Math.max(t - debut, 0) / 1100, 1);
+        dessiner(id, c, -0.5 + p * Math.PI * 2);
+        if (p < 1) requestAnimationFrame(tourner);
+      });
+    });
+  });
 
   // ---------------------------------------------------------------- sélecteur dans la popup
   const grille = document.getElementById("mat-grid");

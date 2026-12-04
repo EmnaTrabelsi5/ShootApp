@@ -132,6 +132,9 @@
     else if (s.terrain.length < R.terrain[0] || s.terrain.length > R.terrain[1]) E("terrain", `Entre ${R.terrain[0]} et ${R.terrain[1]} caractères.`);
     if (s.description.trim().length > R.description_max) E("description", `Trop long (${s.description.trim().length}/${R.description_max}).`);
 
+    // Repos : seulement un titre, une date et une description
+    if (s.type === "REPOS") ["heure_debut", "rpe", "terrain", "joueurs", "exercices", "materiel"].forEach(k => delete err[k]);
+
     return { err, warn, ok };
   }
 

@@ -8,3 +8,11 @@ wheels/
 
 # Virtual environments
 .venv
+
+
+# Secrets et session des appels Telegram (module training)
+training/telegram_ia/.env
+training/telegram_ia/donnees/
+
+# Sauvegardes locales de la base
+db_sauvegarde_*.sqlite3
