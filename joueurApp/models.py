@@ -48,7 +48,14 @@ class Joueur(Utilisateur):
         constraints = [
             models.UniqueConstraint(
                 fields=["equipe", "numero_maillot"], name="numero_maillot_unique_par_equipe"
-            )
+            ),
+            # En SQL, NULL ≠ NULL : sans cette contrainte, deux joueurs sans équipe
+            # pourraient porter le même numéro
+            models.UniqueConstraint(
+                fields=["numero_maillot"],
+                condition=models.Q(equipe__isnull=True),
+                name="numero_maillot_unique_sans_equipe",
+            ),
         ]
 
     def save(self, *args, **kwargs):

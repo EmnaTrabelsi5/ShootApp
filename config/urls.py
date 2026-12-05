@@ -29,6 +29,7 @@ urlpatterns = [
     path('seances/', include('training.urls')),
     path('equipes/', include('equipeApp.urls')),
     path('presidents/', include('presidentApp.urls')),
+    path('messages/', include('messageApp.urls')),
     path('', include('utilisateurApp.urls')),
     path('', views.accueil, name='accueil'),
     path('scout/', include('scoutApp.urls')),

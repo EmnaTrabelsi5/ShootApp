@@ -108,22 +108,9 @@
     });
   }
 
-  /* ---------- Filtre par poste (piloté par la tringle) ---------- */
-  const grid = $("#grid");
+  /* ---------- Filtre par poste de la tringle / des casiers : la liste « Effectif » suit ---------- */
   window.yallaFiltrePoste = (poste) => {
-    if (!grid) return;
-    const cards = $$(".pcard[data-id]", grid);
-    const flipState = animate && window.Flip ? Flip.getState($$(".pcard", grid)) : null;
-    cards.forEach((c) => { c.hidden = !!poste && c.dataset.poste !== poste; });
-    const add = $(".pcard-add", grid);
-    if (add) add.hidden = !!poste;
-    if (flipState) {
-      Flip.from(flipState, {
-        duration: 0.6, ease: "expo.out", absolute: true, scale: true, nested: true,
-        onEnter: (els) => gsap.fromTo(els, { opacity: 0, scale: 0.85, y: 20 }, { opacity: 1, scale: 1, y: 0, duration: 0.5, ease: "back.out(1.6)" }),
-        onLeave: (els) => gsap.to(els, { opacity: 0, scale: 0.85, duration: 0.3 }),
-      });
-    }
+    document.dispatchEvent(new CustomEvent("yalla:poste", { detail: poste || "" }));
   };
 
   /* ---------- Panneau ajout / modification ---------- */
@@ -194,6 +181,7 @@
     $("#drawer-eyebrow").textContent = f ? "Fiche joueur" : "Nouvelle recrue";
     $("#drawer-title").textContent = f ? `Modifier ${f.prenom} ${f.nom}` : "Ajouter un joueur";
     $("#drawer-submit-txt").textContent = f ? "Enregistrer" : "Ajouter au vestiaire";
+    form.dataset.joueurId = f ? f.id : "";
     fillForm(f);
     if (!f && poste) { setRadio("poste", poste); updatePreview(); }
     openLayer(drawerWrap, drawer, true);
@@ -229,7 +217,57 @@
     };
     rd.readAsDataURL(file);
   });
-  form.addEventListener("submit", () => {
+  /* ---------- Contrôle en direct du numéro de maillot ---------- */
+  // Même règle que le serveur : numéro unique dans l'équipe (ou parmi les joueurs sans équipe)
+  const numerosPris = JSON.parse($("#numeros-pris")?.textContent || "{}");
+  function conflitNumero() {
+    const champ = form.elements.numero_maillot;
+    if (!champ) return null;
+    const bloc = champ.closest(".fld");
+    $$(".err-live", bloc).forEach((e) => e.remove());
+    const brut = champ.value.trim();
+    let message = "";
+    if (brut !== "") {
+      const n = Number(brut);
+      if (!Number.isInteger(n) || n < 1 || n > 99) {
+        message = "Le numéro de maillot doit être un entier compris entre 1 et 99.";
+      } else {
+        const equipe = form.elements.equipe?.value || "";
+        const moi = Number(form.dataset.joueurId || 0);
+        const pris = (numerosPris[equipe] || []).filter(([, id]) => id !== moi);
+        const autre = pris.find(([num]) => num === n);
+        if (autre) {
+          const nomEquipe = equipe ? form.elements.equipe.selectedOptions[0]?.textContent.trim() : "";
+          const occupes = new Set(pris.map(([num]) => num));
+          const libres = [];
+          for (let i = 1; i <= 99 && libres.length < 8; i++) if (!occupes.has(i)) libres.push(i);
+          message = `Le numéro ${n} est déjà porté par ${autre[2]}${nomEquipe ? ` dans ${nomEquipe}` : " (joueurs sans équipe)"}.`
+            + (libres.length ? ` Numéros libres : ${libres.join(", ")}…` : "");
+        }
+      }
+    }
+    // Les erreurs renvoyées par le serveur sur ce champ sont remplacées par le contrôle en direct
+    if (brut !== "" || message) $$(".err", bloc).forEach((e) => e.remove());
+    bloc.classList.toggle("has-error", Boolean(message));
+    if (message) {
+      const s = document.createElement("span");
+      s.className = "err err-live";
+      s.setAttribute("role", "alert");
+      s.textContent = message;
+      bloc.appendChild(s);
+    }
+    return message || null;
+  }
+  form.elements.numero_maillot?.addEventListener("input", conflitNumero);
+  form.elements.equipe?.addEventListener("change", conflitNumero);
+
+  form.addEventListener("submit", (e) => {
+    if (conflitNumero()) {
+      e.preventDefault();
+      form.elements.numero_maillot.focus();
+      if (animate) gsap.fromTo(form.elements.numero_maillot.closest(".fld"), { x: -8 }, { x: 0, duration: 0.5, ease: "elastic.out(1, .3)" });
+      return;
+    }
     const b = $("#drawer-submit");
     b.style.pointerEvents = "none";
     if (animate) gsap.to(b, { scale: 0.96, opacity: 0.75, duration: 0.2 });
@@ -256,25 +294,28 @@
   });
 
   /* ---------- Fermeture ---------- */
-  const closeAny = (wrap) => (wrap === drawerWrap ? closeLayer(drawerWrap, drawer, true) : closeLayer(confirmWrap, dialog, false));
+  const closeAny = (wrap) => (wrap === drawerWrap ? closeLayer(drawerWrap, drawer, true) : closeLayer(wrap, $(".dialog", wrap), false));
   $$("[data-close]").forEach((b) => b.addEventListener("click", (e) => { e.preventDefault(); closeAny(b.closest(".drawer-wrap, .dialog-wrap")); }));
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
-    const open = [confirmWrap, drawerWrap].find((w) => !w.hidden);
+    const open = [$("#confirm-multi"), confirmWrap, drawerWrap].find((w) => w && !w.hidden);
     if (open) closeAny(open);
   });
+  // Pour effectif.js : ouvrir / fermer une fenêtre de confirmation dans le style du site
+  window.yallaCouche = { ouvrir: (wrap) => openLayer(wrap, $(".dialog", wrap), false), fermer: closeAny };
 
   // Ouverts par le serveur (erreurs de validation, liens sans JS)
   if (!drawerWrap.hidden) { drawerWrap.hidden = true; openLayer(drawerWrap, drawer, true); }
   if (!confirmWrap.hidden) { confirmWrap.hidden = true; openLayer(confirmWrap, dialog, false); }
 
-  /* ---------- Carte mise en avant après ajout / modif ---------- */
-  if (location.hash.startsWith("#joueur-")) {
+  /* ---------- Ligne mise en avant après ajout / modif (#joueur-12) ---------- */
+  if (/^#joueur-\d+$/.test(location.hash)) {
     const c = $(location.hash);
-    if (c && animate) {
-      c.scrollIntoView({ block: "center" });
-      gsap.fromTo($(".pcard-inner", c), { boxShadow: "0 0 0 0 rgba(212,255,58,.9)" },
-        { boxShadow: "0 0 0 6px rgba(212,255,58,0)", duration: 1.4, repeat: 2, delay: 1.2 });
+    if (c) {
+      c.hidden = false; // effectif.js la garde visible même au-delà de la première page
+      c.classList.add("is-flash");
+      setTimeout(() => c.scrollIntoView({ block: "center", behavior: reduce ? "auto" : "smooth" }), 400);
+      setTimeout(() => c.classList.remove("is-flash"), 4200);
     }
   }
 

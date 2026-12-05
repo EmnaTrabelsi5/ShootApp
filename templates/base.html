@@ -38,6 +38,7 @@
       {% if est_admin %}<a href="{% url 'presidents:liste' %}" class="rail-link {% block nav_presidents %}{% endblock %}" data-tip="Présidents : comptes et équipes dirigées">{% icon "award" %}<span>Présidents</span></a>{% elif user.is_authenticated and user.role != "PRESIDENT" %}<a href="{% url 'equipes:mon_equipe' %}" class="rail-link {% block nav_mon_equipe %}{% endblock %}" data-tip="Consulter mon équipe">{% icon "shield" %}<span>Mon équipe</span></a>{% endif %}
       <a href="{% url 'scoutApp:scout-list' %}" class="rail-link {% block nav_scouts %}{% endblock %}" data-tip="Scouts : rapports et recommandations"{% block nav_scouts_current %}{% endblock %}>{% icon "binoculars" %}<span>Scouts</span></a>
       <a href="{% url 'seances:planning' %}" class="rail-link {% block nav_seances %}{% endblock %}" data-tip="Séances : planning des entraînements"{% block nav_seances_current %}{% endblock %}>{% icon "calendar" %}<span>Séances</span></a>
+      {% if user.is_authenticated %}<a href="{% url 'messagerie:boite' %}" class="rail-link rail-messages {% block nav_messages %}{% endblock %}" data-tip="Messages : discussions du club">{% icon "message" %}<span>Messages</span><b class="rail-badge" data-badge-messages data-url="{% url 'messagerie:api_etat' %}"{% if not nb_messages_non_lus %} hidden{% endif %}>{{ nb_messages_non_lus|default:0 }}</b></a>{% endif %}
       {% if a_acces_dashboard %}<a href="{% url 'comptes:dashboard' %}" class="rail-link {% block nav_dashboard %}{% endblock %}" data-tip="Tableau de bord club">{% icon "layout" %}<span>Dashboard</span></a>{% endif %}
     </nav>
   </aside>
@@ -88,6 +89,7 @@
 
   <script src="{% static 'vendor/gsap.min.js' %}"></script>
   <script src="{% static 'vendor/Flip.min.js' %}"></script>
+  {% if user.is_authenticated %}<script src="{% static 'js/badge-messages.js' %}" defer></script>{% endif %}
   {% block extra_js %}{% endblock %}
 </body>
 </html>

@@ -1,10 +1,14 @@
+import re
 from functools import wraps
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
-from django.views.decorators.http import require_http_methods
+from django.views.decorators.http import require_http_methods, require_POST
+
+from equipeApp.models import Equipe
 
 from utilisateurApp.roles import peut_gerer_joueurs
 
@@ -87,15 +91,40 @@ def _fiche(j):
     }
 
 
-def _correspond(j, q, poste, statut):
+def _correspond(j, q, poste, statut, equipe=""):
     if poste and j.poste != poste:
         return False
     if statut and j.statut != statut:
+        return False
+    if equipe and str(j.equipe_id or "aucune") != equipe:
         return False
     if q:
         texte = f"{j.prenom} {j.nom} {j.nationalite} {j.numero_maillot or ''}".lower()
         return q.lower() in texte
     return True
+
+
+# Tri de la liste « Effectif » (même clés que static/js/effectif.js) ; les valeurs vides vont à la fin
+def _vide_en_dernier(v):
+    return (v is None or v == "", v if v is not None else 0)
+
+
+TRIS = {
+    "nom": lambda j: (j.nom.lower(), j.prenom.lower()),
+    "numero": lambda j: _vide_en_dernier(j.numero_maillot),
+    "age": lambda j: _vide_en_dernier(j.age),
+    "taille": lambda j: _vide_en_dernier(j.taille_cm),
+    "poids": lambda j: _vide_en_dernier(float(j.poids_kg) if j.poids_kg is not None else None),
+    "poste": lambda j: ([c for c, _, _ in GROUPES].index(j.poste) if j.poste in Joueur.Poste.values else 9, j.nom.lower()),
+    "equipe": lambda j: (j.equipe is None, str(j.equipe or "").lower(), j.nom.lower()),
+    "statut": lambda j: (j.statut, j.nom.lower()),
+    "pied": lambda j: (not j.pied_fort, j.pied_fort or ""),
+    "nationalite": lambda j: (not j.nationalite, (j.nationalite or "").lower()),
+}
+TRI_LIBELLES = {
+    "nom": "Nom", "numero": "Numéro", "age": "Âge", "taille": "Taille", "poids": "Poids",
+    "poste": "Poste", "equipe": "Équipe",
+}
 
 
 def _render_vestiaire(request, form=None, joueur_edit=None, joueur_suppr=None, status=200):
@@ -112,8 +141,9 @@ def _render_vestiaire(request, form=None, joueur_edit=None, joueur_suppr=None, s
     poste = poste if poste in Joueur.Poste.values else ""
     statut = request.GET.get("statut", "")
     statut = statut if statut in Joueur.Statut.values else ""
+    equipe = request.GET.get("equipe", "")
     for j in tous:
-        j.visible = _correspond(j, q, poste, statut)
+        j.visible = _correspond(j, q, poste, statut, equipe)
 
     stats = _stats(tous)
     css = {code: c for code, _, c in GROUPES}
@@ -132,7 +162,28 @@ def _render_vestiaire(request, form=None, joueur_edit=None, joueur_suppr=None, s
     else:
         form_ouvert = True
 
+    # Numéros déjà pris, par équipe ("" = joueurs sans équipe) : contrôle en direct côté navigateur
+    numeros_pris = {}
+    for j in tous:
+        if j.numero_maillot:
+            numeros_pris.setdefault(str(j.equipe_id or ""), []).append([j.numero_maillot, j.pk, f"{j.prenom} {j.nom}"])
+
+    # Liste « Effectif » : triée côté serveur aussi (affichage sans JavaScript)
+    tri = request.GET.get("tri", "")
+    cle_tri = tri.lstrip("-")
+    effectif = list(tous)
+    if cle_tri in TRIS:
+        effectif.sort(key=TRIS[cle_tri], reverse=tri.startswith("-"))
+    else:
+        tri = ""
+
     context = {
+        "numeros_pris": numeros_pris,
+        "effectif": effectif,
+        "equipes": Equipe.objects.order_by("nom"),
+        "equipe_active": equipe,
+        "tri_actif": tri,
+        "tris": [(k, v) for k, v in TRI_LIBELLES.items()],
         "joueurs": tous,
         "fiches": {str(j.pk): _fiche(j) for j in tous},
         "nb_visibles": sum(1 for j in tous if j.visible),
@@ -213,6 +264,32 @@ def modifier_joueur(request, pk):
             return redirect(f"{reverse('joueurs:liste')}#joueur-{joueur.pk}")
         return _render_vestiaire(request, form=form, joueur_edit=joueur, status=400)
     return _render_vestiaire(request, form=JoueurForm(instance=joueur), joueur_edit=joueur)
+
+
+# ?q=...&poste=... : uniquement des caractères de query string, jamais une autre adresse
+RETOUR_VALIDE = re.compile(r"(\?[\w%+.=&-]*)?")
+
+
+@gestion_joueurs
+@require_POST
+def supprimer_selection(request):
+    """Suppression de plusieurs joueurs (cases à cocher de la liste « Effectif »).
+    Les identifiants inconnus ou invalides sont ignorés ; tout se fait dans une transaction."""
+    ids = {int(v) for v in request.POST.getlist("ids") if v.strip().isdigit()}
+    with transaction.atomic():
+        joueurs = list(Joueur.objects.select_for_update().filter(pk__in=ids))
+        for j in joueurs:
+            j.delete()
+    n = len(joueurs)
+    if n:
+        messages.success(request, f"{n} joueur{'s' if n > 1 else ''} supprimé{'s' if n > 1 else ''}.")
+    else:
+        messages.error(request, "Aucun joueur supprimé : la sélection était vide ou déjà retirée.")
+    # Retour à la liste avec les mêmes filtres (seulement une query string, jamais une autre adresse)
+    retour = request.POST.get("retour", "")
+    if not RETOUR_VALIDE.fullmatch(retour):
+        retour = ""
+    return redirect(f"{reverse('joueurs:liste')}{retour}#effectif")
 
 
 @gestion_joueurs
