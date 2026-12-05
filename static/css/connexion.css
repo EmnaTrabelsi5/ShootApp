@@ -90,3 +90,65 @@ button { cursor: pointer; border: 0; background: none; }
   .cx-title { font-size: 52px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* Inscription & bascule connexion */
+.cx-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+@media (max-width: 560px) {
+  .cx-grid-2 { grid-template-columns: 1fr; }
+}
+.cx-input select {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  outline: none;
+}
+.cx-field-err {
+  display: block;
+  margin-top: 4px;
+  font-size: .82rem;
+  font-weight: 600;
+  color: #dc2626;
+}
+.cx-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 5px;
+  margin-bottom: 18px;
+  background: #f3f7f1;
+  border: 1px solid rgba(6, 67, 38, .12);
+  border-radius: 12px;
+}
+.cx-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 9px 12px;
+  border-radius: 8px;
+  font-weight: 700;
+  font-size: .88rem;
+  letter-spacing: .02em;
+  text-decoration: none;
+  color: #064326;
+  transition: background .15s ease, color .15s ease, box-shadow .15s ease;
+}
+.cx-tab:hover {
+  background: rgba(6, 67, 38, .08);
+}
+.cx-tab.is-active {
+  background: #064326;
+  color: #d4ff3a;
+  box-shadow: 0 2px 8px rgba(6, 67, 38, .22);
+}
+.cx-chip-link {
+  display: inline-flex;
+  flex-direction: column;
+  text-decoration: none;
+  color: inherit;
+}

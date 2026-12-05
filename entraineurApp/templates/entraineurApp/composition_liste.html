@@ -1,0 +1,337 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Compositions · YALLA{% endblock %}
+{% block nav_compositions %}active{% endblock %}
+{% block body_class %}page-simple{% endblock %}
+{% block nav_joueurs_current %}{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/entraineurs.css' %}">
+<style>
+  .compo-page { max-width: 1240px; margin: 0 auto; padding: 34px 18px 56px; }
+  .compo-page .btn-outline {
+    background: #f3f7f1; color: #064326; border: 1.5px solid rgba(6, 67, 38, .22);
+    border-radius: 10px; padding: 8px 13px; font-weight: 700; text-decoration: none;
+  }
+  .compo-page .btn-outline:hover { background: #e6f0e4; border-color: #064326; }
+  .compo-page .btn-primary {
+    background: #064326; color: #d4ff3a; border: 0; border-radius: 10px;
+    padding: 8px 14px; font-weight: 800; text-decoration: none;
+  }
+  .compo-page .btn-primary:hover { background: #0b6b3a; }
+  .compo-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px; margin-bottom: 20px; }
+  .compo-eyebrow { margin: 0; font-size: .82rem; font-weight: 800; letter-spacing: .09em; text-transform: uppercase; color: #0b6b3a; }
+  .compo-h1 { margin: 4px 0 0; font-family: 'Barlow Condensed', sans-serif; font-size: 2.35rem; font-weight: 900; color: #064326; line-height: 1; }
+
+  /* Barre de filtres */
+  .compo-filters {
+    background: #fff; border: 1px solid rgba(6, 67, 38, .12); border-radius: 16px;
+    padding: 16px; box-shadow: 0 4px 16px rgba(6, 67, 38, .05); margin-bottom: 22px;
+  }
+  .compo-filter-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; align-items: end;
+  }
+  .cf-field label { display: block; font-size: .75rem; font-weight: 800; color: #064326; margin-bottom: 4px; text-transform: uppercase; letter-spacing: .04em; }
+  .cf-field input, .cf-field select {
+    width: 100%; padding: 8px 10px; border-radius: 10px; border: 1px solid rgba(6, 67, 38, .18);
+    font: inherit; font-size: .88rem; background: #f9fbf8;
+  }
+  .cf-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+  /* Grille de cartes */
+  .compo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 18px; }
+  .compo-card {
+    background: #fff; border: 1px solid rgba(6, 67, 38, .12); border-radius: 18px;
+    padding: 16px; box-shadow: 0 6px 20px rgba(6, 67, 38, .06);
+    display: flex; flex-direction: column; gap: 12px; transition: transform .16s ease, box-shadow .16s ease;
+  }
+  .compo-card:hover { transform: translateY(-3px); box-shadow: 0 12px 28px rgba(6, 67, 38, .11); }
+  .compo-card-top { display: grid; grid-template-columns: 88px 1fr; gap: 14px; align-items: center; }
+
+  /* Mini-terrain en points */
+  .mini-pitch {
+    position: relative; width: 88px; height: 112px; border-radius: 10px;
+    background: linear-gradient(180deg, #0b6b3a 0%, #064326 100%);
+    border: 2px solid rgba(255, 255, 255, .7); overflow: hidden;
+  }
+  .mini-pitch::after {
+    content: ""; position: absolute; top: 50%; left: 0; right: 0; height: 1px; background: rgba(255,255,255,.35);
+  }
+  .mini-dot {
+    position: absolute; width: 8px; height: 8px; border-radius: 50%;
+    background: #d4ff3a; transform: translate(-50%, -50%); box-shadow: 0 0 0 1.5px #064326;
+  }
+  .mini-dot.is-cap { background: #fff; box-shadow: 0 0 0 2px #d4ff3a; width: 10px; height: 10px; }
+
+  .compo-title { font-family: 'Barlow Condensed', sans-serif; font-size: 1.4rem; font-weight: 800; color: #064326; margin: 0 0 6px; line-height: 1.1; }
+  .compo-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+  .badge-disp {
+    background: #064326; color: #d4ff3a; padding: 3px 9px; border-radius: 999px;
+    font-family: 'Barlow Condensed', sans-serif; font-weight: 800; font-size: .88rem;
+  }
+  .badge-statut { padding: 3px 9px; border-radius: 999px; font-size: .75rem; font-weight: 800; text-transform: uppercase; }
+  .badge-statut.is-validee { background: #dcfce7; color: #166534; }
+  .badge-statut.is-brouillon { background: #fef3c7; color: #92400e; }
+  .compo-meta { font-size: .84rem; color: #4b5563; display: flex; flex-wrap: wrap; gap: 8px; }
+  .compo-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; padding-top: 10px; border-top: 1px solid #f3f7f1; }
+  .compo-actions .btn { padding: 7px 11px; font-size: .82rem; }
+
+  /* Pagination */
+  .compo-pag { display: flex; justify-content: center; align-items: center; gap: 10px; margin-top: 26px; }
+
+  /* Modale confirmation suppression */
+  .yalla-modal-backdrop {
+    position: fixed; inset: 0; background: rgba(6, 67, 38, .52); backdrop-filter: blur(3px);
+    display: none; align-items: center; justify-content: center; z-index: 1200; padding: 16px;
+  }
+  .yalla-modal-backdrop.is-open { display: flex; }
+  .yalla-modal {
+    background: #fff; border-radius: 18px; padding: 22px; max-width: 420px; width: 100%;
+    box-shadow: 0 20px 50px rgba(0,0,0,.25);
+  }
+  .yalla-toast {
+    position: fixed; bottom: 24px; right: 24px; z-index: 1300;
+    background: #064326; color: #fff; padding: 12px 16px; border-radius: 12px;
+    display: none; align-items: center; gap: 14px; box-shadow: 0 12px 28px rgba(0,0,0,.28);
+    border: 1px solid rgba(212, 255, 58, .5);
+  }
+  .yalla-toast.is-open { display: flex; }
+  .yalla-toast button {
+    background: #d4ff3a; color: #064326; border: 0; border-radius: 8px;
+    padding: 6px 12px; font-weight: 800; cursor: pointer;
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="compo-page">
+  <div class="compo-header">
+    <div>
+      <p class="compo-eyebrow">Tactique &amp; Feuille de match</p>
+      <h1 class="compo-h1">COMPOSITIONS</h1>
+    </div>
+    <div style="display:flex; gap:10px; flex-wrap:wrap;">
+      <a href="{% url 'entraineur:liste' %}" class="btn btn-outline">← Staff &amp; Adjoints</a>
+      <a href="{% url 'entraineur:composition_creer' %}" class="btn btn-primary">+ Nouvelle composition</a>
+    </div>
+  </div>
+
+  {# ---------- Filtres querystring ---------- #}
+  <form method="get" class="compo-filters">
+    <div class="compo-filter-grid">
+      <div class="cf-field">
+        <label for="f-q">Recherche</label>
+        <input id="f-q" type="text" name="q" value="{{ filtres.q }}" placeholder="Nom de la feuille...">
+      </div>
+      {% if est_direction %}
+      <div class="cf-field">
+        <label for="f-eq">Équipe</label>
+        <select id="f-eq" name="equipe">
+          <option value="">Toutes</option>
+          {% for eq in equipes %}
+          <option value="{{ eq.pk }}" {% if filtres.equipe == eq.pk|stringformat:"s" %}selected{% endif %}>{{ eq.nom }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      {% endif %}
+      <div class="cf-field">
+        <label for="f-statut">Statut</label>
+        <select id="f-statut" name="statut">
+          <option value="">Tous</option>
+          {% for code, label in statuts %}
+          <option value="{{ code }}" {% if filtres.statut == code %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="cf-field">
+        <label for="f-disp">Dispositif</label>
+        <select id="f-disp" name="dispositif">
+          <option value="">Tous</option>
+          {% for code, label in dispositifs %}
+          <option value="{{ code }}" {% if filtres.dispositif == code %}selected{% endif %}>{{ code }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="cf-field">
+        <label for="f-match">Match</label>
+        <select id="f-match" name="match">
+          <option value="">Tous</option>
+          {% for m in matchs %}
+          <option value="{{ m.pk }}" {% if filtres.match == m.pk|stringformat:"s" %}selected{% endif %}>{{ m.equipe_domicile.nom }} vs {{ m.equipe_exterieur.nom }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="cf-field">
+        <label for="f-d1">Du</label>
+        <input id="f-d1" type="date" name="date_debut" value="{{ filtres.date_debut }}">
+      </div>
+      <div class="cf-field">
+        <label for="f-d2">Au</label>
+        <input id="f-d2" type="date" name="date_fin" value="{{ filtres.date_fin }}">
+      </div>
+      <div class="cf-field">
+        <label for="f-tri">Trier par</label>
+        <select id="f-tri" name="tri">
+          <option value="recentes" {% if filtres.tri == "recentes" %}selected{% endif %}>Plus récentes</option>
+          <option value="nom" {% if filtres.tri == "nom" %}selected{% endif %}>Nom (A–Z)</option>
+          <option value="statut" {% if filtres.tri == "statut" %}selected{% endif %}>Statut</option>
+        </select>
+      </div>
+      <div class="cf-actions">
+        <button type="submit" class="btn btn-primary">Filtrer</button>
+        <a href="{% url 'entraineur:composition_liste' %}" class="btn btn-outline">Réinitialiser</a>
+      </div>
+    </div>
+  </form>
+
+  {# ---------- Cartes compositions ---------- #}
+  {% if compositions %}
+  <div class="compo-grid" id="compo-grid">
+    {% for c in compositions %}
+    <article class="compo-card" data-compo-id="{{ c.pk }}">
+      <div class="compo-card-top">
+        <div class="mini-pitch" aria-hidden="true">
+          {% for dot in c.mini_dots %}
+          <span class="mini-dot {% if dot.cap %}is-cap{% endif %}" style="left:{{ dot.x }}%; top:{{ dot.y }}%;"></span>
+          {% endfor %}
+        </div>
+        <div>
+          <h2 class="compo-title">{{ c.nom }}</h2>
+          <div class="compo-badges">
+            <span class="badge-disp">{{ c.dispositif }}</span>
+            <span class="badge-statut {% if c.statut == 'VALIDEE' %}is-validee{% else %}is-brouillon{% endif %}">
+              {{ c.get_statut_display }}
+            </span>
+          </div>
+          <div class="compo-meta">
+            <span><strong>{{ c.equipe.nom }}</strong></span>
+            <span>Titulaires <strong>{{ c.nb_titulaires }}/11</strong></span>
+            <span>Banc <strong>{{ c.nb_banc }}/9</strong></span>
+          </div>
+          {% if c.match %}
+          <p style="margin:4px 0 0; font-size:.8rem; color:#0b6b3a; font-weight:700;">
+            {{ c.match.equipe_domicile.nom }} vs {{ c.match.equipe_exterieur.nom }}
+          </p>
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="compo-actions">
+        <a href="{% url 'entraineur:composition_editer' pk=c.pk %}" class="btn btn-primary" style="flex:1; text-align:center;">Ouvrir</a>
+        <form method="post" action="{% url 'entraineur:composition_dupliquer' pk=c.pk %}">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-outline">Dupliquer</button>
+        </form>
+        <a href="{% url 'entraineur:composition_editer' pk=c.pk %}?export=1" class="btn btn-outline">Exporter</a>
+        <button type="button" class="btn btn-outline js-delete-compo"
+          data-url="{% url 'entraineur:composition_supprimer' pk=c.pk %}"
+          data-nom="{{ c.nom }}"
+          style="color:#b91c1c; border-color:#fecaca;">Supprimer</button>
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+
+  {% if page_obj.has_other_pages %}
+  <nav class="compo-pag" aria-label="Pagination">
+    {% if page_obj.has_previous %}
+    <a class="btn btn-outline" href="?{% if querystring %}{{ querystring }}&{% endif %}page={{ page_obj.previous_page_number }}">← Précédent</a>
+    {% endif %}
+    <span style="font-weight:700; color:#064326;">Page {{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span>
+    {% if page_obj.has_next %}
+    <a class="btn btn-outline" href="?{% if querystring %}{{ querystring }}&{% endif %}page={{ page_obj.next_page_number }}">Suivant →</a>
+    {% endif %}
+  </nav>
+  {% endif %}
+
+  {% else %}
+  <div style="padding:42px 20px; text-align:center; background:#f3f7f1; border-radius:18px; border:1px dashed rgba(6,67,38,.25);">
+    <p style="margin:0 0 12px; font-size:1.05rem; color:#064326; font-weight:700;">Aucune composition ne correspond à vos critères.</p>
+    <a href="{% url 'entraineur:composition_creer' %}" class="btn btn-primary">+ Créer une composition</a>
+  </div>
+  {% endif %}
+</div>
+
+{# ---------- Modale confirmation suppression douce ---------- #}
+<div class="yalla-modal-backdrop" id="delete-modal" role="dialog" aria-modal="true">
+  <div class="yalla-modal">
+    <h3 style="margin:0 0 8px; font-family:'Barlow Condensed', sans-serif; font-size:1.5rem; color:#064326;">Supprimer la composition ?</h3>
+    <p id="delete-modal-text" style="margin:0 0 18px; color:#4b5563; font-size:.94rem;"></p>
+    <div style="display:flex; justify-content:flex-end; gap:10px;">
+      <button type="button" class="btn btn-outline" id="delete-cancel">Annuler</button>
+      <button type="button" class="btn btn-primary" id="delete-confirm" style="background:#dc2626; border-color:#dc2626;">Supprimer</button>
+    </div>
+  </div>
+</div>
+
+{# ---------- Toast Annuler 8 secondes ---------- #}
+<div class="yalla-toast" id="undo-toast">
+  <span id="undo-text">Composition supprimée.</span>
+  <button type="button" id="undo-btn">Annuler</button>
+</div>
+
+<script>
+(() => {
+  const csrf = "{{ csrf_token }}";
+  const modal = document.getElementById("delete-modal");
+  const modalText = document.getElementById("delete-modal-text");
+  const btnCancel = document.getElementById("delete-cancel");
+  const btnConfirm = document.getElementById("delete-confirm");
+  const toast = document.getElementById("undo-toast");
+  const toastText = document.getElementById("undo-text");
+  const undoBtn = document.getElementById("undo-btn");
+
+  let pendingUrl = null;
+  let pendingCard = null;
+  let restoreUrl = null;
+  let toastTimer = null;
+
+  document.querySelectorAll(".js-delete-compo").forEach(btn => {
+    btn.addEventListener("click", () => {
+      pendingUrl = btn.dataset.url;
+      pendingCard = btn.closest(".compo-card");
+      modalText.textContent = `Voulez-vous vraiment supprimer « ${btn.dataset.nom} » ? Vous pourrez annuler pendant 8 secondes.`;
+      modal.classList.add("is-open");
+    });
+  });
+
+  btnCancel.addEventListener("click", () => modal.classList.remove("is-open"));
+
+  btnConfirm.addEventListener("click", async () => {
+    if (!pendingUrl) return;
+    modal.classList.remove("is-open");
+    const resp = await fetch(pendingUrl, {
+      method: "POST",
+      headers: { "X-CSRFToken": csrf, "X-Requested-With": "XMLHttpRequest" }
+    });
+    const data = await resp.json();
+    if (data.ok && pendingCard) {
+      pendingCard.style.display = "none";
+      restoreUrl = data.restore_url;
+      toastText.textContent = `« ${data.nom} » supprimée.`;
+      toast.classList.add("is-open");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.remove("is-open");
+        if (pendingCard) pendingCard.remove();
+      }, 8000);
+    }
+  });
+
+  undoBtn.addEventListener("click", async () => {
+    if (!restoreUrl) return;
+    clearTimeout(toastTimer);
+    const resp = await fetch(restoreUrl, {
+      method: "POST",
+      headers: { "X-CSRFToken": csrf, "X-Requested-With": "XMLHttpRequest" }
+    });
+    const data = await resp.json();
+    if (data.ok && pendingCard) {
+      pendingCard.style.display = "";
+      toast.classList.remove("is-open");
+    }
+  });
+})();
+</script>
+{% endblock %}

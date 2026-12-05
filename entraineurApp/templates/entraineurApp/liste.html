@@ -6,7 +6,7 @@
 {% block nav_entraineurs_current %} aria-current="page"{% endblock %}
 
 {% block extra_css %}
-  <link rel="stylesheet" href="{% static 'css/entraineurs.css' %}?v=2.0">
+  <link rel="stylesheet" href="{% static 'css/entraineurs.css' %}?v=2.1">
 {% endblock %}
 
 {% block content %}
@@ -16,13 +16,16 @@
     <p class="eyebrow"><span class="live-dot"></span>Staff &amp; Encadrement · Saison {{ saison }}</p>
     <h1 class="hero-title" data-split>Entraîneurs<br><span class="hero-title-2">&amp; Staff Technique</span></h1>
     <p class="hero-sub">Gestion complète de l'encadrement sportif : affectations d'équipes, rôles tactiques et spécialités.</p>
-    {% if peut_gerer %}
-    <div class="hero-actions">
+    <div class="hero-actions" style="display:flex; flex-wrap:wrap; gap:10px;">
+      {% if peut_gerer %}
       <a class="btn btn-primary magnetic" href="{% url 'entraineur:creer' %}">
-        <span class="btn-ic">{% icon "plus" %}</span><span>Ajouter un entraîneur</span>
+        <span class="btn-ic">{% icon "plus" %}</span><span>Ajouter un entraîneur / adjoint</span>
+      </a>
+      {% endif %}
+      <a class="btn btn-outline magnetic" href="{% url 'entraineur:composition_liste' %}">
+        <span>Compositions</span>
       </a>
     </div>
-    {% endif %}
   </div>
 
   <aside class="hero-kpis" aria-label="Statistiques de l'encadrement">
@@ -128,6 +131,16 @@
                 {% icon "award" %} {{ coach.get_specialite_display }}
               </span>
             {% endif %}
+
+            <div class="coach-rank-box" title="{{ coach.eval.mode }}">
+              <div class="coach-rank-top">
+                <span class="coach-rank-badge {{ coach.eval.rang_css }}">{{ coach.eval.rang }}</span>
+                <b class="coach-score-pill">{{ coach.eval.score }}<small>/100</small></b>
+              </div>
+              <div class="coach-score-bar" aria-hidden="true">
+                <span style="width: {{ coach.eval.score }}%;"></span>
+              </div>
+            </div>
           </div>
 
           <div class="coach-card-actions">

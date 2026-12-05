@@ -236,3 +236,251 @@ class EntraineurTests(TestCase):
         r = self.client.post(url)
         self.assertEqual(r.status_code, 302)
         self.assertFalse(Entraineur.objects.filter(pk=self.coach.pk).exists())
+
+
+class ScoreEtRangTests(TestCase):
+    def setUp(self):
+        self.equipe = Equipe.objects.create(nom="OCK", ville="Kerkennah")
+        self.adversaire = Equipe.objects.create(nom="CSS", ville="Sfax")
+        self.admin_user = Utilisateur.objects.create_superuser(
+            email="admin-score@shootapp.tn",
+            password="AdminPassword123!",
+            nom="Admin",
+            prenom="Super",
+        )
+        self.coach_equipe = Entraineur.objects.create(
+            email="coach-equipe@shootapp.tn",
+            nom="Farhat",
+            prenom="Mounir",
+            type=Entraineur.TypeEntraineur.PRINCIPAL,
+            equipe=self.equipe,
+        )
+        self.coach_staff = Entraineur.objects.create(
+            email="coach-staff@shootapp.tn",
+            nom="Jlassi",
+            prenom="Sami",
+            type=Entraineur.TypeEntraineur.ADJOINT,
+            equipe=None,
+        )
+
+    def test_score_nouveau_sans_donnees(self):
+        from .stats import calculer_performance_entraineur, calculer_score_et_rang
+
+        res_eq = calculer_score_et_rang(calculer_performance_entraineur(self.coach_equipe))
+        self.assertEqual(res_eq["score"], 0)
+        self.assertEqual(res_eq["rang"], "Nouveau")
+
+        res_st = calculer_score_et_rang(calculer_performance_entraineur(self.coach_staff))
+        self.assertEqual(res_st["score"], 0)
+        self.assertEqual(res_st["rang"], "Staff · Nouveau")
+
+    def test_score_elite_et_staff(self):
+        from datetime import time
+        from competitionApp.models import Competition, Match
+        from .models import Entrainement
+        from .stats import calculer_performance_entraineur, calculer_score_et_rang
+
+        comp = Competition.objects.create(
+            nom="Championnat",
+            type="championnat",
+            date_debut=date.today() - timedelta(days=30),
+            date_fin=date.today() + timedelta(days=60),
+        )
+        now = timezone.now()
+        # 2 victoires sur 2 => 100 %
+        for d in (5, 2):
+            Match.objects.create(
+                competition=comp,
+                equipe_domicile=self.equipe,
+                equipe_exterieur=self.adversaire,
+                date_heure=now - timedelta(days=d),
+                score_domicile=2,
+                score_exterieur=0,
+                statut=Match.Statut.TERMINE,
+            )
+
+        # 5 séances pour coach_equipe => score = 60 + 20 = 80 (Tacticien Élite)
+        for i in range(5):
+            Entrainement.objects.create(
+                entraineur=self.coach_equipe,
+                titre=f"Séance {i}",
+                date=date.today() + timedelta(days=i + 1),
+                heure_debut=time(10, 0),
+                heure_fin=time(11, 30),
+                type=Entrainement.Type.ATTAQUE,
+                statut=Entrainement.Statut.PLANIFIE,
+            )
+
+        eval_eq = calculer_score_et_rang(calculer_performance_entraineur(self.coach_equipe))
+        self.assertEqual(eval_eq["score"], 80)
+        self.assertEqual(eval_eq["rang"], "Tacticien Élite")
+
+        # 4 séances pour coach_staff sans équipe => 4 * 12.5 = 50 (Confirmé)
+        for i in range(4):
+            Entrainement.objects.create(
+                entraineur=self.coach_staff,
+                titre=f"Atelier {i}",
+                date=date.today() + timedelta(days=i + 1),
+                heure_debut=time(14, 0),
+                heure_fin=time(15, 0),
+                type=Entrainement.Type.PHYSIQUE,
+                statut=Entrainement.Statut.PLANIFIE,
+            )
+
+        eval_st = calculer_score_et_rang(calculer_performance_entraineur(self.coach_staff))
+        self.assertEqual(eval_st["score"], 50)
+        self.assertEqual(eval_st["rang"], "Confirmé")
+
+        # Vérifier affichage dans liste et détail
+        self.client.force_login(self.admin_user)
+        r_liste = self.client.get(reverse("entraineur:liste"))
+        self.assertEqual(r_liste.status_code, 200)
+        self.assertContains(r_liste, "Tacticien Élite")
+        self.assertContains(r_liste, "80")
+
+        r_detail = self.client.get(reverse("entraineur:detail", args=[self.coach_equipe.pk]))
+        self.assertEqual(r_detail.status_code, 200)
+        self.assertContains(r_detail, "Tacticien Élite")
+
+
+class CompositionsV2Tests(TestCase):
+    def setUp(self):
+        import json
+        from equipeApp.models import Equipe
+        from joueurApp.models import Joueur
+
+        self.eq1 = Equipe.objects.create(nom="Club A", ville="Tunis")
+        self.eq2 = Equipe.objects.create(nom="Club B", ville="Sfax")
+
+        self.coach1 = Entraineur.objects.create_user(
+            email="coach_a@yalla.tn",
+            password="pass",
+            nom="Ben",
+            prenom="Sami",
+            type=Entraineur.TypeEntraineur.PRINCIPAL,
+            equipe=self.eq1,
+        )
+        self.coach2 = Entraineur.objects.create_user(
+            email="coach_b@yalla.tn",
+            password="pass",
+            nom="Khelil",
+            prenom="Mehdi",
+            type=Entraineur.TypeEntraineur.PRINCIPAL,
+            equipe=self.eq2,
+        )
+        self.joueurs = []
+        for i in range(1, 14):
+            poste = Joueur.Poste.GARDIEN if i == 1 else Joueur.Poste.MILIEU
+            self.joueurs.append(
+                Joueur.objects.create_user(
+                    email=f"j{i}@yalla.tn",
+                    password="pass",
+                    nom=f"Joueur{i}",
+                    prenom="Test",
+                    poste=poste,
+                    numero_maillot=i,
+                    equipe=self.eq1,
+                )
+            )
+        self.json = json
+
+    def test_sauvegarde_brouillon_et_validation_serveur(self):
+        from .formations import get_formation_slots
+        from .models import Composition, CompositionSlot
+
+        self.client.force_login(self.coach1)
+        url_save = reverse("entraineur:composition_sauvegarder_nouveau")
+
+        # 1) Brouillon incomplet autorisé
+        resp_draft = self.client.post(
+            url_save,
+            data=self.json.dumps({
+                "nom": "Compo Test",
+                "dispositif": "4-3-3",
+                "statut": "BROUILLON",
+                "slots": [
+                    {"poste_code": "GB", "joueur_id": self.joueurs[0].pk, "est_titulaire": True, "role": ""}
+                ],
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(resp_draft.status_code, 200)
+        compo_id = resp_draft.json()["id"]
+
+        # 2) Validation refusée si incomplète ou sans capitaine
+        resp_bad = self.client.post(
+            reverse("entraineur:composition_sauvegarder", kwargs={"pk": compo_id}),
+            data=self.json.dumps({
+                "nom": "Compo Test",
+                "dispositif": "4-3-3",
+                "statut": "VALIDEE",
+                "slots": [
+                    {"poste_code": "GB", "joueur_id": self.joueurs[0].pk, "est_titulaire": True, "role": ""}
+                ],
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(resp_bad.status_code, 400)
+        self.assertFalse(resp_bad.json()["ok"])
+
+        # 3) Validation réussie avec 11 titulaires + GB + Capitaine + 2 banc
+        slots_def = get_formation_slots("4-3-3")
+        slots_payload = [
+            {
+                "poste_code": slots_def[idx]["poste_code"],
+                "joueur_id": self.joueurs[idx].pk,
+                "est_titulaire": True,
+                "role": "CAPITAINE" if idx == 0 else "",
+            }
+            for idx in range(11)
+        ]
+        slots_payload.append({
+            "poste_code": "BANC_1",
+            "joueur_id": self.joueurs[11].pk,
+            "est_titulaire": False,
+            "ordre_banc": 1,
+            "role": "",
+        })
+        resp_ok = self.client.post(
+            reverse("entraineur:composition_sauvegarder", kwargs={"pk": compo_id}),
+            data=self.json.dumps({
+                "nom": "Compo Finale",
+                "dispositif": "4-3-3",
+                "statut": "VALIDEE",
+                "consignes": "Bloc haut",
+                "slots": slots_payload,
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(resp_ok.status_code, 200)
+        self.assertEqual(Composition.objects.get(pk=compo_id).statut, Composition.Statut.VALIDEE)
+        self.assertEqual(CompositionSlot.objects.filter(composition_id=compo_id).count(), 12)
+
+    def test_permissions_autre_equipe_et_suppression_douce(self):
+        from .models import Composition
+
+        compo = Composition.objects.create(nom="Secrète", equipe=self.eq1, dispositif="4-4-2")
+        self.client.force_login(self.coach2)
+        self.assertEqual(self.client.get(reverse("entraineur:composition_editer", kwargs={"pk": compo.pk})).status_code, 403)
+        self.assertEqual(
+            self.client.post(
+                reverse("entraineur:composition_supprimer", kwargs={"pk": compo.pk}),
+                HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+            ).status_code,
+            403,
+        )
+
+        # Suppression douce + restauration par coach1
+        self.client.force_login(self.coach1)
+        r_del = self.client.post(
+            reverse("entraineur:composition_supprimer", kwargs={"pk": compo.pk}),
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(r_del.status_code, 200)
+        compo.refresh_from_db()
+        self.assertIsNotNone(compo.deleted_at)
+
+        r_res = self.client.post(reverse("entraineur:composition_restaurer", kwargs={"pk": compo.pk}))
+        self.assertEqual(r_res.status_code, 200)
+        compo.refresh_from_db()
+        self.assertIsNone(compo.deleted_at)

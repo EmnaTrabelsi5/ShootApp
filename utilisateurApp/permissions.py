@@ -20,12 +20,12 @@ def admin_required(vue):
 
 
 def dashboard_required(vue):
-    """Accès réservé à la direction (Président et Administrateurs)."""
+    """Accès réservé à la direction (Président, Admin) et aux Entraîneurs."""
     @login_required
     @wraps(vue)
     def verifie(request, *args, **kwargs):
         if not a_acces_dashboard(request.user):
-            messages.error(request, "Le tableau de bord est réservé aux présidents et administrateurs.")
+            messages.error(request, "Le tableau de bord est réservé aux entraîneurs, présidents et administrateurs.")
             return redirect("joueurs:liste")
         return vue(request, *args, **kwargs)
     return verifie

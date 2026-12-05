@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
@@ -117,3 +118,149 @@ class Entrainement(models.Model):
 
     def __str__(self):
         return f"{self.titre} - {self.date}"
+
+
+class Composition(models.Model):
+    """Feuille de match : onze titulaires placés sur le terrain, banc des remplaçants et rôles."""
+
+    class Dispositif(models.TextChoices):
+        D433 = "4-3-3", "4-3-3 Attaque"
+        D442 = "4-4-2", "4-4-2 Équilibré"
+        D4231 = "4-2-3-1", "4-2-3-1 Contrôle"
+        D352 = "3-5-2", "3-5-2 Pistons"
+        D532 = "5-3-2", "5-3-2 Bloc bas"
+        D343 = "3-4-3", "3-4-3 Offensif"
+
+    class Statut(models.TextChoices):
+        BROUILLON = "BROUILLON", "Brouillon"
+        VALIDEE = "VALIDEE", "Validée"
+
+    nom = models.CharField(max_length=120, default="Feuille de match")
+    equipe = models.ForeignKey(
+        "equipeApp.Equipe", on_delete=models.CASCADE, related_name="compositions"
+    )
+    entraineur = models.ForeignKey(
+        Entraineur, on_delete=models.SET_NULL, null=True, blank=True, related_name="compositions"
+    )
+    cree_par = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="compositions_creees",
+    )
+    match = models.ForeignKey(
+        "competitionApp.Match",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="compositions",
+    )
+    dispositif = models.CharField(
+        max_length=10, choices=Dispositif.choices, default=Dispositif.D433
+    )
+    statut = models.CharField(
+        max_length=12, choices=Statut.choices, default=Statut.BROUILLON
+    )
+    consignes = models.TextField(blank=True)
+    # Champs hérités conservés pour rétrocompatibilité et migration douce
+    capitaine = models.ForeignKey(
+        "joueurApp.Joueur", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    tireur_penalty = models.ForeignKey(
+        "joueurApp.Joueur", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    tireur_coup_franc = models.ForeignKey(
+        "joueurApp.Joueur", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    notes_tactiques = models.TextField(blank=True)
+    date_creation = models.DateTimeField(auto_now_add=True)
+    date_mise_a_jour = models.DateTimeField(auto_now=True)
+    created_at = models.DateTimeField(default=timezone.now)
+    updated_at = models.DateTimeField(auto_now=True)
+    deleted_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = "composition"
+        ordering = ["-updated_at", "-date_mise_a_jour"]
+
+    def __str__(self):
+        return f"{self.nom} ({self.dispositif})"
+
+
+class CompositionSlot(models.Model):
+    """Un joueur placé dans une composition (titulaire sur un poste_code ou remplaçant sur le banc)."""
+
+    class RoleSpecifique(models.TextChoices):
+        AUCUN = "", "Aucun"
+        CAPITAINE = "CAPITAINE", "Capitaine"
+        VICE_CAPITAINE = "VICE_CAPITAINE", "Vice-capitaine"
+        PENALTY = "PENALTY", "Tireur de penalty"
+        CORNERS = "CORNERS", "Tireur de corners"
+        COUPS_FRANCS = "COUPS_FRANCS", "Tireur de coups francs"
+
+    composition = models.ForeignKey(
+        Composition, on_delete=models.CASCADE, related_name="slots"
+    )
+    poste_code = models.CharField(max_length=20)
+    joueur = models.ForeignKey(
+        "joueurApp.Joueur", on_delete=models.CASCADE, related_name="composition_slots"
+    )
+    est_titulaire = models.BooleanField(default=True)
+    ordre_banc = models.PositiveSmallIntegerField(null=True, blank=True)
+    role = models.CharField(
+        max_length=20, choices=RoleSpecifique.choices, blank=True, default=RoleSpecifique.AUCUN
+    )
+
+    class Meta:
+        verbose_name = "poste de composition"
+        verbose_name_plural = "postes de composition"
+        ordering = ["-est_titulaire", "ordre_banc", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["composition", "joueur"], name="compo_slot_joueur_unique"
+            ),
+            models.UniqueConstraint(
+                fields=["composition", "poste_code"], name="compo_slot_poste_unique"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.composition_id} · {self.poste_code} -> {self.joueur_id}"
+
+
+class JoueurComposition(models.Model):
+    """Un joueur dans une composition : titulaire (slot 1 à 11) ou remplaçant (ordre du banc)."""
+
+    composition = models.ForeignKey(
+        Composition, on_delete=models.CASCADE, related_name="joueurs_compo"
+    )
+    joueur = models.ForeignKey(
+        "joueurApp.Joueur", on_delete=models.CASCADE, related_name="compositions_jouees"
+    )
+    est_titulaire = models.BooleanField(default=True)
+    # Titulaires : 1 = gardien, puis de l'arrière vers l'avant, de gauche à droite.
+    # Remplaçants : ordre sur le banc (1, 2, 3...).
+    slot_index = models.PositiveSmallIntegerField()
+    poste_tactique = models.CharField(max_length=10, blank=True)
+    # Position sur le terrain affiché, en % : x depuis la gauche, y depuis le haut (haut = but adverse)
+    position_x = models.FloatField(default=50)
+    position_y = models.FloatField(default=50)
+
+    class Meta:
+        verbose_name = "joueur de composition"
+        verbose_name_plural = "joueurs de composition"
+        ordering = ["-est_titulaire", "slot_index"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["composition", "joueur"], name="composition_joueur_unique"
+            ),
+            models.UniqueConstraint(
+                fields=["composition", "est_titulaire", "slot_index"],
+                name="composition_slot_unique",
+            ),
+        ]
+
+    def __str__(self):
+        role = "Titulaire" if self.est_titulaire else "Remplaçant"
+        return f"{self.joueur_id} · {role} {self.slot_index}"

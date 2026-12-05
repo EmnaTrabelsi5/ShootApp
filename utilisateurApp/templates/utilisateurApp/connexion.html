@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Connexion · YALLA</title>
   <link rel="icon" href="{% static 'img/yalla-logo.svg' %}">
-  <link rel="stylesheet" href="{% static 'css/connexion.css' %}">
+  <link rel="stylesheet" href="{% static 'css/connexion.css' %}?v=2.0">
 </head>
 <body class="cx">
   <main class="cx-wrap">
@@ -56,6 +56,11 @@
           </label>
           <button class="cx-submit" type="submit"><span>Entrer</span> <span aria-hidden="true">→</span></button>
         </form>
+
+        <div class="cx-tabs" role="tablist" aria-label="Mode d'accès" style="margin-top: 16px; margin-bottom: 0;">
+          <a href="{% url 'comptes:connexion' %}" class="cx-tab is-active" aria-current="page">Se connecter</a>
+          <a href="{% url 'comptes:inscription' %}" class="cx-tab">Créer un compte</a>
+        </div>
 
         {% if comptes_test %}
         <div class="cx-test">

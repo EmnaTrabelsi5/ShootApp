@@ -1,0 +1,834 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}{% if compo %}{{ compo.nom }}{% else %}Nouvelle composition{% endif %} · YALLA{% endblock %}
+{% block nav_compositions %}active{% endblock %}
+{% block body_class %}page-simple{% endblock %}
+{% block nav_joueurs_current %}{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/entraineurs.css' %}">
+<style>
+  .tactic-wrap { max-width: 1320px; margin: 0 auto; padding: 34px 18px 56px; }
+  .tactic-wrap .btn-outline {
+    background: #f3f7f1; color: #064326; border: 1.5px solid rgba(6, 67, 38, .22);
+    border-radius: 10px; padding: 8px 14px; font-weight: 700; font-size: .86rem;
+    text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    transition: background .15s, border-color .15s, transform .12s;
+  }
+  .tactic-wrap .btn-outline:hover { background: #e6f0e4; border-color: #064326; transform: translateY(-1px); }
+  .tactic-wrap .btn-primary {
+    background: #064326; color: #d4ff3a; border: 0; border-radius: 12px;
+    padding: 11px 16px; font-weight: 800; font-size: .95rem; letter-spacing: .02em;
+    box-shadow: 0 6px 16px rgba(6, 67, 38, .22);
+    transition: background .15s, transform .12s;
+  }
+  .tactic-wrap .btn-primary:hover { background: #0b6b3a; transform: translateY(-1px); }
+  .tactic-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 20px; }
+  .tactic-eyebrow { margin: 0; font-size: .8rem; font-weight: 800; letter-spacing: .09em; text-transform: uppercase; color: #0b6b3a; }
+  .tactic-h1 { margin: 2px 0 0; font-family: 'Barlow Condensed', sans-serif; font-size: 2.1rem; font-weight: 900; color: #064326; }
+  .tactic-top-right { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .autosave-pill {
+    font-size: .8rem; font-weight: 700; color: #064326; background: #f3f7f1;
+    border: 1px solid rgba(6, 67, 38, .15); border-radius: 999px; padding: 6px 12px;
+  }
+
+  .tactic-layout { display: grid; grid-template-columns: 1.35fr 1fr; gap: 22px; align-items: start; }
+  @media (max-width: 980px) { .tactic-layout { grid-template-columns: 1fr; } }
+
+  /* Terrain YALLA */
+  .pitch-card {
+    background: #fff; border: 1px solid rgba(6, 67, 38, .12); border-radius: 20px;
+    padding: 16px; box-shadow: 0 8px 24px rgba(6, 67, 38, .07);
+  }
+  .pitch-counters {
+    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
+    margin-bottom: 12px;
+  }
+  .counter-pill {
+    background: #f3f7f1; color: #064326; border: 1px solid rgba(6, 67, 38, .16);
+    padding: 5px 12px; border-radius: 999px; font-weight: 800; font-size: .85rem;
+  }
+  .counter-pill.is-ok { background: #064326; color: #d4ff3a; border-color: #064326; }
+
+  .pitch-stage {
+    perspective: 1150px;
+    padding: 8px 6px 18px;
+    background: radial-gradient(circle at 50% 25%, rgba(212, 255, 58, .12), rgba(6, 67, 38, .04) 70%);
+    border-radius: 18px;
+  }
+  .yalla-pitch {
+    position: relative; width: 100%; aspect-ratio: 3 / 4; min-height: 560px;
+    border-radius: 18px; overflow: visible;
+    transform-style: preserve-3d;
+    transform: rotateX(20deg);
+    transform-origin: 50% 60%;
+    transition: transform .45s cubic-bezier(.22, 1, .36, 1), box-shadow .45s ease;
+    background:
+      radial-gradient(circle at 50% 45%, rgba(212, 255, 58, .14) 0%, transparent 62%),
+      repeating-linear-gradient(0deg, #0b6b3a 0px, #0b6b3a 48px, #08572f 48px, #08572f 96px);
+    border: 3px solid rgba(255, 255, 255, .92);
+    box-shadow: 0 28px 46px -14px rgba(6, 67, 38, .48), 0 10px 0 #05351e, inset 0 0 38px rgba(0, 0, 0, .24);
+  }
+  .yalla-pitch.is-flat {
+    transform: rotateX(0deg);
+    box-shadow: 0 12px 26px rgba(6, 67, 38, .22), inset 0 0 36px rgba(0, 0, 0, .2);
+  }
+  .yalla-pitch .pitch-slot {
+    transform-origin: 50% 90%;
+    transform: translate3d(-50%, -75%, 24px) rotateX(-16deg);
+  }
+  .yalla-pitch.is-flat .pitch-slot {
+    transform: translate(-50%, -50%) rotateX(0deg);
+  }
+  .pitch-line-mid { position: absolute; top: 50%; left: 0; right: 0; height: 2px; background: rgba(255,255,255,.52); }
+  .pitch-circle { position: absolute; top: 50%; left: 50%; width: 112px; height: 112px; transform: translate(-50%, -50%); border-radius: 50%; border: 2px solid rgba(255,255,255,.52); }
+  .pitch-box-top { position: absolute; top: 0; left: 50%; width: 52%; height: 15%; transform: translateX(-50%); border: 2px solid rgba(255,255,255,.52); border-top: 0; }
+  .pitch-box-bot { position: absolute; bottom: 0; left: 50%; width: 52%; height: 15%; transform: translateX(-50%); border: 2px solid rgba(255,255,255,.52); border-bottom: 0; }
+
+  @keyframes slotPop {
+    0% { opacity: .4; }
+    100% { opacity: 1; }
+  }
+  .pitch-slot {
+    position: absolute; transform: translate(-50%, -50%);
+    width: 92px; min-height: 102px; border-radius: 14px;
+    border: 2px dashed rgba(212, 255, 58, .7);
+    background: rgba(6, 67, 38, .48); backdrop-filter: blur(4px);
+    color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 5px 4px; cursor: pointer; text-align: center; user-select: none;
+    transition: left .35s cubic-bezier(.22,1,.36,1), top .35s cubic-bezier(.22,1,.36,1), transform .2s ease, box-shadow .18s ease;
+  }
+  .pitch-slot:hover { filter: brightness(1.08); }
+  .pitch-slot.is-over { border-color: #d4ff3a; background: rgba(212, 255, 58, .28); }
+  .pitch-slot.is-filled {
+    border: 1.5px solid #d4ff3a;
+    background: linear-gradient(165deg, #064326 0%, #0b6b3a 100%);
+    box-shadow: 0 12px 22px rgba(0, 0, 0, .42), inset 0 1px 0 rgba(255, 255, 255, .22);
+    border-radius: 14px;
+    padding: 6px 5px;
+    animation: slotPop .25s ease-out;
+  }
+  .fut-top {
+    width: 100%; display: flex; justify-content: space-between; align-items: center;
+    font-family: 'Barlow Condensed', sans-serif; font-weight: 800; font-size: .78rem;
+    color: #d4ff3a; letter-spacing: .04em; padding: 0 3px;
+  }
+  .fut-avatar {
+    width: 38px; height: 38px; border-radius: 50%; margin: 4px 0;
+    background: rgba(255, 255, 255, .14); border: 2px solid #d4ff3a;
+    color: #fff; font-family: 'Barlow Condensed', sans-serif; font-weight: 900; font-size: .95rem;
+    display: flex; align-items: center; justify-content: center; overflow: hidden;
+  }
+  .fut-avatar img { width: 100%; height: 100%; object-fit: cover; }
+  .fut-name {
+    font-family: 'Barlow Condensed', sans-serif; font-size: .85rem; font-weight: 800;
+    letter-spacing: .03em; color: #fff; max-width: 80px; overflow: hidden;
+    text-overflow: ellipsis; white-space: nowrap;
+  }
+  .slot-pos { font-family: 'Barlow Condensed', sans-serif; font-weight: 800; font-size: .78rem; letter-spacing: .06em; color: #d4ff3a; }
+  .slot-num {
+    width: 30px; height: 30px; border-radius: 50%; background: #d4ff3a; color: #064326;
+    font-family: 'Barlow Condensed', sans-serif; font-weight: 900; font-size: 1rem;
+    display: flex; align-items: center; justify-content: center; margin: 3px 0;
+  }
+  .slot-name { font-size: .74rem; font-weight: 700; line-height: 1.1; max-width: 78px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .slot-clear {
+    position: absolute; top: -7px; right: -7px; width: 20px; height: 20px; border-radius: 50%;
+    border: 0; background: #ef4444; color: #fff; font-weight: 800; font-size: .75rem; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .slot-role-badge {
+    position: absolute; top: -8px; left: -6px; min-width: 22px; height: 22px; padding: 0 5px;
+    border-radius: 999px; background: #d4ff3a; color: #064326; font-weight: 900; font-size: .72rem;
+    display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 6px rgba(0,0,0,.3);
+  }
+  .slot-warn-badge {
+    position: absolute; bottom: -7px; right: -6px; width: 20px; height: 20px; border-radius: 50%;
+    background: #f97316; color: #fff; font-weight: 900; font-size: .72rem;
+    display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 6px rgba(0,0,0,.3);
+  }
+
+  /* Banc des remplaçants */
+  .bench-box {
+    margin-top: 16px; padding-top: 14px; border-top: 1px solid rgba(6, 67, 38, .12);
+  }
+  .bench-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 10px; margin-top: 10px;
+  }
+  .bench-slot {
+    position: relative; min-height: 78px; border-radius: 12px;
+    border: 2px dashed rgba(6, 67, 38, .25); background: #f3f7f1;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 8px 6px; text-align: center; cursor: pointer; transition: border-color .15s, background .15s;
+  }
+  .bench-slot.is-over { border-color: #0b6b3a; background: #e3f3e6; }
+  .bench-slot.is-filled {
+    border: 2px solid #064326; background: #064326; color: #fff;
+  }
+  .bench-move {
+    display: flex; gap: 4px; margin-top: 4px;
+  }
+  .bench-move button {
+    border: 0; background: rgba(255,255,255,.18); color: #d4ff3a; border-radius: 5px;
+    width: 20px; height: 18px; font-size: .7rem; cursor: pointer; font-weight: 800;
+  }
+
+  /* Panneau droit */
+  .side-card {
+    background: #fff; border: 1px solid rgba(6, 67, 38, .12); border-radius: 20px;
+    padding: 20px; box-shadow: 0 10px 28px rgba(6, 67, 38, .08);
+    position: sticky; top: 84px;
+  }
+  .form-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+  .f-field { margin-bottom: 10px; }
+  .f-field label { display: block; font-size: .76rem; font-weight: 800; color: #064326; margin-bottom: 4px; text-transform: uppercase; letter-spacing: .04em; }
+  .f-field input, .f-field select, .f-field textarea {
+    width: 100%; padding: 8px 10px; border-radius: 10px; border: 1px solid rgba(6, 67, 38, .2); font: inherit; font-size: .9rem;
+  }
+
+  .err-box {
+    display: none; background: #fef2f2; border: 1px solid #fecaca; color: #991b1b;
+    border-radius: 12px; padding: 10px 12px; margin-bottom: 12px; font-size: .86rem;
+  }
+  .err-box.is-open { display: block; }
+  .err-box ul { margin: 4px 0 0 18px; padding: 0; }
+
+  .save-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+  .export-bar { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px solid #f3f7f1; }
+
+  .squad-list {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
+    gap: 10px; max-height: 360px; overflow-y: auto; padding-right: 4px; margin-top: 10px;
+  }
+  .squad-card {
+    background: linear-gradient(155deg, #064326 0%, #0b6b3a 100%);
+    color: #fff; border-radius: 12px; padding: 10px 8px; cursor: grab;
+    border: 1.5px solid rgba(212, 255, 58, .55);
+    display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px;
+    transition: transform .14s ease, box-shadow .14s ease, border-color .14s ease;
+    box-shadow: 0 4px 10px rgba(6, 67, 38, .16);
+  }
+  .squad-card:hover { transform: translateY(-2px); border-color: #d4ff3a; box-shadow: 0 8px 18px rgba(6, 67, 38, .24); }
+  .squad-card.is-used {
+    background: #eef4ef; color: #064326; border: 1.5px dashed rgba(6, 67, 38, .25);
+    box-shadow: none; opacity: .45; cursor: not-allowed; pointer-events: none;
+  }
+  .squad-card.is-used .squad-top { color: #0b6b3a; }
+  .squad-card.is-used .squad-avatar { background: #064326; color: #d4ff3a; }
+  .squad-top { width: 100%; display: flex; justify-content: space-between; font-family: 'Barlow Condensed', sans-serif; font-weight: 800; color: #d4ff3a; font-size: .88rem; }
+  .squad-avatar {
+    width: 38px; height: 38px; border-radius: 50%; background: rgba(255,255,255,.15);
+    display: flex; align-items: center; justify-content: center; font-weight: 800; overflow: hidden;
+  }
+  .squad-avatar img { width: 100%; height: 100%; object-fit: cover; }
+
+  /* Popover menu rôles */
+  .role-popover {
+    position: fixed; z-index: 1400; display: none; min-width: 210px;
+    background: #fff; border: 1px solid rgba(6, 67, 38, .2); border-radius: 14px;
+    padding: 8px; box-shadow: 0 14px 36px rgba(0, 0, 0, .22);
+  }
+  .role-popover.is-open { display: block; }
+  .role-popover-title { font-size: .78rem; font-weight: 800; color: #064326; padding: 4px 8px 6px; border-bottom: 1px solid #f3f7f1; margin-bottom: 4px; }
+  .role-opt {
+    display: flex; align-items: center; justify-content: space-between; width: 100%;
+    border: 0; background: transparent; padding: 7px 9px; border-radius: 8px;
+    font: inherit; font-size: .85rem; font-weight: 600; color: #1f2937; cursor: pointer; text-align: left;
+  }
+  .role-opt:hover:not(:disabled) { background: #f3f7f1; color: #064326; }
+  .role-opt:disabled { opacity: .4; cursor: not-allowed; }
+  .role-opt.is-active { background: #064326; color: #d4ff3a; }
+
+  /* Zone d'export hors écran */
+  #export-stage {
+    position: fixed; left: -9999px; top: 0; width: 1080px;
+    background: #f3f7f1; color: #064326; padding: 36px; font-family: system-ui, sans-serif;
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="tactic-wrap">
+  <div class="tactic-top">
+    <div>
+      <p class="tactic-eyebrow">Tableau tactique · Feuille de match</p>
+      <h1 class="tactic-h1" id="page-title">{% if compo %}{{ compo.nom }}{% else %}NOUVELLE COMPOSITION{% endif %}</h1>
+    </div>
+    <div class="tactic-top-right">
+      <span class="autosave-pill" id="autosave-status">
+        {% if compo %}Enregistré à {{ compo.updated_at|date:"H:i" }}{% else %}Nouveau brouillon{% endif %}
+      </span>
+      <a href="{% url 'entraineur:composition_liste' %}" class="btn btn-outline">← Mes compositions</a>
+    </div>
+  </div>
+
+  <div class="tactic-layout">
+    {# ---------- Colonne gauche : Terrain + Banc ---------- #}
+    <div class="pitch-card">
+      <div class="pitch-counters">
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <span class="counter-pill" id="pill-titulaires">Titulaires 0/11</span>
+          <span class="counter-pill" id="pill-banc">Banc 0/9</span>
+        </div>
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span style="font-size:.8rem; color:#4b5563;">Cliquez sur un joueur placé pour son rôle</span>
+          <button type="button" id="btn-toggle-3d" class="btn btn-outline" style="padding:5px 10px; font-size:.78rem;">Vue 3D : ON</button>
+        </div>
+      </div>
+
+      <div class="pitch-stage">
+        <div class="yalla-pitch" id="yalla-pitch">
+          <div class="pitch-box-top"></div>
+          <div class="pitch-line-mid"></div>
+          <div class="pitch-circle"></div>
+          <div class="pitch-box-bot"></div>
+        </div>
+      </div>
+
+      <div class="bench-box">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <strong style="font-family:'Barlow Condensed', sans-serif; font-size:1.2rem; color:#064326;">BANC DES REMPLAÇANTS (7 à 9)</strong>
+          <small style="color:#4b5563;">Glisser depuis l'effectif ou réordonner</small>
+        </div>
+        <div class="bench-grid" id="bench-grid"></div>
+      </div>
+    </div>
+
+    {# ---------- Colonne droite : Métadonnées, Sauvegarde, Export, Effectif ---------- #}
+    <div class="side-card">
+      <div class="err-box" id="err-box">
+        <strong>Impossible de valider :</strong>
+        <ul id="err-list"></ul>
+      </div>
+
+      <div class="form-grid-2">
+        <div class="f-field">
+          <label for="f-nom">Nom</label>
+          <input type="text" id="f-nom" value="{{ compo.nom|default:'Feuille de match' }}">
+        </div>
+        <div class="f-field">
+          <label for="f-dispositif">Dispositif</label>
+          <select id="f-dispositif">
+            {% for code, label in dispositifs %}
+            <option value="{{ code }}" {% if compo and compo.dispositif == code %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <div class="form-grid-2">
+        <div class="f-field">
+          <label for="f-equipe">Équipe</label>
+          <select id="f-equipe" {% if not est_direction %}disabled{% endif %}>
+            {% for eq in equipes %}
+            <option value="{{ eq.pk }}" {% if equipe_active and equipe_active.pk == eq.pk %}selected{% endif %}>{{ eq.nom }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="f-field">
+          <label for="f-match">Match (optionnel)</label>
+          <select id="f-match">
+            <option value="">Aucun match lié</option>
+            {% for m in matchs %}
+            <option value="{{ m.pk }}" {% if compo and compo.match_id == m.pk %}selected{% endif %}>
+              {{ m.equipe_domicile.nom }} vs {{ m.equipe_exterieur.nom }} ({{ m.date_heure|date:"d/m" }})
+            </option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <div class="f-field">
+        <label for="f-consignes">Consignes tactiques</label>
+        <textarea id="f-consignes" rows="2" placeholder="Pressing haut, relance courte...">{{ compo.consignes|default:'' }}</textarea>
+      </div>
+
+      <div class="save-actions">
+        <button type="button" id="btn-primary-save" class="btn btn-primary" style="width:100%;">
+          Enregistrer le brouillon
+        </button>
+        <div style="display:flex; gap:8px;">
+          <button type="button" id="btn-draft-save" class="btn btn-outline" style="flex:1;">
+            Sauvegarder en brouillon
+          </button>
+          <a href="{% url 'entraineur:composition_liste' %}" class="btn btn-outline">
+            ← Retour
+          </a>
+        </div>
+      </div>
+
+      <div class="export-bar">
+        <span style="font-size:.8rem; font-weight:800; color:#064326; align-self:center; margin-right:auto;">Exporter :</span>
+        <button type="button" class="btn btn-outline js-export" data-fmt="png-social">PNG 1080×1350</button>
+        <button type="button" class="btn btn-outline js-export" data-fmt="png-a4">PNG A4</button>
+        <button type="button" class="btn btn-outline js-export" data-fmt="pdf-a4">PDF A4</button>
+      </div>
+
+      <div style="margin-top:16px; padding-top:12px; border-top:1px solid #f3f7f1;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+          <strong style="font-family:'Barlow Condensed', sans-serif; font-size:1.2rem; color:#064326;">EFFECTIF</strong>
+          <input type="search" id="squad-search" placeholder="Filtrer un joueur..." style="padding:5px 10px; border-radius:8px; border:1px solid #d1d5db; font-size:.82rem; width:150px;">
+        </div>
+        <div class="squad-list" id="squad-list"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+{# ---------- Popover Rôles ---------- #}
+<div class="role-popover" id="role-popover">
+  <div class="role-popover-title" id="role-popover-title">Rôle du joueur</div>
+  <div id="role-popover-options"></div>
+</div>
+
+{# ---------- Stage Export PNG / PDF ---------- #}
+<div id="export-stage"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+<script>
+(() => {
+  const FORMATIONS = {{ formations_json|safe }};
+  const ROLES = {{ roles_json|safe }};
+  const JOUEURS = {{ joueurs_json|safe }};
+  const SLOTS_INIT = {{ slots_init_json|safe }};
+  const MATCH_INFO = {{ match_info_json|safe }};
+  const CSRF = "{{ csrf_token }}";
+  const BENCH_SIZE = 9;
+
+  const ROLE_BADGES = {
+    "CAPITAINE": "©",
+    "VICE_CAPITAINE": "VC",
+    "PENALTY": "P",
+    "CORNERS": "C",
+    "COUPS_FRANCS": "CF"
+  };
+
+  let compoId = {{ compo.pk|default:"null" }};
+  let saveUrl = compoId
+    ? "{% url 'entraineur:composition_sauvegarder_nouveau' %}".replace("sauvegarder/", `${compoId}/sauvegarder/`)
+    : "{% url 'entraineur:composition_sauvegarder_nouveau' %}";
+
+  // Etat : { poste_code: { joueur_id, role } } et banc : [ { joueur_id, role }, ... ]
+  const starters = {};
+  const bench = [];
+  SLOTS_INIT.forEach(s => {
+    if (s.est_titulaire) {
+      starters[s.poste_code] = { joueur_id: s.joueur_id, role: s.role || "" };
+    } else {
+      bench.push({ joueur_id: s.joueur_id, role: s.role || "" });
+    }
+  });
+
+  const pitchEl = document.getElementById("yalla-pitch");
+  const benchEl = document.getElementById("bench-grid");
+  const squadEl = document.getElementById("squad-list");
+  const dispEl = document.getElementById("f-dispositif");
+  const nomEl = document.getElementById("f-nom");
+  const eqEl = document.getElementById("f-equipe");
+  const matchEl = document.getElementById("f-match");
+  const consEl = document.getElementById("f-consignes");
+  const pillTit = document.getElementById("pill-titulaires");
+  const pillBanc = document.getElementById("pill-banc");
+  const btnPrimary = document.getElementById("btn-primary-save");
+  const btnDraft = document.getElementById("btn-draft-save");
+  const autosaveEl = document.getElementById("autosave-status");
+  const errBox = document.getElementById("err-box");
+  const errList = document.getElementById("err-list");
+  const popover = document.getElementById("role-popover");
+  const popTitle = document.getElementById("role-popover-title");
+  const popOpts = document.getElementById("role-popover-options");
+  const searchEl = document.getElementById("squad-search");
+
+  let dirty = false;
+  function markDirty() { dirty = true; }
+  [nomEl, dispEl, eqEl, matchEl, consEl].forEach(el => el && el.addEventListener("input", markDirty));
+
+  function findJoueur(id) {
+    return JOUEURS.find(j => String(j.id) === String(id));
+  }
+
+  function removeJoueurEverywhere(joueurId) {
+    for (const [k, v] of Object.entries(starters)) {
+      if (String(v.joueur_id) === String(joueurId)) delete starters[k];
+    }
+    const idx = bench.findIndex(b => String(b.joueur_id) === String(joueurId));
+    if (idx !== -1) bench.splice(idx, 1);
+  }
+
+  function usedIds() {
+    const ids = new Set();
+    Object.values(starters).forEach(v => ids.add(String(v.joueur_id)));
+    bench.forEach(b => ids.add(String(b.joueur_id)));
+    return ids;
+  }
+
+  function canValidate() {
+    const layout = (FORMATIONS[dispEl.value] || FORMATIONS["4-3-3"]).slots;
+    const validCodes = new Set(layout.map(s => s.poste_code));
+    const activeStarters = Object.entries(starters).filter(([code]) => validCodes.has(code));
+    const hasCap = activeStarters.some(([, v]) => v.role === "CAPITAINE");
+    const hasGb = Boolean(starters["GB"]);
+    return activeStarters.length === 11 && hasGb && hasCap;
+  }
+
+  function openRoleMenu(targetEl, context) {
+    // context: { type: 'starter', poste_code } | { type: 'bench', index }
+    const entry = context.type === "starter" ? starters[context.poste_code] : bench[context.index];
+    if (!entry) return;
+    const j = findJoueur(entry.joueur_id);
+    popTitle.textContent = j ? j.nom : "Rôle";
+    popOpts.innerHTML = "";
+    ROLES.forEach(r => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "role-opt" + (entry.role === r.code ? " is-active" : "");
+      const isCapRole = r.code === "CAPITAINE" || r.code === "VICE_CAPITAINE";
+      if (context.type === "bench" && isCapRole) btn.disabled = true;
+      btn.innerHTML = `<span>${r.label}</span><span>${ROLE_BADGES[r.code] || ""}</span>`;
+      btn.addEventListener("click", () => {
+        if (r.code === "CAPITAINE") {
+          Object.values(starters).forEach(v => { if (v.role === "CAPITAINE") v.role = ""; });
+        }
+        entry.role = entry.role === r.code ? "" : r.code;
+        popover.classList.remove("is-open");
+        markDirty();
+        render();
+      });
+      popOpts.appendChild(btn);
+    });
+    const rect = targetEl.getBoundingClientRect();
+    popover.style.left = Math.min(window.innerWidth - 225, rect.left) + "px";
+    popover.style.top = Math.min(window.innerHeight - 240, rect.bottom + 6) + "px";
+    popover.classList.add("is-open");
+  }
+
+  document.addEventListener("click", (e) => {
+    if (!popover.contains(e.target) && !e.target.closest(".pitch-slot, .bench-slot")) {
+      popover.classList.remove("is-open");
+    }
+  });
+
+  function render() {
+    const formation = FORMATIONS[dispEl.value] || FORMATIONS["4-3-3"];
+    const layout = formation.slots;
+    const validCodes = new Set(layout.map(s => s.poste_code));
+
+    // Nettoie les slots qui n'existent plus dans le dispositif choisi
+    Object.keys(starters).forEach(code => {
+      if (!validCodes.has(code)) delete starters[code];
+    });
+
+    pitchEl.querySelectorAll(".pitch-slot").forEach(el => el.remove());
+    let titCount = 0;
+
+    layout.forEach(slot => {
+      const entry = starters[slot.poste_code];
+      const j = entry ? findJoueur(entry.joueur_id) : null;
+      if (j) titCount++;
+
+      const el = document.createElement("div");
+      el.className = "pitch-slot" + (j ? " is-filled" : "");
+      el.style.left = slot.x + "%";
+      el.style.top = slot.y + "%";
+
+      if (j) {
+        const badge = ROLE_BADGES[entry.role] || "";
+        const mismatch = j.poste && j.poste !== slot.famille;
+        el.draggable = true;
+        el.addEventListener("dragstart", e => {
+          e.dataTransfer.setData("text/plain", String(j.id));
+          e.dataTransfer.setData("application/x-source-slot", JSON.stringify({ type: "starter", poste_code: slot.poste_code }));
+        });
+        el.innerHTML = `
+          ${badge ? `<span class="slot-role-badge">${badge}</span>` : ""}
+          <button type="button" class="slot-clear" title="Retirer">×</button>
+          <div class="fut-top"><span>${slot.label}</span><span>#${j.numero}</span></div>
+          <div class="fut-avatar">${j.photo ? `<img src="${j.photo}" alt="">` : j.initiales}</div>
+          <span class="fut-name">${j.court}</span>
+          ${mismatch ? `<span class="slot-warn-badge" title="Poste naturel : ${j.poste_label}">!</span>` : ""}
+        `;
+        el.querySelector(".slot-clear").addEventListener("click", (e) => {
+          e.stopPropagation();
+          delete starters[slot.poste_code];
+          markDirty();
+          render();
+        });
+        el.addEventListener("click", (e) => {
+          e.stopPropagation();
+          openRoleMenu(el, { type: "starter", poste_code: slot.poste_code });
+        });
+      } else {
+        el.innerHTML = `<span class="slot-pos">${slot.label}</span><span style="font-size:.7rem;opacity:.75;margin-top:4px;">Déposer</span>`;
+      }
+
+      el.addEventListener("dragover", e => { e.preventDefault(); el.classList.add("is-over"); });
+      el.addEventListener("dragleave", () => el.classList.remove("is-over"));
+      el.addEventListener("drop", e => {
+        e.preventDefault();
+        el.classList.remove("is-over");
+        const jid = e.dataTransfer.getData("text/plain");
+        if (!jid) return;
+        const srcRaw = e.dataTransfer.getData("application/x-source-slot");
+        const existingTarget = starters[slot.poste_code] ? { ...starters[slot.poste_code] } : null;
+        const srcEntry = srcRaw ? JSON.parse(srcRaw) : null;
+
+        if (srcEntry && srcEntry.type === "starter" && srcEntry.poste_code === slot.poste_code) return;
+
+        const movingRole = (srcEntry && srcEntry.type === "starter" && starters[srcEntry.poste_code])
+          ? starters[srcEntry.poste_code].role
+          : (existingTarget ? existingTarget.role : "");
+
+        removeJoueurEverywhere(jid);
+        starters[slot.poste_code] = { joueur_id: Number(jid), role: movingRole || "" };
+
+        // Si la cible était déjà occupée et qu'on déplace depuis un autre slot, on échange les 2 joueurs
+        if (existingTarget && srcEntry) {
+          if (srcEntry.type === "starter") {
+            starters[srcEntry.poste_code] = { joueur_id: existingTarget.joueur_id, role: "" };
+          } else if (srcEntry.type === "bench" && bench.length < BENCH_SIZE) {
+            bench.splice(srcEntry.index, 0, { joueur_id: existingTarget.joueur_id, role: "" });
+          }
+        }
+        markDirty();
+        render();
+      });
+      pitchEl.appendChild(el);
+    });
+
+    // Banc (9 places)
+    benchEl.innerHTML = "";
+    for (let i = 0; i < BENCH_SIZE; i++) {
+      const entry = bench[i];
+      const j = entry ? findJoueur(entry.joueur_id) : null;
+      const bEl = document.createElement("div");
+      bEl.className = "bench-slot" + (j ? " is-filled" : "");
+      if (j) {
+        const badge = ROLE_BADGES[entry.role] || "";
+        bEl.draggable = true;
+        bEl.addEventListener("dragstart", e => {
+          e.dataTransfer.setData("text/plain", String(j.id));
+          e.dataTransfer.setData("application/x-source-slot", JSON.stringify({ type: "bench", index: i }));
+        });
+        bEl.innerHTML = `
+          ${badge ? `<span class="slot-role-badge">${badge}</span>` : ""}
+          <button type="button" class="slot-clear" title="Retirer">×</button>
+          <span style="font-size:.7rem; color:#d4ff3a; font-weight:800;">BANC ${i + 1} · ${j.poste}</span>
+          <strong style="font-size:.78rem;">#${j.numero} ${j.court}</strong>
+          <div class="bench-move">
+            <button type="button" data-dir="-1" title="Monter">◀</button>
+            <button type="button" data-dir="1" title="Descendre">▶</button>
+          </div>
+        `;
+        bEl.querySelector(".slot-clear").addEventListener("click", (e) => {
+          e.stopPropagation();
+          bench.splice(i, 1);
+          markDirty();
+          render();
+        });
+        bEl.querySelectorAll(".bench-move button").forEach(mv => {
+          mv.addEventListener("click", (e) => {
+            e.stopPropagation();
+            const targetIdx = i + Number(mv.dataset.dir);
+            if (targetIdx < 0 || targetIdx >= bench.length) return;
+            [bench[i], bench[targetIdx]] = [bench[targetIdx], bench[i]];
+            markDirty();
+            render();
+          });
+        });
+        bEl.addEventListener("click", (e) => {
+          e.stopPropagation();
+          openRoleMenu(bEl, { type: "bench", index: i });
+        });
+      } else {
+        bEl.innerHTML = `<span style="font-size:.75rem; font-weight:700; color:#4b5563;">Remplaçant ${i + 1}</span>`;
+      }
+
+      bEl.addEventListener("dragover", e => { e.preventDefault(); bEl.classList.add("is-over"); });
+      bEl.addEventListener("dragleave", () => bEl.classList.remove("is-over"));
+      bEl.addEventListener("drop", e => {
+        e.preventDefault();
+        bEl.classList.remove("is-over");
+        const jid = e.dataTransfer.getData("text/plain");
+        if (!jid || bench.length >= BENCH_SIZE) return;
+        removeJoueurEverywhere(jid);
+        bench.splice(Math.min(i, bench.length), 0, { joueur_id: Number(jid), role: "" });
+        markDirty();
+        render();
+      });
+      benchEl.appendChild(bEl);
+    }
+
+    // Compteurs & bouton dynamique
+    pillTit.textContent = `Titulaires ${titCount}/11`;
+    pillTit.classList.toggle("is-ok", titCount === 11);
+    pillBanc.textContent = `Banc ${bench.length}/9`;
+    pillBanc.classList.toggle("is-ok", bench.length >= 7);
+
+    const ready = canValidate();
+    btnPrimary.textContent = ready ? "Valider la composition" : "Enregistrer le brouillon";
+    btnPrimary.dataset.targetStatut = ready ? "VALIDEE" : "BROUILLON";
+
+    // Effectif à droite
+    const q = (searchEl.value || "").trim().toLowerCase();
+    const used = usedIds();
+    squadEl.innerHTML = "";
+    JOUEURS.filter(j => !q || j.nom.toLowerCase().includes(q) || j.poste.toLowerCase().includes(q)).forEach(j => {
+      const isUsed = used.has(String(j.id));
+      const card = document.createElement("div");
+      card.className = "squad-card" + (isUsed ? " is-used" : "");
+      card.draggable = !isUsed;
+      card.innerHTML = `
+        <div class="squad-top"><span>${j.poste}</span><span>${isUsed ? "✓ Placé" : `#${j.numero}`}</span></div>
+        <div class="squad-avatar">${j.photo ? `<img src="${j.photo}" alt="">` : j.initiales}</div>
+        <div style="font-size:.78rem; font-weight:700; line-height:1.15;">${j.nom}</div>
+      `;
+      if (!isUsed) {
+        card.addEventListener("dragstart", e => e.dataTransfer.setData("text/plain", String(j.id)));
+      }
+      squadEl.appendChild(card);
+    });
+  }
+
+  function buildPayload(statut) {
+    const slots = [];
+    Object.entries(starters).forEach(([poste_code, v]) => {
+      slots.push({ poste_code, joueur_id: v.joueur_id, est_titulaire: true, role: v.role || "" });
+    });
+    bench.forEach((b, idx) => {
+      slots.push({
+        poste_code: `BANC_${idx + 1}`,
+        joueur_id: b.joueur_id,
+        est_titulaire: false,
+        ordre_banc: idx + 1,
+        role: b.role || "",
+      });
+    });
+    return {
+      id: compoId,
+      nom: nomEl.value,
+      dispositif: dispEl.value,
+      equipe_id: eqEl ? eqEl.value : null,
+      match_id: matchEl ? (matchEl.value || null) : null,
+      consignes: consEl.value,
+      statut,
+      slots,
+    };
+  }
+
+  async function saveCompo(statut, silent = false) {
+    errBox.classList.remove("is-open");
+    const resp = await fetch(saveUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-CSRFToken": CSRF },
+      body: JSON.stringify(buildPayload(statut)),
+    });
+    const data = await resp.json();
+    if (!data.ok) {
+      if (!silent) {
+        errList.innerHTML = (data.errors || ["Erreur inconnue."]).map(e => `<li>${e}</li>`).join("");
+        errBox.classList.add("is-open");
+      }
+      return false;
+    }
+    compoId = data.id;
+    saveUrl = data.edit_url + "sauvegarder/";
+    if (window.history.replaceState && window.location.pathname.endsWith("/creer/")) {
+      window.history.replaceState(null, "", data.edit_url);
+    }
+    dirty = false;
+    autosaveEl.textContent = `Enregistré à ${data.saved_at} · ${data.statut_label}`;
+    document.getElementById("page-title").textContent = nomEl.value || "COMPOSITION";
+    return true;
+  }
+
+  btnPrimary.addEventListener("click", async () => {
+    const ok = await saveCompo(btnPrimary.dataset.targetStatut || "BROUILLON");
+    if (ok) window.location.href = "{% url 'entraineur:composition_liste' %}";
+  });
+  btnDraft.addEventListener("click", async () => {
+    const ok = await saveCompo("BROUILLON");
+    if (ok) window.location.href = "{% url 'entraineur:composition_liste' %}";
+  });
+  dispEl.addEventListener("change", () => { markDirty(); render(); });
+  searchEl.addEventListener("input", render);
+  const btnToggle3d = document.getElementById("btn-toggle-3d");
+  btnToggle3d.addEventListener("click", () => {
+    const isFlat = pitchEl.classList.toggle("is-flat");
+    btnToggle3d.textContent = isFlat ? "Vue 3D : OFF" : "Vue 3D : ON";
+  });
+
+  // Autosave toutes les 30 secondes
+  setInterval(() => {
+    if (dirty) saveCompo("BROUILLON", true);
+  }, 30000);
+
+  // Export PNG / PDF (client-side html2canvas + jsPDF)
+  async function runExport(fmt) {
+    const stage = document.getElementById("export-stage");
+    const formation = FORMATIONS[dispEl.value] || FORMATIONS["4-3-3"];
+    const eqName = eqEl && eqEl.selectedOptions[0] ? eqEl.selectedOptions[0].text : "";
+    const matchTxt = matchEl && matchEl.value && matchEl.selectedOptions[0] ? matchEl.selectedOptions[0].text : (MATCH_INFO ? `${MATCH_INFO.adversaire} · ${MATCH_INFO.date}` : "");
+
+    const pitchDotsHtml = formation.slots.map(s => {
+      const entry = starters[s.poste_code];
+      const j = entry ? findJoueur(entry.joueur_id) : null;
+      const badge = entry && ROLE_BADGES[entry.role] ? ` [${ROLE_BADGES[entry.role]}]` : "";
+      return `<div style="position:absolute; left:${s.x}%; top:${s.y}%; transform:translate(-50%,-50%); background:#064326; color:#fff; border:2px solid #d4ff3a; border-radius:12px; padding:6px 10px; min-width:86px; text-align:center;">
+        <div style="font-size:11px; color:#d4ff3a; font-weight:800;">${s.label}${badge}</div>
+        <div style="font-size:14px; font-weight:800;">${j ? `#${j.numero} ${j.court}` : "—"}</div>
+      </div>`;
+    }).join("");
+
+    const benchHtml = bench.map((b, i) => {
+      const j = findJoueur(b.joueur_id);
+      return j ? `<span style="background:#fff; border:1px solid #064326; border-radius:8px; padding:5px 10px; font-size:13px; font-weight:700;">${i + 1}. #${j.numero} ${j.nom} (${j.poste})</span>` : "";
+    }).join("");
+
+    stage.style.width = fmt === "png-social" ? "1080px" : "960px";
+    stage.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:18px; border-bottom:3px solid #064326; padding-bottom:14px;">
+        <div style="display:flex; align-items:center; gap:14px;">
+          <img src="{% static 'img/yalla-logo.svg' %}" width="54" height="54" alt="">
+          <div>
+            <div style="font-size:13px; font-weight:800; color:#0b6b3a; text-transform:uppercase;">${eqName} ${matchTxt ? "· " + matchTxt : ""}</div>
+            <div style="font-size:32px; font-weight:900; color:#064326; line-height:1;">${nomEl.value || "COMPOSITION"}</div>
+          </div>
+        </div>
+        <div style="background:#064326; color:#d4ff3a; font-size:24px; font-weight:900; padding:8px 18px; border-radius:999px;">${dispEl.value}</div>
+      </div>
+      <div style="position:relative; width:100%; height:760px; border-radius:18px; background:repeating-linear-gradient(0deg,#0b6b3a 0,#0b6b3a 48px,#08572f 48px,#08572f 96px); border:3px solid #fff;">
+        ${pitchDotsHtml}
+      </div>
+      ${benchHtml ? `<div style="margin-top:16px;"><strong style="font-size:14px; text-transform:uppercase;">Banc :</strong><div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:8px;">${benchHtml}</div></div>` : ""}
+      ${consEl.value ? `<div style="margin-top:14px; background:#fff; padding:12px 16px; border-radius:12px; border-left:4px solid #d4ff3a;"><strong>Consignes :</strong> ${consEl.value}</div>` : ""}
+    `;
+
+    const canvas = await html2canvas(stage, { scale: 1, useCORS: true });
+    const filename = (nomEl.value || "composition").toLowerCase().replace(/\s+/g, "-");
+
+    if (fmt === "pdf-a4") {
+      const { jsPDF } = window.jspdf;
+      const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+      const imgData = canvas.toDataURL("image/png");
+      const w = 190;
+      const h = (canvas.height * w) / canvas.width;
+      pdf.addImage(imgData, "PNG", 10, 10, w, Math.min(h, 277));
+      pdf.save(`${filename}.pdf`);
+    } else {
+      const link = document.createElement("a");
+      link.download = `${filename}-${fmt}.png`;
+      link.href = canvas.toDataURL("image/png");
+      link.click();
+    }
+  }
+
+  document.querySelectorAll(".js-export").forEach(btn => {
+    btn.addEventListener("click", () => runExport(btn.dataset.fmt));
+  });
+
+  render();
+})();
+</script>
+{% endblock %}

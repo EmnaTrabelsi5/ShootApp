@@ -5,7 +5,7 @@
 {% block nav_entraineur %}active{% endblock %}
 
 {% block extra_css %}
-  <link rel="stylesheet" href="{% static 'css/entraineurs.css' %}?v=1.1">
+  <link rel="stylesheet" href="{% static 'css/entraineurs.css' %}?v=2.1">
 {% endblock %}
 
 {% block content %}
@@ -34,6 +34,20 @@
         Entraîneur sans équipe
       </span>
     {% endif %}
+
+    <div class="profile-score-card">
+      <div class="profile-score-head">
+        <span class="coach-rank-badge {{ evaluation.rang_css }}">{{ evaluation.rang }}</span>
+        <b class="profile-score-num">{{ evaluation.score }}<small>/100</small></b>
+      </div>
+      <div class="coach-score-bar" aria-hidden="true">
+        <span style="width: {{ evaluation.score }}%;"></span>
+      </div>
+      <div class="profile-score-meta">
+        <span>{{ perf.taux_victoire }}% victoires</span>
+        <span>{{ perf.seances_planifiees_total }} séance{{ perf.seances_planifiees_total|pluralize }}</span>
+      </div>
+    </div>
 
     <dl class="coach-profile-meta-list">
       <div class="coach-meta-row">
