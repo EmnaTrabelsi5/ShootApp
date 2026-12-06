@@ -6,7 +6,8 @@
 
 {% block extra_css %}
   <link rel="stylesheet" href="{% static 'css/entraineurs.css' %}?v=2.0">
-  <link rel="stylesheet" href="{% static 'css/equipes.css' %}?v=4.7">
+  <link rel="stylesheet" href="{% static 'css/equipes.css' %}?v=5.2">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 {% endblock %}
 
 {% block content %}
@@ -19,7 +20,7 @@
 
 <div class="form-card eq-form">
   <header style="margin-bottom: 22px;">
-    <p class="eyebrow" style="margin-bottom: 6px;">Administration · Gestion des équipes</p>
+    <p class="eyebrow" style="margin-bottom: 6px;">{% if request.user.role == "ADMIN" or request.user.is_superuser %}Administration{% else %}Présidence{% endif %} · Gestion des équipes</p>
     <h1 style="font-family: var(--display); font-weight: 800; font-size: 38px; text-transform: uppercase; line-height: 1;">
       {% if mode == "creer" %}Créer une équipe{% else %}Modifier {{ equipe.nom }}{% endif %}
     </h1>
@@ -42,7 +43,7 @@
     </div>
   {% endif %}
 
-  <form method="post" enctype="multipart/form-data" novalidate id="equipe-form" data-mode="{{ mode }}">
+  <form method="post" enctype="multipart/form-data" novalidate id="equipe-form" data-mode="{{ mode }}" data-api-villes-url="{% url 'equipes:api_villes' %}">
     {% csrf_token %}
     {% if retour_param %}<input type="hidden" name="retour" value="{{ retour_param }}">{% endif %}
     {% if alerte_id %}<input type="hidden" name="alerte_id" value="{{ alerte_id }}">{% endif %}
@@ -88,6 +89,19 @@
       </div>
     </div>
 
+    <div class="field-group eq-date-desc-row">
+      <div>
+        <label class="form-label" for="{{ form.date_creation.id_for_label }}">Date de création <span class="req">*</span></label>
+        <div class="input-wrap">{% icon "calendar" %}{{ form.date_creation }}</div>
+        {% if form.date_creation.errors %}<span class="form-error" data-for="{{ form.date_creation.id_for_label }}">{{ form.date_creation.errors.0 }}</span>{% endif %}
+      </div>
+      <div>
+        <label class="form-label" for="{{ form.description.id_for_label }}">Description <small id="char-count" style="font-weight: 500; color: var(--muted);">(0 / 500)</small></label>
+        <div class="input-wrap">{{ form.description }}</div>
+        {% if form.description.errors %}<span class="form-error" data-for="{{ form.description.id_for_label }}">{{ form.description.errors.0 }}</span>{% endif %}
+      </div>
+    </div>
+
     <div class="field-group">
       <div>
         <label class="form-label" for="{{ form.pays.id_for_label }}">Pays réel <span class="req">*</span></label>
@@ -107,20 +121,12 @@
       </div>
     </div>
 
-    <div class="field-group full-width">
-      <div>
-        <label class="form-label" for="{{ form.date_creation.id_for_label }}">Date de création <span class="req">*</span></label>
-        <div class="input-wrap">{% icon "calendar" %}{{ form.date_creation }}</div>
-        {% if form.date_creation.errors %}<span class="form-error" data-for="{{ form.date_creation.id_for_label }}">{{ form.date_creation.errors.0 }}</span>{% endif %}
+    <div class="eq-geo-map-wrap" id="eq-geo-map-wrap">
+      <div class="eq-geo-map-header">
+        <span class="eq-geo-map-title">{% icon "map-pin" %} Aperçu géographique (Carte interactive)</span>
+        <span class="eq-geo-map-status" id="eq-geo-status">Saisissez un pays et une ville ou cliquez sur la carte.</span>
       </div>
-    </div>
-
-    <div class="field-group full-width">
-      <div>
-        <label class="form-label" for="{{ form.description.id_for_label }}">Description <small id="char-count" style="font-weight: 500; color: var(--muted);">(0 / 500)</small></label>
-        <div class="input-wrap">{{ form.description }}</div>
-        {% if form.description.errors %}<span class="form-error" data-for="{{ form.description.id_for_label }}">{{ form.description.errors.0 }}</span>{% endif %}
-      </div>
+      <div id="eq-geo-map" class="eq-geo-map" aria-label="Carte interactive Pays et Ville"></div>
     </div>
 
     {# =================== 2. ENCADREMENT DE L'ÉQUIPE =================== #}
@@ -129,7 +135,9 @@
       <div>
         <label class="form-label" for="{{ form.president.id_for_label }}">Président de l'équipe <span class="req">*</span></label>
         <div class="input-wrap">{% icon "award" %}{{ form.president }}</div>
-        <span class="form-help">Pas encore de président ? <a href="{% url 'presidents:creer' %}?retour={{ request.path|urlencode }}" style="color: var(--coach-green); font-weight: 700;">Ajouter un président</a>.</span>
+        {% if request.user.role == "ADMIN" or request.user.is_superuser %}
+          <span class="form-help">Pas encore de président ? <a href="{% url 'presidents:creer' %}?retour={{ request.path|urlencode }}" style="color: var(--coach-green); font-weight: 700;">Ajouter un président</a>.</span>
+        {% endif %}
         {% if form.president.errors %}<span class="form-error" data-for="{{ form.president.id_for_label }}">{{ form.president.errors.0 }}</span>{% endif %}
       </div>
       <div>
@@ -194,8 +202,8 @@
     {# =================== 3. EFFECTIF DES JOUEURS =================== #}
     <h2 class="form-section-title" style="margin-top: 32px;">3. Effectif des Joueurs (Affectation multiple)</h2>
     <div>
-      <label class="form-label">Joueurs de l'équipe <span class="req">*</span> <span style="font-weight: 400; color: var(--muted);">(cocher au moins un joueur à affecter à cette équipe)</span></label>
-      <div class="multi-picker" id="picker-joueurs" data-required="true">
+      <label class="form-label">Joueurs de l'équipe <span class="req">*</span> <span style="font-weight: 400; color: var(--muted);">(cocher au moins 11 joueurs à affecter à cette équipe)</span></label>
+      <div class="multi-picker" id="picker-joueurs" data-required="true" data-min-select="11">
         <div class="multi-picker-head">
           <div class="multi-picker-search">
             {% icon "search" %}
@@ -240,7 +248,8 @@
 <script>
   window.PAYS_VILLES_DATA = {{ pays_villes_json|safe }};
 </script>
-<script src="{% static 'js/equipes.js' %}?v=4.7" defer></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="" defer></script>
+<script src="{% static 'js/equipes.js' %}?v=5.5" defer></script>
 <script>
   document.addEventListener("DOMContentLoaded", () => {
     if (window.gsap) gsap.from(".form-card", { y: 20, opacity: 0, duration: 0.45, ease: "power2.out" });

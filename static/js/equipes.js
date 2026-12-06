@@ -165,7 +165,22 @@
     var minuteur = null;
     var requete = 0;
 
+    function majLiensExport() {
+      var params = new URLSearchParams(new FormData(form));
+      var propres = new URLSearchParams();
+      params.forEach(function (v, k) {
+        var trimmed = (v || "").trim();
+        if (trimmed) propres.set(k, trimmed);
+      });
+      var qs = propres.toString();
+      document.querySelectorAll("[data-export-link]").forEach(function (link) {
+        var base = link.dataset.baseHref || link.getAttribute("href").split("?")[0];
+        link.setAttribute("href", base + (qs ? "?" + qs : ""));
+      });
+    }
+
     function majBoutonReset() {
+      majLiensExport();
       if (!resetBtn) return;
       var actif = false;
       form.querySelectorAll("input[name], select[name]").forEach(function (el) {
@@ -457,6 +472,288 @@
     var pickerJoueurs = document.getElementById("picker-joueurs");
 
     var paysVillesData = window.PAYS_VILLES_DATA || {};
+    var apiVillesUrl = form.dataset.apiVillesUrl || "";
+    var villesCache = {};
+    var geoMap = null;
+    var geoMarker = null;
+    var geoTimer = null;
+    var mapEl = document.getElementById("eq-geo-map");
+    var geoStatusEl = document.getElementById("eq-geo-status");
+
+    function trouverPaysCanonique(pVal) {
+      var pNorm = normaliser(pVal);
+      for (var p in paysVillesData) {
+        if (normaliser(p) === pNorm) return p;
+      }
+      return null;
+    }
+
+    function trouverPaysDepuisGeo(geoPays) {
+      if (!geoPays) return null;
+      var exact = trouverPaysCanonique(geoPays);
+      if (exact) return exact;
+      var gNorm = normaliser(geoPays);
+      for (var p in paysVillesData) {
+        var pNorm = normaliser(p);
+        if (gNorm.indexOf(pNorm + " ") === 0 || gNorm.indexOf(" " + pNorm) !== -1) {
+          return p;
+        }
+      }
+      return null;
+    }
+
+    function trouverVilleCanonique(paysTrouve, vVal) {
+      if (!paysTrouve || !vVal) return null;
+      var villes = paysVillesData[paysTrouve] || [];
+      var vNorm = normaliser(vVal);
+      for (var i = 0; i < villes.length; i++) {
+        if (normaliser(villes[i]) === vNorm) return villes[i];
+      }
+      return null;
+    }
+
+    function extrairePremiereVilleGeo(paysTrouve, candidats) {
+      if (!paysTrouve || !candidats || !candidats.length) return null;
+      for (var i = 0; i < candidats.length; i++) {
+        var c = candidats[i];
+        if (!c) continue;
+        var match = trouverVilleCanonique(paysTrouve, c);
+        if (match) return match;
+      }
+      return null;
+    }
+
+    function peuplerVillesDatalist(villes) {
+      if (!villesDatalist) return;
+      villesDatalist.innerHTML = "";
+      (villes || []).forEach(function (v) {
+        var opt = document.createElement("option");
+        opt.value = v;
+        villesDatalist.appendChild(opt);
+      });
+    }
+
+    function majCarteMarqueur(lat, lon, label, zoom) {
+      if (!geoMap || typeof window.L === "undefined") return;
+      var latNum = parseFloat(lat);
+      var lonNum = parseFloat(lon);
+      if (isNaN(latNum) || isNaN(lonNum)) return;
+      geoMap.setView([latNum, lonNum], zoom || 10);
+      if (!geoMarker) {
+        geoMarker = window.L.marker([latNum, lonNum]).addTo(geoMap);
+      } else {
+        geoMarker.setLatLng([latNum, lonNum]);
+      }
+      if (label) geoMarker.bindPopup(echapperHtml(label)).openPopup();
+    }
+
+    function geocoderOpenMeteo(paysNom, villeNom) {
+      var reqName = villeNom || paysNom;
+      var url = "https://geocoding-api.open-meteo.com/v1/search?" + new URLSearchParams({
+        name: reqName,
+        count: "10",
+        language: "fr",
+        format: "json",
+      }).toString();
+
+      return fetch(url, { headers: { Accept: "application/json" } })
+        .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+        .then(function (data) {
+          var results = (data && data.results) || [];
+          if (!results.length) return null;
+          var pNorm = normaliser(paysNom);
+          var vNorm = villeNom ? normaliser(villeNom) : "";
+          var pick = results.find(function (it) {
+            return normaliser(it.country || "") === pNorm && (!vNorm || normaliser(it.name || "") === vNorm);
+          }) || results.find(function (it) {
+            return normaliser(it.country || "") === pNorm;
+          }) || (villeNom ? results[0] : null);
+          if (!pick) return null;
+          return { lat: pick.latitude, lon: pick.longitude };
+        });
+    }
+
+    function geocoderPhoton(paysNom, villeNom) {
+      var query = villeNom ? (villeNom + ", " + paysNom) : paysNom;
+      var url = "https://photon.komoot.io/api/?" + new URLSearchParams({
+        q: query,
+        limit: "6",
+        lang: "fr",
+      }).toString();
+
+      return fetch(url, { headers: { Accept: "application/json" } })
+        .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+        .then(function (data) {
+          var feats = (data && data.features) || [];
+          var pNorm = normaliser(paysNom);
+          var vNorm = villeNom ? normaliser(villeNom) : "";
+          var matchesPays = feats.filter(function (f) {
+            var props = f.properties || {};
+            return trouverPaysDepuisGeo(props.country) === paysNom || normaliser(props.country || "") === pNorm;
+          });
+          var chosen = null;
+          if (vNorm && matchesPays.length) {
+            chosen = matchesPays.find(function (f) {
+              var pr = f.properties || {};
+              return normaliser(pr.name || "") === vNorm || normaliser(pr.city || "") === vNorm;
+            }) || matchesPays[0];
+          } else if (matchesPays.length) {
+            chosen = matchesPays[0];
+          }
+          if (!chosen || !chosen.geometry || !chosen.geometry.coordinates) return null;
+          var coords = chosen.geometry.coordinates;
+          return { lat: coords[1], lon: coords[0] };
+        });
+    }
+
+    function planifierGeocodage(paysNom, villeNom) {
+      if (!geoMap || !paysNom) return;
+      clearTimeout(geoTimer);
+      geoTimer = setTimeout(function () {
+        var lbl = (villeNom ? villeNom + ", " : "") + paysNom;
+        if (geoStatusEl) {
+          geoStatusEl.textContent = "Localisation en cours (" + lbl + ")…";
+        }
+        geocoderPhoton(paysNom, villeNom)
+          .catch(function () { return null; })
+          .then(function (pos) {
+            if (pos) return pos;
+            return geocoderOpenMeteo(paysNom, villeNom).catch(function () { return null; });
+          })
+          .then(function (pos) {
+            if (pos) {
+              majCarteMarqueur(pos.lat, pos.lon, lbl, villeNom ? 11 : 5);
+              if (geoStatusEl) {
+                geoStatusEl.textContent = lbl + " (" + parseFloat(pos.lat).toFixed(3) + ", " + parseFloat(pos.lon).toFixed(3) + ")";
+              }
+            } else if (geoStatusEl) {
+              geoStatusEl.textContent = "Mode hors ligne ou position introuvable : validation locale active.";
+            }
+          });
+      }, 350);
+    }
+
+    function reverseGeocodeBigDataCloud(lat, lon) {
+      var url = "https://api.bigdatacloud.net/data/reverse-geocode-client?" + new URLSearchParams({
+        latitude: String(lat),
+        longitude: String(lon),
+        localityLanguage: "fr",
+      }).toString();
+
+      return fetch(url, { headers: { Accept: "application/json" } })
+        .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+        .then(function (data) {
+          if (!data) return null;
+          return {
+            country: data.countryName || "",
+            cities: [data.city, data.locality, data.principalSubdivision],
+          };
+        });
+    }
+
+    function reverseGeocodePhoton(lat, lon) {
+      var url = "https://photon.komoot.io/reverse?" + new URLSearchParams({
+        lat: String(lat),
+        lon: String(lon),
+        lang: "fr",
+      }).toString();
+
+      return fetch(url, { headers: { Accept: "application/json" } })
+        .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+        .then(function (data) {
+          var feat = data && data.features && data.features[0];
+          var props = (feat && feat.properties) || {};
+          return {
+            country: props.country || "",
+            cities: [props.city, props.town, props.village, props.municipality, props.county, props.state, props.name],
+          };
+        });
+    }
+
+    if (mapEl) {
+      if (typeof window.L !== "undefined") {
+        geoMap = window.L.map(mapEl, { scrollWheelZoom: false }).setView([34.0, 9.0], 5);
+
+        // Tuiles gratuites sans clé API (Esri World Street Map + secours OpenStreetMap France)
+        var tuilesPrincipales = window.L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", {
+          attribution: "&copy; Esri &copy; OpenStreetMap",
+          maxZoom: 18,
+        }).addTo(geoMap);
+
+        var tileErrors = 0;
+        var secoursActive = false;
+        tuilesPrincipales.on("tileerror", function () {
+          tileErrors += 1;
+          if (!secoursActive && tileErrors >= 3) {
+            secoursActive = true;
+            try { geoMap.removeLayer(tuilesPrincipales); } catch (_) {}
+            window.L.tileLayer("https://{s}.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png", {
+              subdomains: "abc",
+              attribution: "&copy; OpenStreetMap France",
+              maxZoom: 19,
+            }).addTo(geoMap);
+          }
+        });
+
+        setTimeout(function () {
+          if (geoMap) geoMap.invalidateSize();
+        }, 500);
+
+        geoMap.on("click", function (ev) {
+          var lat = ev.latlng.lat;
+          var lon = ev.latlng.lng;
+          if (geoStatusEl) geoStatusEl.textContent = "Recherche de la ville aux coordonnées sélectionnées…";
+
+          reverseGeocodeBigDataCloud(lat, lon)
+            .catch(function () { return null; })
+            .then(function (resBdc) {
+              var pMatch = resBdc && resBdc.country ? trouverPaysDepuisGeo(resBdc.country) : null;
+              var vMatch = pMatch ? extrairePremiereVilleGeo(pMatch, resBdc.cities) : null;
+              if (pMatch && vMatch) {
+                return { pMatch: pMatch, vMatch: vMatch };
+              }
+              return reverseGeocodePhoton(lat, lon)
+                .catch(function () { return null; })
+                .then(function (resPh) {
+                  var pPh = resPh && resPh.country ? trouverPaysDepuisGeo(resPh.country) : null;
+                  var finalPays = pMatch || pPh;
+                  var finalVille = finalPays && resPh ? extrairePremiereVilleGeo(finalPays, resPh.cities) : null;
+                  return { pMatch: finalPays, vMatch: vMatch || finalVille };
+                });
+            })
+            .then(function (res) {
+              var pMatch = res && res.pMatch;
+              var vMatch = res && res.vMatch;
+              if (pMatch && pays) {
+                pays.value = pMatch;
+                validerPays(false, true);
+              }
+              if (vMatch && ville) {
+                ville.value = vMatch;
+                validerVille(true);
+                majCarteMarqueur(lat, lon, vMatch + ", " + pMatch, 11);
+                if (geoStatusEl) geoStatusEl.textContent = vMatch + ", " + pMatch + " sélectionné depuis la carte.";
+              } else if (pMatch) {
+                if (ville) ville.value = "";
+                majCarteMarqueur(lat, lon, pMatch, 6);
+                if (geoStatusEl) {
+                  geoStatusEl.textContent = "Pays « " + pMatch + " » détecté. Choisissez une ville reconnue dans la liste.";
+                }
+              } else if (geoStatusEl) {
+                geoStatusEl.textContent = "Zone hors liste reconnue — sélectionnez un pays et une ville dans les listes.";
+              }
+            })
+            .catch(function () {
+              if (geoStatusEl) {
+                geoStatusEl.textContent = "Géocodage inverse indisponible hors ligne.";
+              }
+            });
+        });
+      } else {
+        if (geoStatusEl) geoStatusEl.textContent = "Carte indisponible hors ligne — repli local PAYS_VILLES_MONDE actif.";
+        mapEl.innerHTML = '<div class="eq-geo-map-offline">Carte interactive disponible avec connexion réseau (validation locale active).</div>';
+      }
+    }
 
     // 1. Nom
     function validerNom() {
@@ -490,23 +787,38 @@
     }
     if (niveau) niveau.addEventListener("change", validerNiveau);
 
-    // 2. Pays & Villes réels
-    function validerPays(silencieux) {
+    // 2. Pays & Villes réels (API /equipes/api/villes/ + repli PAYS_VILLES_MONDE + carte Photon/Open-Meteo/BigDataCloud)
+    function chargerVillesApi(paysTrouve, skipGeocode) {
+      peuplerVillesDatalist(villesCache[paysTrouve] || paysVillesData[paysTrouve] || []);
+      if (!apiVillesUrl || villesCache[paysTrouve]) return;
+      fetch(apiVillesUrl + "?pays=" + encodeURIComponent(paysTrouve), {
+        headers: { "X-Requested-With": "XMLHttpRequest" },
+        credentials: "same-origin",
+      })
+        .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+        .then(function (data) {
+          if (data && Array.isArray(data.villes) && data.villes.length > 0) {
+            villesCache[paysTrouve] = data.villes;
+            paysVillesData[paysTrouve] = data.villes;
+            if (trouverPaysCanonique(pays ? pays.value.trim() : "") === paysTrouve) {
+              peuplerVillesDatalist(data.villes);
+              if (ville && ville.value.trim()) validerVille(skipGeocode === true);
+            }
+          }
+        })
+        .catch(function () {
+          // Repli hors ligne silencieux sur window.PAYS_VILLES_DATA
+        });
+    }
+
+    function validerPays(silencieux, skipGeocode) {
       if (!pays) return true;
       var pVal = pays.value.trim();
       if (!pVal) {
         if (!silencieux) setChampEtat(pays, false, "Le pays est obligatoire.");
         return false;
       }
-      var pNorm = normaliser(pVal);
-      var paysTrouve = null;
-
-      for (var p in paysVillesData) {
-        if (normaliser(p) === pNorm) {
-          paysTrouve = p;
-          break;
-        }
-      }
+      var paysTrouve = trouverPaysCanonique(pVal);
 
       if (!paysTrouve) {
         setChampEtat(pays, false, "Le pays « " + pVal + " » n'existe pas ou n'est pas reconnu dans le monde.");
@@ -515,24 +827,17 @@
       }
 
       setChampEtat(pays, true);
-
-      if (villesDatalist) {
-        villesDatalist.innerHTML = "";
-        var villes = paysVillesData[paysTrouve] || [];
-        villes.forEach(function (v) {
-          var opt = document.createElement("option");
-          opt.value = v;
-          villesDatalist.appendChild(opt);
-        });
-      }
+      chargerVillesApi(paysTrouve, skipGeocode === true);
 
       if (ville && ville.value.trim()) {
-        validerVille();
+        validerVille(skipGeocode === true);
+      } else if (skipGeocode !== true) {
+        planifierGeocodage(paysTrouve, "");
       }
       return true;
     }
 
-    function validerVille() {
+    function validerVille(skipGeocode) {
       if (!ville) return true;
       var vVal = ville.value.trim();
       if (!vVal) {
@@ -541,36 +846,23 @@
       }
 
       var pVal = pays ? pays.value.trim() : "";
-      var pNorm = normaliser(pVal);
-      var paysTrouve = null;
-      for (var p in paysVillesData) {
-        if (normaliser(p) === pNorm) {
-          paysTrouve = p;
-          break;
-        }
-      }
+      var paysTrouve = trouverPaysCanonique(pVal);
 
       if (!paysTrouve) {
         setChampEtat(ville, false, "Veuillez d'abord sélectionner un pays valide existant.");
         return false;
       }
 
-      var villes = paysVillesData[paysTrouve] || [];
-      var vNorm = normaliser(vVal);
-      var villeTrouvee = false;
-      for (var i = 0; i < villes.length; i++) {
-        if (normaliser(villes[i]) === vNorm) {
-          villeTrouvee = true;
-          break;
-        }
-      }
-
-      if (!villeTrouvee) {
+      var villeCanon = trouverVilleCanonique(paysTrouve, vVal);
+      if (!villeCanon) {
         setChampEtat(ville, false, "La ville « " + vVal + " » n'appartient pas au pays « " + paysTrouve + " » ou n'est pas reconnue.");
         return false;
       }
 
       setChampEtat(ville, true);
+      if (skipGeocode !== true) {
+        planifierGeocodage(paysTrouve, villeCanon);
+      }
       return true;
     }
 
@@ -580,8 +872,8 @@
       if (pays.value.trim()) validerPays(true);
     }
     if (ville) {
-      ville.addEventListener("input", validerVille);
-      ville.addEventListener("change", validerVille);
+      ville.addEventListener("input", function () { validerVille(false); });
+      ville.addEventListener("change", function () { validerVille(false); });
     }
 
     // 3. Date de création
@@ -663,12 +955,17 @@
       });
     }
 
-    // 7. Joueurs (au moins 1)
+    // 7. Joueurs (au moins 11)
     function validerJoueurs() {
       if (!pickerJoueurs) return true;
+      var minJ = parseInt(pickerJoueurs.dataset.minSelect || "11", 10) || 11;
       var nb = pickerJoueurs.querySelectorAll("input[type='checkbox']:checked").length;
-      if (nb < 1) {
-        setChampEtat(pickerJoueurs, false, "Veuillez sélectionner au moins un joueur pour l'équipe.");
+      if (nb < minJ) {
+        setChampEtat(
+          pickerJoueurs,
+          false,
+          "Veuillez sélectionner au moins " + minJ + " joueurs pour l'équipe (" + nb + "/" + minJ + ")."
+        );
         return false;
       }
       setChampEtat(pickerJoueurs, true);
@@ -760,8 +1057,8 @@
     form.addEventListener("submit", function (e) {
       var v1 = validerNom();
       var v2 = validerNiveau();
-      var v3 = validerPays(false);
-      var v4 = validerVille();
+      var v3 = validerPays(false, true);
+      var v4 = validerVille(true);
       var v5 = validerDateCreation();
       var v6 = validerEntraineur();
       var v7 = validerPresident();
@@ -1156,6 +1453,7 @@
 
     var STORAGE_SNAP_KEY = "eq_ia_pending_alerte";
     var STORAGE_NOTIF_OFFSET_KEY = "eq_ia_notif_offset";
+    var autoAlertes = btn.dataset.autoAlertes === "true";
 
     var toutesAlertesBrutes = [];
     var dernieresAlertes = [];
@@ -1165,8 +1463,8 @@
     var unfixedAlertId = null;
     var swReg = null;
 
-    // Enregistrer le Service Worker léger pour notifications (desktop & téléphone)
-    if ("serviceWorker" in navigator && btn.dataset.swUrl) {
+    // Enregistrer le Service Worker uniquement quand les alertes automatiques sont actives (Admin sur /equipes/)
+    if (autoAlertes && "serviceWorker" in navigator && btn.dataset.swUrl) {
       try {
         navigator.serviceWorker.register(btn.dataset.swUrl, { scope: "/equipes/" })
           .then(function (reg) { swReg = reg; })
@@ -1512,7 +1810,7 @@
     }
 
     function renderAnalyse(data) {
-      toutesAlertesBrutes = data.alertes || [];
+      toutesAlertesBrutes = autoAlertes ? (data.alertes || []) : [];
       synchroniserAlertesVisibles();
 
       if (!data.equipes_count || !data.meilleure_equipe) {
@@ -1525,7 +1823,7 @@
       }
 
       if (fab) {
-        fab.hidden = false;
+        fab.hidden = !autoAlertes;
       }
 
       var m = data.meilleure_equipe;
@@ -1786,19 +2084,403 @@
       if (!alerteId) alerteId = nonCorrigeId;
     }
 
-    if (qsInit.get("ia") === "1") {
-      lancerAnalyse(false, function () {
-        if (alerteId || alerteTab) {
+    if (autoAlertes) {
+      if (qsInit.get("ia") === "1") {
+        lancerAnalyse(false, function () {
+          if (alerteId || alerteTab) {
+            ouvrirModalAlertes(alerteTab, alerteId);
+          }
+        });
+      } else if (alerteId || alerteTab) {
+        chargerAlertesAuto(false, function () {
           ouvrirModalAlertes(alerteTab, alerteId);
+        });
+      } else {
+        chargerAlertesAuto(true);
+      }
+    } else if (qsInit.get("ia") === "1") {
+      // Pour le rôle Président sur /equipes/ : analyse K-Means uniquement, aucune alerte ni notification
+      lancerAnalyse(false);
+    }
+  }
+
+  // ───────────── Alertes ciblées Président (bouton Alertes + max 3 notifications push sur son équipe uniquement) ─────────────
+  function initPresidentAlertes() {
+    var root = document.getElementById("eq-pres-alertes-root");
+    if (!root) return;
+
+    var analyseUrl = root.dataset.analyseUrl;
+    var swUrl = root.dataset.swUrl;
+    var maxNotifs = parseInt(root.dataset.maxNotifs || "3", 10) || 3;
+    var allowedIds = (root.dataset.equipeIds || "")
+      .split(",")
+      .map(function (s) { return parseInt(s.trim(), 10); })
+      .filter(function (n) { return !isNaN(n); });
+
+    if (!analyseUrl || !allowedIds.length) return;
+
+    var fab = document.getElementById("eq-ia-alert-fab");
+    var fabCount = document.getElementById("eq-ia-fab-count");
+    var btnOpen = document.getElementById("btn-open-pres-alertes");
+    var modal = document.getElementById("eq-alerte-modal");
+    var pageContent = document.getElementById("eq-page-content");
+
+    var alertesPres = [];
+    var ongletActif = "CRITIQUE";
+    var swReg = null;
+
+    if ("serviceWorker" in navigator && swUrl) {
+      try {
+        navigator.serviceWorker.register(swUrl, { scope: "/equipes/" })
+          .then(function (reg) { swReg = reg; })
+          .catch(function () {});
+        navigator.serviceWorker.addEventListener("message", function (ev) {
+          if (ev.data && ev.data.type === "OPEN_ALERTE" && ev.data.data) {
+            ouvrirModal(ev.data.data.priorite);
+          }
+        });
+      } catch (_) {}
+    }
+
+    function filtrerStrict(rawAlertes) {
+      return (rawAlertes || []).filter(function (a) {
+        return allowedIds.indexOf(Number(a.equipe_id)) !== -1;
+      });
+    }
+
+    function renderModal() {
+      var listEl = document.getElementById("eq-alerte-modal-list");
+      var critCountEl = document.getElementById("eq-tab-crit-count");
+      var moyCountEl = document.getElementById("eq-tab-moy-count");
+      var tabsWrap = document.getElementById("eq-ia-alert-tabs");
+      if (!listEl) return;
+
+      var critiques = alertesPres.filter(function (a) { return a.priorite === "CRITIQUE"; });
+      var moyennes = alertesPres.filter(function (a) { return a.priorite === "MOYENNE"; });
+
+      if (critCountEl) critCountEl.textContent = critiques.length;
+      if (moyCountEl) moyCountEl.textContent = moyennes.length;
+
+      if (tabsWrap) {
+        tabsWrap.querySelectorAll("[data-prio-tab]").forEach(function (t) {
+          t.classList.toggle("is-active", t.dataset.prioTab === ongletActif);
+        });
+      }
+
+      var filtrees = ongletActif === "CRITIQUE" ? critiques : moyennes;
+      if (!filtrees.length) {
+        listEl.innerHTML =
+          '<div style="padding: 28px 18px; text-align: center; background: var(--surface-2); border: 1px dashed var(--line-2); border-radius: 14px; color: var(--muted);">' +
+            'Aucune alerte ' + (ongletActif === "CRITIQUE" ? "critique" : "moyenne") + ' active sur votre équipe.' +
+          '</div>';
+        return;
+      }
+
+      listEl.innerHTML = filtrees.map(function (a) {
+        var cls = a.priorite === "CRITIQUE" ? "is-critique" : "is-moyenne";
+        var recosHtml = (a.recommandations || []).map(function (r) {
+          var scoreBadge = r.score !== null && r.score !== undefined
+            ? '<span class="eq-alerte-reco-score">Compatibilité ' + echapperHtml(r.score) + '%</span>'
+            : "";
+          return (
+            '<li class="eq-alerte-reco-item">' +
+              '<div class="eq-alerte-reco-top">' +
+                '<span class="eq-alerte-reco-cat">' + echapperHtml(r.categorie) + '</span>' +
+                scoreBadge +
+              '</div>' +
+              '<strong>' + echapperHtml(r.titre) + '</strong>' +
+              '<p>' + echapperHtml(r.detail) + '</p>' +
+            '</li>'
+          );
+        }).join("");
+
+        return (
+          '<div class="eq-alerte-slot">' +
+            '<article class="eq-alerte-modal-item ' + cls + '">' +
+              '<div class="eq-alerte-modal-item-head">' +
+                '<span class="eq-alerte-prio-pill ' + cls + '">' + echapperHtml(a.priorite_label) + '</span>' +
+                '<span class="eq-alerte-equipe-tag">' + echapperHtml(a.equipe_nom) + '</span>' +
+              '</div>' +
+              '<h3 class="eq-alerte-item-title">' + echapperHtml(a.titre) + '</h3>' +
+              '<p class="eq-alerte-modal-diag">' + echapperHtml(a.diagnostic) + '</p>' +
+              '<div class="eq-alerte-recos-wrap">' +
+                '<h4 class="eq-alerte-recos-heading">Recommandations</h4>' +
+                '<ul class="eq-alerte-recos-list">' + recosHtml + '</ul>' +
+              '</div>' +
+            '</article>' +
+          '</div>'
+        );
+      }).join("");
+    }
+
+    function ouvrirModal(prio) {
+      if (!modal || !pageContent) return;
+      var hasCrit = alertesPres.some(function (a) { return a.priorite === "CRITIQUE"; });
+      ongletActif = (prio === "CRITIQUE" || prio === "MOYENNE") ? prio : (hasCrit ? "CRITIQUE" : "MOYENNE");
+      renderModal();
+      pageContent.classList.add("is-blurred");
+      modal.hidden = false;
+      document.body.style.overflow = "hidden";
+    }
+
+    function fermerModal() {
+      if (!modal || !pageContent || modal.hidden) return;
+      modal.hidden = true;
+      pageContent.classList.remove("is-blurred");
+      document.body.style.overflow = "";
+    }
+
+    function envoyerNotifsPres(lot) {
+      if (!("Notification" in window) || Notification.permission !== "granted") return;
+      var crits = (lot || []).filter(function (a) { return a.priorite === "CRITIQUE"; });
+      var moys = (lot || []).filter(function (a) { return a.priorite !== "CRITIQUE"; });
+      crits.concat(moys).slice(0, maxNotifs).forEach(function (al, idx) {
+        var firstReco = al.recommandations && al.recommandations[0] ? " · " + al.recommandations[0].titre : "";
+        var titre = "[" + al.priorite_label.toUpperCase() + "] " + al.equipe_nom + " — " + al.titre;
+        var body = al.diagnostic + firstReco;
+        var opts = {
+          body: body,
+          tag: "eq-pres-notif-" + idx,
+          renotify: true,
+          data: { url: window.location.pathname, priorite: al.priorite, alerteId: al.id },
+        };
+        setTimeout(function () {
+          if (swReg && swReg.active && typeof swReg.showNotification === "function") {
+            swReg.showNotification(titre, opts).catch(function () {});
+          } else {
+            try {
+              var nf = new Notification(titre, opts);
+              nf.onclick = function () {
+                try { window.focus(); } catch (_) {}
+                ouvrirModal(al.priorite);
+                nf.close();
+              };
+            } catch (_) {}
+          }
+        }, idx * 350);
+      });
+    }
+
+    if (fab) fab.addEventListener("click", function () { ouvrirModal(); });
+    if (btnOpen) btnOpen.addEventListener("click", function () { ouvrirModal(); });
+
+    if (modal) {
+      modal.addEventListener("click", function (e) {
+        var tabBtn = e.target.closest("[data-prio-tab]");
+        if (tabBtn) {
+          ongletActif = tabBtn.dataset.prioTab || "CRITIQUE";
+          renderModal();
+          return;
+        }
+        if (e.target.closest("[data-alerte-close]") || e.target === modal) {
+          fermerModal();
         }
       });
-    } else if (alerteId || alerteTab) {
-      chargerAlertesAuto(false, function () {
-        ouvrirModalAlertes(alerteTab, alerteId);
+      document.addEventListener("keydown", function (e) {
+        if (e.key === "Escape" && !modal.hidden) fermerModal();
       });
-    } else {
-      chargerAlertesAuto(true);
     }
+
+    fetch(analyseUrl, { headers: { "X-Requested-With": "XMLHttpRequest" }, credentials: "same-origin" })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (data) {
+        alertesPres = filtrerStrict(data.alertes);
+        if (fabCount) fabCount.textContent = alertesPres.length;
+        if (fab) fab.hidden = alertesPres.length === 0;
+        if (alertesPres.length && "Notification" in window) {
+          if (Notification.permission === "granted") {
+            envoyerNotifsPres(alertesPres);
+          } else if (Notification.permission === "default") {
+            document.addEventListener("click", function onPresFirstClick() {
+              document.removeEventListener("click", onPresFirstClick);
+              if (Notification.permission === "default") {
+                Notification.requestPermission().then(function (perm) {
+                  if (perm === "granted") envoyerNotifsPres(alertesPres);
+                }).catch(function () {});
+              }
+            });
+          }
+        }
+      })
+      .catch(function () {});
+  }
+
+  // ───────────── Modèle ML Supervisé (Ridge + LeaveOneOut) : Meilleur Président de l'année ─────────────
+  function initMeilleurPresident() {
+    var btn = document.getElementById("btn-meilleur-president");
+    var panel = document.getElementById("pres-ml-panel");
+    var loadingEl = document.getElementById("pres-ml-loading");
+    var resultsEl = document.getElementById("pres-ml-results");
+    var toolbar = document.getElementById("presidents-toolbar");
+    var gridSection = document.getElementById("presidents-resultats");
+    var retourBtn = document.querySelector("[data-pres-ml-hide]");
+
+    if (!btn || !panel || !resultsEl) return;
+
+    function entrerModeML() {
+      if (toolbar) toolbar.hidden = true;
+      if (gridSection) gridSection.hidden = true;
+      panel.hidden = false;
+    }
+
+    function quitterModeML() {
+      panel.hidden = true;
+      if (toolbar) toolbar.hidden = false;
+      if (gridSection) gridSection.hidden = false;
+    }
+
+    if (retourBtn) {
+      retourBtn.addEventListener("click", function (e) {
+        if (!panel.hidden) {
+          e.preventDefault();
+          quitterModeML();
+        }
+      });
+    }
+
+    function renderML(data) {
+      if (!data.presidents_count || !data.meilleur_president) {
+        resultsEl.innerHTML =
+          '<div style="text-align: center; padding: 30px; color: var(--muted);">' +
+            'Aucun président enregistré à évaluer pour le moment.' +
+          '</div>';
+        return;
+      }
+
+      var m = data.meilleur_president;
+      var ml = data.ml_info || {};
+      var avatarHtml = m.photo_url
+        ? '<div class="eq-ia-leader-logo" style="border-radius: 50%; background-image: url(\'' + echapperHtml(m.photo_url) + '\');"></div>'
+        : '<div class="eq-ia-leader-logo" style="border-radius: 50%;">' + echapperHtml(m.initiales) + '</div>';
+
+      var evo = Number(m.evolution || 0);
+      var evoBadge = (evo >= 0 ? "+" : "") + evo + " pts";
+
+      var pointsHtml = (m.points_forts || []).map(function (pt) {
+        return '<li>' + echapperHtml(pt) + '</li>';
+      }).join("");
+
+      var f = m.features || {};
+      var varsSpecs = [
+        { label: "Encadrement", val: Math.round(f.taux_encadrement || 0), max: 100, unit: "%" },
+        { label: "Disponibilité effectif", val: Math.round(f.taux_disponibilite || 0), max: 100, unit: "%" },
+        { label: "Préparation & scouting", val: Math.round(f.taux_preparation || 0), max: 100, unit: "%" },
+        { label: "Ancienneté", val: Math.round(f.anciennete_mois || 0), max: 120, unit: " mois" },
+      ];
+      var barsHtml = varsSpecs.map(function (v) {
+        var pct = Math.max(0, Math.min(100, Math.round((v.val / v.max) * 100)));
+        return (
+          '<div class="eq-ia-pillar-row">' +
+            '<div class="eq-ia-pillar-lbl"><span>' + v.label + '</span><strong>' + v.val + v.unit + '</strong></div>' +
+            '<div class="eq-ia-bar-track"><div class="eq-ia-bar-fill" style="width: ' + pct + '%;"></div></div>' +
+          '</div>'
+        );
+      }).join("");
+
+      var rowsHtml = (data.classement || []).map(function (p) {
+        var isTop1 = p.rang === 1;
+        var pEvo = Number(p.evolution || 0);
+        var evoCls = pEvo >= 0 ? "eq-gap-zero" : "eq-gap-neg";
+        var evoStr = (pEvo >= 0 ? "+" : "") + pEvo + " pts";
+        var miniAvatar = p.photo_url
+          ? '<span class="eq-team-mini-logo" style="border-radius: 50%; background-image: url(\'' + echapperHtml(p.photo_url) + '\');"></span>'
+          : '<span class="eq-team-mini-logo" style="border-radius: 50%;">' + echapperHtml(p.initiales) + '</span>';
+        var eqTxt = p.equipes_noms && p.equipes_noms.length
+          ? echapperHtml(p.equipes_noms.join(", "))
+          : '<span class="text-muted">Aucune équipe</span>';
+
+        return (
+          '<tr class="' + (isTop1 ? "is-leader" : "") + '">' +
+            '<td><span class="eq-rank-badge ' + (isTop1 ? "is-top1" : "") + '">#' + p.rang + '</span></td>' +
+            '<td><a class="eq-team-cell" href="' + echapperHtml(p.detail_url) + '">' + miniAvatar + '<span>' + echapperHtml(p.nom_complet) + '</span></a></td>' +
+            '<td>' + eqTxt + '</td>' +
+            '<td><span class="eq-score-pill" style="background: rgba(15,23,42,.06); color: var(--text);">' + echapperHtml(p.score_actuel) + '<small>/100</small></span></td>' +
+            '<td><span class="eq-score-pill">' + echapperHtml(p.score_predit) + '<small>/100</small></span></td>' +
+            '<td><span class="' + evoCls + '">' + echapperHtml(evoStr) + '</span></td>' +
+          '</tr>'
+        );
+      }).join("");
+
+      var maeTxt = ml.mae !== null && ml.mae !== undefined ? ("MAE (LeaveOneOut) : " + ml.mae + " pts") : "Validation LeaveOneOut (< 2 présidents actifs)";
+
+      resultsEl.innerHTML =
+        '<div class="eq-ia-subhead" style="margin-top: 0;">' +
+          '<h3>Meilleur président de l\'année</h3>' +
+          '<span class="eq-cluster-pill is-elite">' + echapperHtml(maeTxt) + ' · ' + echapperHtml(ml.nb_variables || 5) + ' variables clés</span>' +
+        '</div>' +
+
+        '<div class="eq-ia-leader">' +
+          '<div>' +
+            '<span class="eq-ia-leader-badge">Meilleur Président #1</span>' +
+            '<div class="eq-ia-leader-top">' +
+              avatarHtml +
+              '<div>' +
+                '<h3 class="eq-ia-leader-name">' + echapperHtml(m.nom_complet) + '</h3>' +
+                '<div class="eq-ia-leader-meta">' +
+                  '<span>' + echapperHtml(m.nationalite) + ' · ' + echapperHtml(m.duree_presidence) + '</span>' +
+                  '<span class="eq-cluster-pill" style="background: rgba(255,255,255,.14); color: #fff; border-color: rgba(255,255,255,.28);">' + echapperHtml(evoBadge) + ' projeté</span>' +
+                '</div>' +
+              '</div>' +
+            '</div>' +
+            '<ul class="eq-ia-leader-points">' + pointsHtml + '</ul>' +
+          '</div>' +
+          '<div class="eq-ia-leader-score-box">' +
+            '<div>' +
+              '<div style="font-size: 11px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; color: rgba(255,255,255,.7);">Score projeté (vs ' + echapperHtml(m.score_actuel) + '/100 actuel)</div>' +
+              '<div class="eq-ia-big-score"><b>' + echapperHtml(m.score_predit) + '</b><span>/ 100</span></div>' +
+            '</div>' +
+            '<div class="eq-ia-pillars-mini">' + barsHtml + '</div>' +
+          '</div>' +
+        '</div>' +
+
+        '<div class="eq-ia-subhead">' +
+          '<h3>Classement supervisé des présidents (Score actuel vs Score prédit)</h3>' +
+          '<span class="text-muted" style="font-size: 12.5px; font-weight: 600;">' + data.presidents_count + ' président(s) évalué(s)</span>' +
+        '</div>' +
+        '<div class="eq-ia-table-wrap">' +
+          '<table class="eq-ia-table">' +
+            '<thead><tr>' +
+              '<th>Rang</th><th>Président</th><th>Équipe(s) dirigée(s)</th>' +
+              '<th>Score actuel</th><th>Score prédit</th><th>Évolution</th>' +
+            '</tr></thead>' +
+            '<tbody>' + rowsHtml + '</tbody>' +
+          '</table>' +
+        '</div>';
+    }
+
+    btn.addEventListener("click", function () {
+      var url = btn.dataset.mlUrl;
+      if (!url) return;
+
+      entrerModeML();
+      if (loadingEl) loadingEl.hidden = false;
+      resultsEl.innerHTML = "";
+      btn.classList.add("is-loading");
+      btn.disabled = true;
+      var labelEl = btn.querySelector(".btn-ia-label");
+      var originalLabel = labelEl ? labelEl.textContent : "";
+      if (labelEl) labelEl.textContent = "Calcul ML en cours…";
+      panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+
+      fetch(url, { headers: { "X-Requested-With": "XMLHttpRequest" }, credentials: "same-origin" })
+        .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+        .then(function (data) {
+          if (loadingEl) loadingEl.hidden = true;
+          renderML(data);
+        })
+        .catch(function () {
+          if (loadingEl) loadingEl.hidden = true;
+          resultsEl.innerHTML =
+            '<div style="padding: 18px; border-radius: 14px; background: rgba(244,63,94,.08); border: 1px solid rgba(244,63,94,.3); color: #be123c; font-weight: 600;">' +
+              'Impossible de lancer le modèle de prédiction pour le moment. Veuillez réessayer.' +
+            '</div>';
+        })
+        .finally(function () {
+          btn.classList.remove("is-loading");
+          btn.disabled = false;
+          if (labelEl && originalLabel) labelEl.textContent = originalLabel;
+        });
+    });
   }
 
   // ───────────── Formulaire Corriger ciblé (aucune modification -> message rouge) ─────────────
@@ -1857,11 +2539,61 @@
     });
   }
 
+  // ───────────── Menu déroulant Export CSV (Excel) / PDF ─────────────
+  function initExportDropdown() {
+    var wraps = document.querySelectorAll("[data-export-dropdown]");
+    if (!wraps.length) return;
+
+    function fermerTous(sauf) {
+      wraps.forEach(function (w) {
+        if (w === sauf) return;
+        w.classList.remove("is-open");
+        var menu = w.querySelector(".pres-export-menu");
+        var btn = w.querySelector("[data-export-toggle]");
+        if (menu) menu.hidden = true;
+        if (btn) btn.setAttribute("aria-expanded", "false");
+      });
+    }
+
+    wraps.forEach(function (wrap) {
+      var btn = wrap.querySelector("[data-export-toggle]");
+      var menu = wrap.querySelector(".pres-export-menu");
+      if (!btn || !menu) return;
+
+      btn.addEventListener("click", function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        var ouvrir = menu.hidden;
+        fermerTous(wrap);
+        menu.hidden = !ouvrir;
+        wrap.classList.toggle("is-open", ouvrir);
+        btn.setAttribute("aria-expanded", ouvrir ? "true" : "false");
+      });
+
+      menu.addEventListener("click", function () {
+        fermerTous(null);
+      });
+    });
+
+    document.addEventListener("click", function (e) {
+      if (!e.target.closest("[data-export-dropdown]")) {
+        fermerTous(null);
+      }
+    });
+
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape") fermerTous(null);
+    });
+  }
+
   // ───────────── Initialisation au chargement ─────────────
   document.addEventListener("DOMContentLoaded", function () {
     initDeleteModal();
     initRecherche();
+    initExportDropdown();
     initAnalyseIA();
+    initPresidentAlertes();
+    initMeilleurPresident();
     initTopMediaUploader();
     initDropdownPickers();
     initMultiPickers();

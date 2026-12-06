@@ -722,7 +722,7 @@ def _points_forts_leader(leader):
     return points
 
 
-def executer_analyse_equipes(est_admin=False):
+def executer_analyse_equipes(est_admin=False, user=None):
     """Exécute le pipeline complet : extraction SQLite -> K-Means -> Meilleure équipe parmi Élite structurée -> Classement & Alertes."""
     equipes = list(
         Equipe.objects.select_related("president", "entraineur")
@@ -773,6 +773,23 @@ def executer_analyse_equipes(est_admin=False):
     alertes_globales.sort(
         key=lambda a: (ordre_prio.get(a["priorite"], 2), scores_par_id.get(a["equipe_id"], 0), a["equipe_nom"])
     )
+
+    # Isolation stricte pour le rôle Président : uniquement ses propres équipes (toutes ses alertes, sans fuite)
+    if not est_admin and user is not None:
+        from .acces import equipes_de
+
+        equipes_autorisees_ids = set(equipes_de(user).values_list("pk", flat=True))
+        alertes_globales = [
+            a for a in alertes_globales if a.get("equipe_id") in equipes_autorisees_ids
+        ]
+        for item in items:
+            if item["id"] not in equipes_autorisees_ids:
+                item["nb_critiques"] = 0
+                item["nb_moyennes"] = 0
+            else:
+                eq_als = [a for a in alertes_globales if a.get("equipe_id") == item["id"]]
+                item["nb_critiques"] = sum(1 for a in eq_als if a["priorite"] == "CRITIQUE")
+                item["nb_moyennes"] = sum(1 for a in eq_als if a["priorite"] == "MOYENNE")
 
     # Résumé des clusters K-Means (sans afficher les scores, ordonné Élite -> En progression -> Fragile)
     ordre_clusters = [("Élite structurée", "elite"), ("En progression", "progression"), ("Sous-encadrée / Fragile", "fragile")]
@@ -847,3 +864,16 @@ def executer_analyse_equipes(est_admin=False):
         },
         "kmeans_info": kmeans_info,
     }
+
+
+def alertes_pour_president(user, equipe_id=None):
+    """Retourne uniquement les alertes des équipes présidées par ``user``."""
+    from utilisateurApp.roles import est_president
+
+    if not est_president(user):
+        return []
+    res = executer_analyse_equipes(est_admin=False, user=user)
+    alertes = res.get("alertes", [])
+    if equipe_id is not None:
+        alertes = [a for a in alertes if a.get("equipe_id") == equipe_id]
+    return alertes

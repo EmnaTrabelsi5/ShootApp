@@ -6,14 +6,33 @@
 
 {% block extra_css %}
   <link rel="stylesheet" href="{% static 'css/entraineurs.css' %}?v=2.0">
-  <link rel="stylesheet" href="{% static 'css/equipes.css' %}?v=3.0">
+  <link rel="stylesheet" href="{% static 'css/equipes.css' %}?v=5.1">
 {% endblock %}
 
 {% block content %}
-<div style="margin-bottom: 20px;">
+<div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 20px;">
   <a href="{{ retour_url }}" class="btn btn-ghost" style="display: inline-flex; align-items: center; gap: 8px; font-weight: 700; font-size: 13.5px;">
     {% icon "arrow-left" %} <span>{{ retour_label }}</span>
   </a>
+  <div class="pres-export-split pres-export-split--sm" data-export-dropdown>
+    <a href="{% url 'presidents:exporter_detail_excel' president.pk %}" class="pres-export-main" title="Télécharger et ouvrir directement dans Microsoft Excel (.xlsx)">
+      <svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg><span>Exporter Excel</span>
+    </a>
+    <button type="button" class="pres-export-caret" data-export-toggle aria-haspopup="true" aria-expanded="false" aria-label="Autres formats d'export" title="Autres formats d'export">
+      <svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+    </button>
+    <div class="pres-export-menu" hidden role="menu">
+      <a href="{% url 'presidents:exporter_detail_excel' president.pk %}" class="pres-export-item" role="menuitem">
+        <svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg><span>Excel (.xlsx)</span>
+      </a>
+      <a href="{% url 'presidents:exporter_detail_csv' president.pk %}" class="pres-export-item" role="menuitem">
+        <svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg><span>Exporter CSV</span>
+      </a>
+      <a href="{% url 'presidents:exporter_detail_pdf' president.pk %}" class="pres-export-item" role="menuitem">
+        <svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg><span>Exporter PDF</span>
+      </a>
+    </div>
+  </div>
 </div>
 
 <div class="fiche-two-frames">
@@ -130,6 +149,7 @@
 {% endblock %}
 
 {% block extra_js %}
+<script src="{% static 'js/equipes.js' %}?v=5.2" defer></script>
 <script>
   document.addEventListener("DOMContentLoaded", () => {
     if (window.gsap) {

@@ -6,7 +6,7 @@
 
 {% block extra_css %}
   <link rel="stylesheet" href="{% static 'css/entraineurs.css' %}?v=2.0">
-  <link rel="stylesheet" href="{% static 'css/equipes.css' %}?v=4.7">
+  <link rel="stylesheet" href="{% static 'css/equipes.css' %}?v=5.5">
 {% endblock %}
 
 {% block content %}
@@ -39,28 +39,90 @@
           </a>
         {% endif %}
         {% if peut_analyser %}
-          <button type="button" class="btn btn-ia magnetic" id="btn-analyser-equipes" data-analyse-url="{% url 'equipes:analyse_ia' %}" data-sw-url="{% url 'equipes:sw_js' %}">
+          <button type="button" class="btn btn-ia magnetic" id="btn-analyser-equipes" data-analyse-url="{% url 'equipes:analyse_ia' %}{% if not peut_gerer %}?mode=liste{% endif %}" data-sw-url="{% url 'equipes:sw_js' %}" data-auto-alertes="{% if peut_gerer %}true{% else %}false{% endif %}">
             <span class="btn-ic">{% icon "trophy" %}</span><span class="btn-ia-label">Analyser la meilleure équipe</span>
           </button>
         {% endif %}
       </div>
     </div>
 
-    <aside class="hero-kpis" aria-label="Statistiques des équipes">
-      <div class="kpi-card">
-        <span class="kpi-label">Équipes</span>
-        <b class="kpi-num">{{ stats.total }}</b>
-        <small class="kpi-sub">enregistrées</small>
+    <aside class="hero-kpis eq-kpi-board" aria-label="Statistiques des équipes">
+      {# Carte 1 : Équipes & Répartition par niveau (Diagramme en barres) #}
+      <div class="kpi-card eq-kpi-card">
+        <div class="eq-kpi-top">
+          <span class="kpi-label">Équipes</span>
+          <span class="eq-kpi-badge">Niveaux</span>
+        </div>
+        <div class="eq-kpi-main-row">
+          <b class="kpi-num">{{ stats.total }}</b>
+          <small class="kpi-sub">enregistrées</small>
+        </div>
+        <div class="eq-kpi-bars" aria-label="Répartition par niveau">
+          {% for niv in stats.niveaux %}
+            <div class="eq-kpi-bar-row">
+              <span class="eq-kpi-bar-lbl">{{ niv.label }}</span>
+              <div class="eq-kpi-bar-track">
+                <div class="eq-kpi-bar-fill is-{{ niv.css }}" style="width: {{ niv.pct }}%;"></div>
+              </div>
+              <strong class="eq-kpi-bar-val">{{ niv.count }}</strong>
+            </div>
+          {% endfor %}
+        </div>
       </div>
-      <div class="kpi-card">
-        <span class="kpi-label">Pays</span>
-        <b class="kpi-num">{{ stats.pays }}</b>
-        <small class="kpi-sub">représentés</small>
+
+      {# Carte 2 : Pays & Villes représentés (Répartition géographique) #}
+      <div class="kpi-card eq-kpi-card">
+        <div class="eq-kpi-top">
+          <span class="kpi-label">Pays</span>
+          <span class="eq-kpi-badge">{{ stats.villes }} ville{{ stats.villes|pluralize }}</span>
+        </div>
+        <div class="eq-kpi-main-row">
+          <b class="kpi-num">{{ stats.pays }}</b>
+          <small class="kpi-sub">représenté{{ stats.pays|pluralize }}</small>
+        </div>
+        <div class="eq-kpi-bars" aria-label="Répartition par pays">
+          {% for ps in stats.pays_stats %}
+            <div class="eq-kpi-bar-row eq-kpi-bar-row--pays">
+              <span class="eq-kpi-bar-lbl" title="{{ ps.nom }}">{{ ps.nom }}</span>
+              <div class="eq-kpi-bar-track">
+                <div class="eq-kpi-bar-fill is-pro" style="width: {{ ps.pct }}%;"></div>
+              </div>
+              <strong class="eq-kpi-bar-val">{{ ps.pct }}%</strong>
+            </div>
+          {% empty %}
+            <small class="kpi-sub">Aucun pays renseigné</small>
+          {% endfor %}
+        </div>
       </div>
-      <div class="kpi-card">
-        <span class="kpi-label">Joueurs</span>
-        <b class="kpi-num">{{ stats.joueurs }}</b>
-        <small class="kpi-sub">affectés à une équipe</small>
+
+      {# Carte 3 : Effectif & Santé (KPI à aiguille SVG) #}
+      <div class="kpi-card eq-kpi-card eq-kpi-gauge-card">
+        <div class="eq-kpi-top">
+          <span class="kpi-label">Effectif &amp; Santé</span>
+          <span class="eq-kpi-badge is-live">{{ stats.taux_dispo }}% prêts</span>
+        </div>
+        <div class="eq-kpi-visual-row">
+          <div class="eq-kpi-gauge-wrap">
+            <svg class="eq-kpi-gauge" viewBox="0 0 120 72" aria-label="Jauge à aiguille disponibilité effectif : {{ stats.taux_dispo }}%">
+              <path class="eq-gauge-track" d="M 16 58 A 44 44 0 0 1 104 58"/>
+              <path class="eq-gauge-seg is-red" d="M 16 58 A 44 44 0 0 1 104 58" stroke-dasharray="53.8 138.2" stroke-dashoffset="0"/>
+              <path class="eq-gauge-seg is-amber" d="M 16 58 A 44 44 0 0 1 104 58" stroke-dasharray="46.9 138.2" stroke-dashoffset="-55.3"/>
+              <path class="eq-gauge-seg is-green" d="M 16 58 A 44 44 0 0 1 104 58" stroke-dasharray="34.5 138.2" stroke-dashoffset="-103.7"/>
+              <g transform="rotate({{ stats.needle_deg }} 60 58)">
+                <polygon class="eq-gauge-needle" points="57.5,58 60,20 62.5,58"/>
+              </g>
+              <circle class="eq-gauge-pivot" cx="60" cy="58" r="5"/>
+              <circle class="eq-gauge-pivot-dot" cx="60" cy="58" r="2"/>
+            </svg>
+            <div class="eq-gauge-val"><b>{{ stats.joueurs }}</b><span>j.</span></div>
+          </div>
+          <ul class="eq-kpi-legend">
+            <li><span class="eq-dot is-dispo"></span><span>Dispo</span><strong>{{ stats.joueurs_dispo }}</strong></li>
+            <li><span class="eq-dot is-blesse"></span><span>Blessés</span><strong>{{ stats.joueurs_blesses }}</strong></li>
+            <li><span class="eq-dot is-dispense"></span><span>Dispensés</span><strong>{{ stats.joueurs_dispenses }}</strong></li>
+          </ul>
+        </div>
+        <small class="kpi-sub">{{ stats.joueurs }} affectés · {{ stats.joueurs_libres }} libres</small>
       </div>
     </aside>
   </section>
@@ -108,8 +170,8 @@
   </section>
 </div>
 
-{# =================== BOUTON FLOTTANT ALERTES ROUGE & ORANGE (VISIBLE UNIQUEMENT DANS L'ANALYSE IA) =================== #}
-{% if peut_analyser %}
+{# =================== BOUTON FLOTTANT ALERTES ROUGE & ORANGE (ADMIN UNIQUEMENT SUR /equipes/) =================== #}
+{% if peut_gerer %}
 <button type="button" class="eq-ia-alert-fab" id="eq-ia-alert-fab" hidden aria-label="Ouvrir les alertes et recommandations IA">
   <span class="eq-ia-fab-ic">{% icon "alert" %}</span>
   <span class="eq-ia-fab-txt">Alertes</span>
@@ -136,8 +198,8 @@
 </div>
 {% endif %}
 
-{# =================== MODAL ALERTES & RECOMMANDATIONS IA (ARRIÈRE-PLAN FLOU) =================== #}
-{% if peut_analyser %}
+{# =================== MODAL ALERTES & RECOMMANDATIONS IA (ADMIN UNIQUEMENT SUR /equipes/) =================== #}
+{% if peut_gerer %}
 <div class="dialog-wrap eq-modal-backdrop" id="eq-alerte-modal" hidden role="dialog" aria-modal="true" aria-labelledby="eq-alerte-modal-heading">
   <div class="dialog eq-alerte-dialog">
     <button type="button" class="eq-modal-close" data-alerte-close aria-label="Fermer la fenêtre">{% icon "x" %}</button>
@@ -163,5 +225,5 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'js/equipes.js' %}?v=4.7" defer></script>
+<script src="{% static 'js/equipes.js' %}?v=5.0" defer></script>
 {% endblock %}

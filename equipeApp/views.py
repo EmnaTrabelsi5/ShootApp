@@ -9,7 +9,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -19,17 +19,76 @@ from competitionApp.models import Match
 from joueurApp.models import Joueur
 from utilisateurApp.roles import est_admin, est_president
 
-from .acces import admin_ou_president_requis, admin_requis, equipes_de, peut_consulter
+from .acces import admin_ou_president_requis, admin_requis, equipes_de, peut_consulter, peut_modifier
 from .forms import EquipeForm, NIVEAUX
-from .ia import executer_analyse_equipes
+from .ia import alertes_pour_president, executer_analyse_equipes
 from .models import Equipe
 from .outils import normalize_text, PAYS_LISTE, PAYS_VILLES_MONDE, prochain_id_modele
+from presidentApp.models import President
 
 PAR_PAGE = 12
 
 
 def _est_ajax(request):
     return request.headers.get("x-requested-with") == "XMLHttpRequest"
+
+
+def _stats_hero_equipes():
+    """Calcule les statistiques du hero /equipes/ (Équipes/Niveaux, Pays/Villes et jauge à aiguille Effectif & Santé)."""
+    total_eq = Equipe.objects.count()
+    pays_count = Equipe.objects.exclude(pays="").values("pays").distinct().count()
+    villes_count = Equipe.objects.exclude(ville="").values("ville").distinct().count()
+
+    niveaux_meta = [
+        ("Pro", "pro"),
+        ("Semi-pro", "semipro"),
+        ("Amateur", "amateur"),
+    ]
+    niveaux_stats = []
+    for label, css in niveaux_meta:
+        nb = Equipe.objects.filter(niveau__iexact=label).count()
+        pct = round((nb / total_eq) * 100) if total_eq > 0 else 0
+        niveaux_stats.append({"label": label, "css": css, "count": nb, "pct": pct})
+
+    pays_rows = (
+        Equipe.objects.exclude(pays="")
+        .values("pays")
+        .annotate(nb=Count("id"))
+        .order_by("-nb", "pays")[:3]
+    )
+    pays_stats = [
+        {
+            "nom": row["pays"],
+            "count": row["nb"],
+            "pct": round((row["nb"] / total_eq) * 100) if total_eq > 0 else 0,
+        }
+        for row in pays_rows
+    ]
+
+    affectes = Joueur.objects.filter(equipe__isnull=False)
+    nb_joueurs = affectes.count()
+    nb_libres = Joueur.objects.filter(equipe__isnull=True).count()
+    nb_dispo = affectes.filter(statut=Joueur.Statut.DISPONIBLE).count()
+    nb_blesses = affectes.filter(statut=Joueur.Statut.BLESSE).count()
+    nb_dispenses = affectes.filter(statut=Joueur.Statut.DISPENSE).count()
+
+    taux_dispo = round((nb_dispo / nb_joueurs) * 100) if nb_joueurs > 0 else 0
+    needle_deg = -90.0 + (taux_dispo / 100.0) * 180.0
+
+    return {
+        "total": total_eq,
+        "pays": pays_count,
+        "villes": villes_count,
+        "niveaux": niveaux_stats,
+        "pays_stats": pays_stats,
+        "joueurs": nb_joueurs,
+        "joueurs_libres": nb_libres,
+        "joueurs_dispo": nb_dispo,
+        "joueurs_blesses": nb_blesses,
+        "joueurs_dispenses": nb_dispenses,
+        "taux_dispo": taux_dispo,
+        "needle_deg": f"{needle_deg:.1f}",
+    }
 
 
 def _contexte_liste(request):
@@ -78,11 +137,7 @@ def _contexte_liste(request):
         "peut_analyser": is_admin or is_pres,
         "mon_equipe_label": mon_equipe_label,
         "nb_equipes_pres": nb_equipes_pres,
-        "stats": {
-            "total": Equipe.objects.count(),
-            "pays": Equipe.objects.exclude(pays="").values("pays").distinct().count(),
-            "joueurs": Joueur.objects.filter(equipe__isnull=False).count(),
-        },
+        "stats": _stats_hero_equipes(),
     }
 
 
@@ -100,7 +155,23 @@ def liste(request):
 @admin_ou_president_requis
 def analyse_ia(request):
     """Pipeline IA (K-Means + Score /100 + Classement + Alertes intelligentes) en JSON."""
-    resultat = executer_analyse_equipes(est_admin=est_admin(request.user))
+    is_admin = est_admin(request.user)
+    resultat = executer_analyse_equipes(est_admin=is_admin, user=request.user)
+    if not is_admin:
+        if request.GET.get("mode") == "liste":
+            resultat["alertes"] = []
+            resultat["stats_alertes"] = {"critiques": 0, "moyennes": 0, "total": 0}
+        else:
+            eq_id_raw = (request.GET.get("equipe_id") or "").strip()
+            if eq_id_raw.isdigit():
+                eq_id = int(eq_id_raw)
+                alertes = [a for a in resultat.get("alertes", []) if a.get("equipe_id") == eq_id]
+                resultat["alertes"] = alertes
+                resultat["stats_alertes"] = {
+                    "critiques": sum(1 for a in alertes if a.get("priorite") == "CRITIQUE"),
+                    "moyennes": sum(1 for a in alertes if a.get("priorite") == "MOYENNE"),
+                    "total": len(alertes),
+                }
     return JsonResponse(resultat)
 
 
@@ -127,13 +198,21 @@ def creer(request):
     })
 
 
-@admin_requis
+@login_required
 def modifier(request, pk):
-    """Modification d'une équipe : même disposition, ID visible et mêmes contrôles."""
+    """Modification d'une équipe : Admin (toutes) ou Président (uniquement la/les sienne(s))."""
     equipe = get_object_or_404(
         Equipe.objects.select_related("president", "entraineur").prefetch_related("staff", "scouts", "joueurs"),
         pk=pk,
     )
+    if not peut_modifier(request.user, equipe):
+        if est_president(request.user):
+            messages.error(request, "Vous ne pouvez modifier que votre propre équipe.")
+        else:
+            messages.error(request, "Cette action est réservée à l'administrateur.")
+        return redirect("equipes:mon_equipe")
+
+    is_admin = est_admin(request.user)
     etat_avant = (
         equipe.nom,
         equipe.niveau or "",
@@ -148,14 +227,26 @@ def modifier(request, pk):
         tuple(sorted(equipe.joueurs.values_list("pk", flat=True))),
     )
     form = EquipeForm(request.POST or None, request.FILES or None, instance=equipe)
+    if not is_admin:
+        form.fields["president"].queryset = President.objects.filter(pk=request.user.pk)
+        form.fields["president"].empty_label = None
 
     retour = (request.POST.get("retour") or request.GET.get("retour") or "").strip()
     alerte_id = (request.POST.get("alerte_id") or request.GET.get("alerte_id") or "").strip()
-    if retour and url_has_allowed_host_and_scheme(
-        retour, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+    if (
+        retour
+        and url_has_allowed_host_and_scheme(
+            retour, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+        )
+        and (is_admin or "/presidents/" not in retour)
     ):
         retour_url = retour
-        retour_label = "Retour à l'alerte" if "ia=1" in retour else "Retour"
+        if "ia=1" in retour:
+            retour_label = "Retour à l'alerte"
+        elif "/mon-equipe" in retour:
+            retour_label = "Retour à mon équipe"
+        else:
+            retour_label = "Retour"
     else:
         retour = ""
         retour_url = reverse("equipes:detail", kwargs={"pk": equipe.pk})
@@ -187,12 +278,13 @@ def modifier(request, pk):
                 messages.error(request, erreur_aucune_modif)
             else:
                 equipe = form.save()
+                messages.success(request, f"L'équipe « {equipe.nom} » a été modifiée avec succès.")
                 if retour:
                     sep = "&" if "?" in retour else "?"
                     if "ia=1" in retour and alerte_id:
-                        from .ia import executer_analyse_equipes
+                        from .ia import alertes_pour_president, executer_analyse_equipes
 
-                        res_ia = executer_analyse_equipes(est_admin=True)
+                        res_ia = executer_analyse_equipes(est_admin=is_admin, user=request.user)
                         alertes_restantes = {a["id"] for a in res_ia.get("alertes", [])}
                         param = "corrige" if alerte_id not in alertes_restantes else "non_corrige"
                         suffix = urlencode({param: alerte_id})
@@ -264,7 +356,10 @@ def detail(request, pk):
         return redirect("equipes:mon_equipe")
 
     is_admin = est_admin(request.user)
-    peut_voir_liste = is_admin or est_president(request.user)
+    is_pres = est_president(request.user)
+    peut_voir_liste = is_admin or is_pres
+    peut_modifier_eq = peut_modifier(request.user, equipe)
+    est_mon_equipe_pres = is_pres and equipe.president_id == request.user.pk
 
     retour = (request.GET.get("retour") or "").strip()
     depuis_alerte = False
@@ -289,6 +384,7 @@ def detail(request, pk):
 
     entraineur = getattr(equipe, "entraineur", None)
     joueurs = equipe.joueurs.order_by("numero_maillot", "nom")
+    alertes_pres = alertes_pour_president(request.user, equipe_id=equipe.pk) if est_mon_equipe_pres else []
 
     return render(request, "equipeApp/detail.html", {
         "equipe": equipe,
@@ -299,6 +395,10 @@ def detail(request, pk):
         "joueurs": joueurs,
         "nb_joueurs": joueurs.count(),
         "peut_gerer": is_admin,
+        "peut_modifier_equipe": peut_modifier_eq,
+        "est_president": is_pres,
+        "est_mon_equipe_pres": est_mon_equipe_pres,
+        "alertes_pres": alertes_pres,
         "depuis_alerte": depuis_alerte,
         "peut_voir_liste": peut_voir_liste,
         "retour_url": retour_url,
@@ -318,7 +418,14 @@ def mon_equipe(request):
     )
     for eq in equipes:
         eq.joueurs_tries = eq.joueurs.order_by("numero_maillot", "nom")
-    return render(request, "equipeApp/mes_equipes.html", {"equipes": equipes})
+    is_pres = est_president(request.user)
+    alertes_pres = alertes_pour_president(request.user) if (is_pres and equipes) else []
+    return render(request, "equipeApp/mes_equipes.html", {
+        "equipes": equipes,
+        "est_president": is_pres,
+        "alertes_pres": alertes_pres,
+        "equipes_presidees_ids": ",".join(str(eq.pk) for eq in equipes) if is_pres else "",
+    })
 
 
 # ─────────────────────────── API Villes selon le Pays ───────────────────────────

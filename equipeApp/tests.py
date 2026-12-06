@@ -63,6 +63,20 @@ class EquipesTests(TestCase):
         cls.equipe.staff.add(cls.staff)
         cls.equipe.scouts.add(cls.scout)
 
+    def completer_joueurs(self, base_pks, total=11, prefix="extra"):
+        pks = list(base_pks)
+        idx = 1
+        while len(pks) < total:
+            j = compte(
+                Joueur,
+                f"{prefix}_{idx}_{len(pks)}@t.tn",
+                poste="MIL",
+                numero_maillot=20 + idx,
+            )
+            pks.append(j.pk)
+            idx += 1
+        return pks
+
     def donnees(self, **kw):
         d = {
             "nom": "Nouveau FC",
@@ -92,7 +106,15 @@ class EquipesTests(TestCase):
         self.client.force_login(self.admin)
         for nom, args in [("liste", []), ("creer", []), ("detail", [self.equipe.pk]),
                           ("modifier", [self.equipe.pk]), ("supprimer", [self.equipe.pk])]:
-            self.assertEqual(self.client.get(reverse(f"equipes:{nom}", args=args)).status_code, 200, nom)
+            resp = self.client.get(reverse(f"equipes:{nom}", args=args))
+            self.assertEqual(resp.status_code, 200, nom)
+            if nom == "liste":
+                self.assertContains(resp, "eq-kpi-board")
+                self.assertContains(resp, "Pays")
+                self.assertContains(resp, "eq-kpi-bars")
+                self.assertContains(resp, "Effectif &amp; Santé")
+                self.assertContains(resp, "eq-kpi-gauge")
+                self.assertContains(resp, "eq-gauge-needle")
         for nom, args in [("liste", []), ("creer", []), ("detail", [self.pres.pk]),
                           ("modifier", [self.pres.pk]), ("supprimer", [self.pres.pk])]:
             self.assertEqual(self.client.get(reverse(f"presidents:{nom}", args=args)).status_code, 200, nom)
@@ -121,8 +143,9 @@ class EquipesTests(TestCase):
 
     def test_creation_modification_collision_maillot_et_suppression_matchs(self):
         self.client.force_login(self.admin)
-        # Sélectionner deux joueurs qui ont tous les deux le n°7 (aucune IntegrityError)
-        r = self.client.post(reverse("equipes:creer"), self.donnees(joueurs=[self.joueur2.pk, self.joueur3.pk]))
+        # Sélectionner 11 joueurs dont deux qui ont tous les deux le n°7 (aucune IntegrityError)
+        joueurs_11 = self.completer_joueurs([self.joueur2.pk, self.joueur3.pk], total=11, prefix="creer")
+        r = self.client.post(reverse("equipes:creer"), self.donnees(joueurs=joueurs_11))
         e = Equipe.objects.get(nom="Nouveau FC")
         self.assertRedirects(r, reverse("equipes:detail", args=[e.pk]))
         self.coach_libre.refresh_from_db()
@@ -133,8 +156,11 @@ class EquipesTests(TestCase):
         self.assertEqual(self.joueur3.equipe, e)
         self.assertNotEqual(self.joueur2.numero_maillot, self.joueur3.numero_maillot)
 
-        # Modification
-        self.client.post(reverse("equipes:modifier", args=[e.pk]), self.donnees(ville="Sfax", entraineur=self.coach_libre.pk))
+        # Modification (avec les 11 joueurs)
+        self.client.post(
+            reverse("equipes:modifier", args=[e.pk]),
+            self.donnees(ville="Sfax", entraineur=self.coach_libre.pk, joueurs=joueurs_11),
+        )
         e.refresh_from_db()
         self.assertEqual(e.ville, "Sfax")
 
@@ -164,13 +190,18 @@ class EquipesTests(TestCase):
         # Entraîneur obligatoire
         r = self.client.post(reverse("equipes:creer"), self.donnees(entraineur=""))
         self.assertContains(r, "obligatoire")
-        # Staff, Scout et Joueurs obligatoires (au moins 1 chacun)
+        # Staff, Scout et Joueurs obligatoires (au moins 11 joueurs)
         r = self.client.post(reverse("equipes:creer"), self.donnees(staff=[]))
         self.assertContains(r, "au moins un membre du staff")
         r = self.client.post(reverse("equipes:creer"), self.donnees(scouts=[]))
         self.assertContains(r, "au moins un scout")
         r = self.client.post(reverse("equipes:creer"), self.donnees(joueurs=[]))
-        self.assertContains(r, "au moins un joueur")
+        self.assertContains(r, "au moins 11 joueurs")
+        r = self.client.post(reverse("equipes:creer"), self.donnees(joueurs=[self.joueur2.pk]))
+        self.assertContains(r, "au moins 11 joueurs")
+        joueurs_10 = self.completer_joueurs([self.joueur2.pk], total=10, prefix="val10")
+        r = self.client.post(reverse("equipes:creer"), self.donnees(joueurs=joueurs_10))
+        self.assertContains(r, "au moins 11 joueurs")
 
     def test_mon_equipe_tous_acteurs_sans_boutons(self):
         for acteur in (self.pres, self.coach, self.staff, self.scout, self.joueur):
@@ -294,8 +325,8 @@ class EquipesTests(TestCase):
         self.assertNotContains(r_det, "Modifier l&#x27;équipe")
         self.assertNotContains(r_det, "Modifier l'équipe")
 
-        # Toute tentative de création / modification / suppression est bloquée côté backend
-        for nom, args in [("creer", []), ("modifier", [self.equipe.pk]), ("supprimer", [self.equipe.pk])]:
+        # Toute tentative de création / suppression ou modification d'une AUTRE équipe est bloquée côté backend
+        for nom, args in [("creer", []), ("modifier", [self.autre.pk]), ("supprimer", [self.equipe.pk])]:
             r_block = self.client.post(reverse(f"equipes:{nom}", args=args), {})
             self.assertRedirects(r_block, reverse("equipes:mon_equipe"))
 
@@ -564,6 +595,7 @@ class EquipesTests(TestCase):
         self.client.force_login(self.admin)
 
         # Formulaire complet modifier : soumettre sans aucune modification -> message rouge "Aucune modification détectée"
+        joueurs_mod_11 = self.completer_joueurs([self.joueur.pk, gb.pk], total=11, prefix="ia_mod")
         self.client.post(
             reverse("equipes:modifier", args=[self.equipe.pk]),
             self.donnees(
@@ -572,7 +604,7 @@ class EquipesTests(TestCase):
                 entraineur=self.coach.pk,
                 staff=[self.staff.pk],
                 scouts=[self.scout.pk],
-                joueurs=[self.joueur.pk, gb.pk],
+                joueurs=joueurs_mod_11,
                 logo=creer_image("logo_retour.png"),
             ),
         )
@@ -591,7 +623,7 @@ class EquipesTests(TestCase):
                 "entraineur": self.coach.pk,
                 "staff": [self.staff.pk],
                 "scouts": [self.scout.pk],
-                "joueurs": [self.joueur.pk, gb.pk],
+                "joueurs": joueurs_mod_11,
             },
         )
         self.assertEqual(r_aucun_changement.status_code, 200)
@@ -600,3 +632,195 @@ class EquipesTests(TestCase):
         from .outils import valider_ville
         self.assertEqual(valider_ville("Tunisie", "Ben Guerdane"), "Ben Guerdane")
         self.assertEqual(valider_ville("Tunisie", "Le Bardo"), "Le Bardo")
+
+    def test_api_villes_et_carte_formulaire(self):
+        self.client.force_login(self.admin)
+        url_api = reverse("equipes:api_villes")
+
+        r_tn = self.client.get(url_api, {"pays": "tunisie"})
+        self.assertEqual(r_tn.status_code, 200)
+        data_tn = r_tn.json()
+        self.assertEqual(data_tn["pays"], "Tunisie")
+        self.assertIn("Tunis", data_tn["villes"])
+        self.assertEqual(data_tn["villes"], sorted(data_tn["villes"]))
+
+        r_vide = self.client.get(url_api, {"pays": "PaysInconnu"})
+        self.assertEqual(r_vide.status_code, 200)
+        self.assertEqual(r_vide.json()["villes"], [])
+
+        for route in [reverse("equipes:creer"), reverse("equipes:modifier", args=[self.equipe.pk])]:
+            r_form = self.client.get(route)
+            self.assertEqual(r_form.status_code, 200)
+            self.assertContains(r_form, "data-api-villes-url")
+            self.assertContains(r_form, "eq-geo-map")
+            self.assertContains(r_form, "leaflet")
+            self.assertContains(r_form, "PAYS_VILLES_DATA")
+            self.assertContains(r_form, 'data-min-select="11"')
+            html = r_form.content.decode("utf-8")
+            self.assertLess(html.index("eq-date-desc-row"), html.index('id="id_pays"'))
+            self.assertLess(html.index('id="id_pays"'), html.index("eq-geo-map-wrap"))
+
+    def test_president_isolation_alertes_notifications_recommandations(self):
+        # Créer des alertes potentielles sur l'équipe du président ET sur une autre équipe + équipe fragile
+        eq_fragile = Equipe.objects.create(
+            nom="Fragile Isolation FC", ville="Gabès", pays="Tunisie", niveau="Amateur",
+            date_creation=date(2016, 1, 1),
+        )
+        compte(Joueur, "att_bless@t.tn", poste="ATT", numero_maillot=29, equipe=self.equipe, statut="BLESSE")
+        compte(Joueur, "def_bless@t.tn", poste="DEF", numero_maillot=28, equipe=self.equipe, statut="DISPENSE")
+        compte(Joueur, "gb_autre_bless@t.tn", poste="GB", numero_maillot=31, equipe=self.autre, statut="BLESSE")
+
+        # 1) Sur /equipes/ (liste générale), le Président ne doit déclencher AUCUNE alerte/notif/modale
+        self.client.force_login(self.pres)
+        r_liste = self.client.get(reverse("equipes:liste"))
+        self.assertEqual(r_liste.status_code, 200)
+        self.assertContains(r_liste, 'data-auto-alertes="false"')
+        self.assertNotContains(r_liste, "eq-ia-alert-fab")
+        self.assertNotContains(r_liste, "eq-alerte-modal")
+        self.assertNotContains(r_liste, "eq-pres-alertes-root")
+
+        r_ia_liste = self.client.get(
+            reverse("equipes:analyse_ia"),
+            {"mode": "liste"},
+            headers={"x-requested-with": "XMLHttpRequest"},
+        )
+        self.assertEqual(r_ia_liste.status_code, 200)
+        self.assertEqual(r_ia_liste.json()["alertes"], [])
+        self.assertEqual(r_ia_liste.json()["stats_alertes"]["total"], 0)
+
+        # 2) Appel direct à l'API analyse_ia par le Président : uniquement ses équipes (sans plafond à 3 sur ses alertes)
+        r_ia_pres = self.client.get(reverse("equipes:analyse_ia"), headers={"x-requested-with": "XMLHttpRequest"})
+        self.assertEqual(r_ia_pres.status_code, 200)
+        data_pres = r_ia_pres.json()
+        self.assertGreater(len(data_pres["alertes"]), 3)
+        for al in data_pres["alertes"]:
+            self.assertEqual(al["equipe_id"], self.equipe.pk)
+            self.assertNotEqual(al["equipe_id"], self.autre.pk)
+            self.assertNotEqual(al["equipe_id"], eq_fragile.pk)
+            self.assertIsNone(al["edit_url"])
+
+        # 3) Sur /equipes/mon-equipe/, pas de carte en ligne ni de mention "(3 max)", uniquement bouton Alertes + modale
+        r_mon = self.client.get(reverse("equipes:mon_equipe"))
+        self.assertEqual(r_mon.status_code, 200)
+        self.assertContains(r_mon, "eq-pres-alertes-root")
+        self.assertContains(r_mon, "eq-ia-alert-fab")
+        self.assertContains(r_mon, "eq-alerte-modal")
+        self.assertNotContains(r_mon, "eq-pres-alertes-card")
+        self.assertNotContains(r_mon, "Plafonné à 3")
+        self.assertNotContains(r_mon, "(3 max)")
+        self.assertNotContains(r_mon, eq_fragile.nom)
+        self.assertNotContains(r_mon, self.autre.nom)
+
+        # 4) Fiche détail de SA propre équipe -> bouton Alertes + modale sans carte en ligne ; fiche AUTRE équipe -> rien
+        r_det_self = self.client.get(reverse("equipes:detail", args=[self.equipe.pk]))
+        self.assertContains(r_det_self, "eq-pres-alertes-root")
+        self.assertContains(r_det_self, f'data-analyse-url="/equipes/api/analyse-ia/?equipe_id={self.equipe.pk}"')
+        self.assertContains(r_det_self, "eq-ia-alert-fab")
+        self.assertNotContains(r_det_self, "eq-pres-alertes-card")
+        self.assertNotContains(r_det_self, "(3 max)")
+
+        r_det_autre = self.client.get(reverse("equipes:detail", args=[self.autre.pk]))
+        self.assertNotContains(r_det_autre, "eq-pres-alertes-root")
+        self.assertNotContains(r_det_autre, "eq-ia-alert-fab")
+        self.assertNotContains(r_det_autre, "eq-alerte-modal")
+
+        # 5) Les 4 autres rôles ne reçoivent jamais d'alertes
+        for acteur in (self.joueur, self.coach, self.staff, self.scout):
+            self.client.force_login(acteur)
+            r_act = self.client.get(reverse("equipes:mon_equipe"))
+            self.assertNotContains(r_act, "eq-pres-alertes-root")
+            self.assertNotContains(r_act, "eq-ia-alert-fab")
+            r_act_det = self.client.get(reverse("equipes:detail", args=[self.equipe.pk]))
+            self.assertNotContains(r_act_det, "eq-pres-alertes-root")
+            self.assertNotContains(r_act_det, "eq-ia-alert-fab")
+
+    def test_president_modification_son_equipe_uniquement_et_blocage_4_roles(self):
+        # Président sur sa propre équipe : bouton visible + GET/POST modification autorisés
+        self.client.force_login(self.pres)
+        r_det_self = self.client.get(reverse("equipes:detail", args=[self.equipe.pk]))
+        self.assertContains(r_det_self, "Modifier l'équipe")
+        r_mon = self.client.get(reverse("equipes:mon_equipe"))
+        self.assertContains(r_mon, "Modifier l'équipe")
+
+        r_mod_get = self.client.get(reverse("equipes:modifier", args=[self.equipe.pk]))
+        self.assertEqual(r_mod_get.status_code, 200)
+
+        # Moins de 11 joueurs en modification -> refusé
+        r_mod_ko = self.client.post(
+            reverse("equipes:modifier", args=[self.equipe.pk]),
+            {
+                "nom": self.equipe.nom,
+                "niveau": self.equipe.niveau,
+                "pays": "Tunisie",
+                "ville": "Monastir",
+                "date_creation": str(self.equipe.date_creation),
+                "description": "Tentative incomplète",
+                "president": self.pres.pk,
+                "entraineur": self.coach.pk,
+                "staff": [self.staff.pk],
+                "scouts": [self.scout.pk],
+                "joueurs": [self.joueur.pk],
+                "logo": creer_image("logo_pres_modif_ko.png"),
+            },
+        )
+        self.assertEqual(r_mod_ko.status_code, 200)
+        self.assertContains(r_mod_ko, "au moins 11 joueurs")
+
+        # 11 joueurs en modification -> autorisé
+        joueurs_pres_11 = self.completer_joueurs([self.joueur.pk], total=11, prefix="pres_mod")
+        r_mod_post = self.client.post(
+            reverse("equipes:modifier", args=[self.equipe.pk]),
+            {
+                "nom": self.equipe.nom,
+                "niveau": self.equipe.niveau,
+                "pays": "Tunisie",
+                "ville": "Monastir",
+                "date_creation": str(self.equipe.date_creation),
+                "description": "Mise à jour par le président",
+                "president": self.pres.pk,
+                "entraineur": self.coach.pk,
+                "staff": [self.staff.pk],
+                "scouts": [self.scout.pk],
+                "joueurs": joueurs_pres_11,
+                "logo": creer_image("logo_pres_modif.png"),
+            },
+        )
+        self.assertRedirects(r_mod_post, reverse("equipes:detail", args=[self.equipe.pk]))
+        self.equipe.refresh_from_db()
+        self.assertEqual(self.equipe.ville, "Monastir")
+
+        # Président sur l'équipe d'un AUTRE président : pas de bouton + blocage serveur GET/POST
+        r_det_autre = self.client.get(reverse("equipes:detail", args=[self.autre.pk]))
+        self.assertNotContains(r_det_autre, "Modifier l&#x27;équipe")
+        self.assertNotContains(r_det_autre, "Modifier l'équipe")
+        self.assertRedirects(
+            self.client.get(reverse("equipes:modifier", args=[self.autre.pk])),
+            reverse("equipes:mon_equipe"),
+        )
+        self.assertRedirects(
+            self.client.post(reverse("equipes:modifier", args=[self.autre.pk]), {"ville": "Sfax"}),
+            reverse("equipes:mon_equipe"),
+        )
+        self.autre.refresh_from_db()
+        self.assertEqual(self.autre.ville, "Tunis")
+
+        # Les 4 autres rôles (Entraîneur, Joueur, Staff, Scout) restent en lecture seule + bloqués
+        for acteur in (self.coach, self.joueur, self.staff, self.scout):
+            self.client.force_login(acteur)
+            r_m = self.client.get(reverse("equipes:mon_equipe"))
+            self.assertNotContains(r_m, "Modifier l&#x27;équipe")
+            self.assertNotContains(r_m, "Modifier l'équipe")
+            r_d = self.client.get(reverse("equipes:detail", args=[self.equipe.pk]))
+            self.assertNotContains(r_d, "Modifier l&#x27;équipe")
+            self.assertNotContains(r_d, "Modifier l'équipe")
+            self.assertRedirects(
+                self.client.get(reverse("equipes:modifier", args=[self.equipe.pk])),
+                reverse("equipes:mon_equipe"),
+            )
+            self.assertRedirects(
+                self.client.post(reverse("equipes:modifier", args=[self.equipe.pk]), {"ville": "Sfax"}),
+                reverse("equipes:mon_equipe"),
+            )
+        self.equipe.refresh_from_db()
+        self.assertEqual(self.equipe.ville, "Monastir")
+

@@ -6,7 +6,7 @@
 
 {% block extra_css %}
   <link rel="stylesheet" href="{% static 'css/entraineurs.css' %}?v=2.0">
-  <link rel="stylesheet" href="{% static 'css/equipes.css' %}?v=4.7">
+  <link rel="stylesheet" href="{% static 'css/equipes.css' %}?v=5.6">
 {% endblock %}
 
 {% block content %}
@@ -18,37 +18,102 @@
       <h1 class="hero-title" data-split>Les présidents<br><span class="hero-title-2">des équipes</span></h1>
       <p class="hero-sub">Gestion des comptes présidentiels et des équipes dirigées au sein du club.</p>
       <div class="hero-actions">
-        <a class="btn-eq-shield-switch magnetic" id="btn-presidents-vue" href="{% url 'presidents:liste' %}" title="Afficher les présidents" aria-label="Afficher les présidents">
+        <a class="btn-eq-shield-switch magnetic" id="btn-presidents-vue" data-pres-ml-hide href="{% url 'presidents:liste' %}" title="Afficher les présidents" aria-label="Afficher les présidents">
           {% icon "award" %}
         </a>
         <a class="btn btn-primary magnetic" href="{% url 'presidents:creer' %}">
           <span class="btn-ic">{% icon "plus" %}</span><span>Ajouter un président</span>
         </a>
+        <button type="button" class="btn btn-ia magnetic" id="btn-meilleur-president" data-ml-url="{% url 'presidents:meilleur_president' %}">
+          <span class="btn-ic">{% icon "trophy" %}</span><span class="btn-ia-label">Meilleur président de l'année</span>
+        </button>
       </div>
     </div>
 
-    <aside class="hero-kpis" aria-label="Statistiques des présidents">
-      <div class="kpi-card">
-        <span class="kpi-label">Présidents</span>
-        <b class="kpi-num">{{ stats.total }}</b>
-        <small class="kpi-sub">enregistrés</small>
+    <aside class="hero-kpis eq-kpi-board" aria-label="Statistiques des présidents">
+      {# Carte 1 : Présidents & Expérience (Diagramme en barres) #}
+      <div class="kpi-card eq-kpi-card">
+        <div class="eq-kpi-top">
+          <span class="kpi-label">Présidents</span>
+          <span class="eq-kpi-badge">Ancienneté</span>
+        </div>
+        <div class="eq-kpi-main-row">
+          <b class="kpi-num">{{ stats.total }}</b>
+          <small class="kpi-sub">enregistrés</small>
+        </div>
+        <div class="eq-kpi-bars" aria-label="Répartition par ancienneté">
+          {% for ex in stats.exp_stats %}
+            <div class="eq-kpi-bar-row">
+              <span class="eq-kpi-bar-lbl">{{ ex.label }}</span>
+              <div class="eq-kpi-bar-track">
+                <div class="eq-kpi-bar-fill is-{{ ex.css }}" style="width: {{ ex.pct }}%;"></div>
+              </div>
+              <strong class="eq-kpi-bar-val">{{ ex.count }}</strong>
+            </div>
+          {% endfor %}
+        </div>
       </div>
-      <div class="kpi-card">
-        <span class="kpi-label">Actifs</span>
-        <b class="kpi-num">{{ stats.actifs }}</b>
-        <small class="kpi-sub">comptes actifs</small>
+
+      {# Carte 2 : Actifs & Nationalités #}
+      <div class="kpi-card eq-kpi-card">
+        <div class="eq-kpi-top">
+          <span class="kpi-label">Actifs</span>
+          <span class="eq-kpi-badge is-live">{{ stats.taux_actifs }}% actifs</span>
+        </div>
+        <div class="eq-kpi-main-row">
+          <b class="kpi-num">{{ stats.actifs }}</b>
+          <small class="kpi-sub">{{ stats.nationalites_count }} nationalité{{ stats.nationalites_count|pluralize }}</small>
+        </div>
+        <div class="eq-kpi-bars" aria-label="Répartition par nationalité">
+          {% for ns in stats.nat_stats %}
+            <div class="eq-kpi-bar-row eq-kpi-bar-row--pays">
+              <span class="eq-kpi-bar-lbl" title="{{ ns.nom }}">{{ ns.nom }}</span>
+              <div class="eq-kpi-bar-track">
+                <div class="eq-kpi-bar-fill is-pro" style="width: {{ ns.pct }}%;"></div>
+              </div>
+              <strong class="eq-kpi-bar-val">{{ ns.pct }}%</strong>
+            </div>
+          {% empty %}
+            <small class="kpi-sub">Aucune nationalité</small>
+          {% endfor %}
+        </div>
       </div>
-      <div class="kpi-card">
-        <span class="kpi-label">Libres</span>
-        <b class="kpi-num">{{ stats.sans_equipe }}</b>
-        <small class="kpi-sub">sans équipe</small>
+
+      {# Carte 3 : Gouvernance & Direction des clubs (KPI à aiguille SVG) #}
+      <div class="kpi-card eq-kpi-card eq-kpi-gauge-card">
+        <div class="eq-kpi-top">
+          <span class="kpi-label">Gouvernance clubs</span>
+          <span class="eq-kpi-badge is-live">{{ stats.taux_affectation }}% en poste</span>
+        </div>
+        <div class="eq-kpi-visual-row">
+          <div class="eq-kpi-gauge-wrap">
+            <svg class="eq-kpi-gauge" viewBox="0 0 120 72" aria-label="Jauge à aiguille présidents en poste : {{ stats.taux_affectation }}%">
+              <path class="eq-gauge-track" d="M 16 58 A 44 44 0 0 1 104 58"/>
+              <path class="eq-gauge-seg is-red" d="M 16 58 A 44 44 0 0 1 104 58" stroke-dasharray="53.8 138.2" stroke-dashoffset="0"/>
+              <path class="eq-gauge-seg is-amber" d="M 16 58 A 44 44 0 0 1 104 58" stroke-dasharray="46.9 138.2" stroke-dashoffset="-55.3"/>
+              <path class="eq-gauge-seg is-green" d="M 16 58 A 44 44 0 0 1 104 58" stroke-dasharray="34.5 138.2" stroke-dashoffset="-103.7"/>
+              <g transform="rotate({{ stats.needle_deg }} 60 58)">
+                <polygon class="eq-gauge-needle" points="57.5,58 60,20 62.5,58"/>
+              </g>
+              <circle class="eq-gauge-pivot" cx="60" cy="58" r="5"/>
+              <circle class="eq-gauge-pivot-dot" cx="60" cy="58" r="2"/>
+            </svg>
+            <div class="eq-gauge-val"><b>{{ stats.equipes_couvertes }}</b><span>/{{ stats.total_equipes }}</span></div>
+          </div>
+          <ul class="eq-kpi-legend">
+            <li><span class="eq-dot is-dispo"></span><span>En poste</span><strong>{{ stats.avec_equipe }}</strong></li>
+            <li><span class="eq-dot is-semipro"></span><span>Multi-clubs</span><strong>{{ stats.multi_equipes }}</strong></li>
+            <li><span class="eq-dot is-dispense"></span><span>Disponibles</span><strong>{{ stats.sans_equipe }}</strong></li>
+          </ul>
+        </div>
+        <small class="kpi-sub">Clubs couverts · âge moy. {{ stats.moy_age }} ans</small>
       </div>
     </aside>
   </section>
 
-  {# =================== BARRE DE RECHERCHE & FILTRES PRO =================== #}
-  <section class="coach-toolbar" aria-label="Recherche et filtrage des présidents">
-    <form class="eq-filters-simple eq-filters-bar" method="get" action="{% url 'presidents:liste' %}" data-live-search data-target="#presidents-resultats">
+  {# =================== BARRE DE RECHERCHE, FILTRES & EXPORTS =================== #}
+  <section class="coach-toolbar" id="presidents-toolbar" aria-label="Recherche et filtrage des présidents">
+    <form class="eq-filters-simple eq-filters-bar" method="get" action="{% url 'presidents:liste' %}" data-live-search data-target="#presidents-resultats" data-export-sync>
       <div class="coach-search-box">
         {% icon "search" %}
         <input type="text" name="q" value="{{ q }}" placeholder="Rechercher par nom ou prénom…" autocomplete="off" aria-label="Rechercher un président">
@@ -66,8 +131,39 @@
       <a class="eq-reset-filters" href="{% url 'presidents:liste' %}" data-reset-filters {% if not filtre_actif %}hidden{% endif %} title="Réinitialiser la recherche et les filtres">
         {% icon "x" %}<span>Réinitialiser</span>
       </a>
+      <div class="pres-export-split" data-export-dropdown>
+        <a class="pres-export-main" href="{% url 'presidents:exporter_liste_excel' %}{% if qs %}?{{ qs }}{% endif %}" data-export-link data-base-href="{% url 'presidents:exporter_liste_excel' %}" title="Télécharger et ouvrir directement dans Microsoft Excel (.xlsx)">
+          <svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg><span>Exporter Excel</span>
+        </a>
+        <button type="button" class="pres-export-caret" data-export-toggle aria-haspopup="true" aria-expanded="false" aria-label="Autres formats d'export" title="Autres formats d'export">
+          <svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div class="pres-export-menu" hidden role="menu">
+          <a class="pres-export-item" role="menuitem" href="{% url 'presidents:exporter_liste_excel' %}{% if qs %}?{{ qs }}{% endif %}" data-export-link data-base-href="{% url 'presidents:exporter_liste_excel' %}">
+            <svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg><span>Excel (.xlsx)</span>
+          </a>
+          <a class="pres-export-item" role="menuitem" href="{% url 'presidents:exporter_liste_csv' %}{% if qs %}?{{ qs }}{% endif %}" data-export-link data-base-href="{% url 'presidents:exporter_liste_csv' %}">
+            <svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg><span>Exporter CSV</span>
+          </a>
+          <a class="pres-export-item" role="menuitem" href="{% url 'presidents:exporter_liste_pdf' %}{% if qs %}?{{ qs }}{% endif %}" data-export-link data-base-href="{% url 'presidents:exporter_liste_pdf' %}">
+            <svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg><span>Exporter PDF</span>
+          </a>
+        </div>
+      </div>
       <noscript><button class="btn btn-primary" type="submit">Filtrer</button></noscript>
     </form>
+  </section>
+
+  {# =================== PANNEAU MODÈLE ML SUPERVISÉ (MEILLEUR PRÉSIDENT) =================== #}
+  <section class="eq-ia-panel" id="pres-ml-panel" hidden aria-live="polite">
+    <div class="eq-ia-loading" id="pres-ml-loading" hidden>
+      <div class="eq-ia-spinner" aria-hidden="true"></div>
+      <div>
+        <strong>Modèle Ridge en cours d'exécution…</strong>
+        <p>Validation croisée LeaveOneOut et calcul des scores projetés.</p>
+      </div>
+    </div>
+    <div id="pres-ml-results"></div>
   </section>
 
   {# =================== GRILLE DES PRÉSIDENTS =================== #}
@@ -95,5 +191,5 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'js/equipes.js' %}?v=4.7" defer></script>
+<script src="{% static 'js/equipes.js' %}?v=5.7" defer></script>
 {% endblock %}

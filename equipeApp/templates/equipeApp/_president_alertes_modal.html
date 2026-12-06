@@ -1,0 +1,28 @@
+{% load footlab %}
+<button type="button" class="eq-ia-alert-fab" id="eq-ia-alert-fab" {% if not alertes_pres %}hidden{% endif %} aria-label="Ouvrir les alertes et recommandations de mon équipe">
+  <span class="eq-ia-fab-ic">{% icon "alert" %}</span>
+  <span class="eq-ia-fab-txt">Alertes</span>
+  <span class="eq-ia-fab-count" id="eq-ia-fab-count">{{ alertes_pres|length }}</span>
+</button>
+
+<div class="dialog-wrap eq-modal-backdrop" id="eq-alerte-modal" hidden role="dialog" aria-modal="true" aria-labelledby="eq-alerte-modal-heading">
+  <div class="dialog eq-alerte-dialog">
+    <button type="button" class="eq-modal-close" data-alerte-close aria-label="Fermer la fenêtre">{% icon "x" %}</button>
+    <div class="eq-alerte-modal-top">
+      <span class="eq-ia-kicker" style="margin-bottom: 4px; display: block;">Alertes &amp; Recommandations · Mon équipe</span>
+      <h2 id="eq-alerte-modal-heading" class="eq-alerte-modal-title">Alertes de mon équipe</h2>
+    </div>
+    <div class="eq-ia-alert-tabs" id="eq-ia-alert-tabs">
+      <button type="button" class="eq-ia-tab-btn is-critique is-active" data-prio-tab="CRITIQUE">
+        Critiques (<span id="eq-tab-crit-count">0</span>) · Sous-encadrée / Fragile
+      </button>
+      <button type="button" class="eq-ia-tab-btn is-moyenne" data-prio-tab="MOYENNE">
+        Moyennes (<span id="eq-tab-moy-count">0</span>) · En progression
+      </button>
+    </div>
+    <div class="eq-alerte-modal-body" id="eq-alerte-modal-list"></div>
+    <div class="dialog-actions eq-alerte-modal-actions">
+      <button type="button" class="btn btn-ghost" data-alerte-close>Fermer</button>
+    </div>
+  </div>
+</div>
