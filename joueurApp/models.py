@@ -108,6 +108,12 @@ class Performance(models.Model):
 
     class Meta:
         verbose_name = "performance"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["joueur", "match"],
+                name="performance_unique_joueur_match",
+            ),
+        ]
 
     def __str__(self):
         return f"Performance de {self.joueur} ({self.match or 'hors match'})"

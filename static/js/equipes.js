@@ -1576,7 +1576,7 @@
 
         var recosHtml = (a.recommandations || []).map(function (r) {
           var scoreBadge = r.score !== null && r.score !== undefined
-            ? '<span class="eq-alerte-reco-score">Compatibilité ' + echapperHtml(r.score) + '%</span>'
+            ? '<span class="eq-alerte-reco-score">Score scouting ' + echapperHtml(r.score) + '%</span>'
             : "";
           return (
             '<li class="eq-alerte-reco-item">' +
@@ -2180,7 +2180,7 @@
         var cls = a.priorite === "CRITIQUE" ? "is-critique" : "is-moyenne";
         var recosHtml = (a.recommandations || []).map(function (r) {
           var scoreBadge = r.score !== null && r.score !== undefined
-            ? '<span class="eq-alerte-reco-score">Compatibilité ' + echapperHtml(r.score) + '%</span>'
+            ? '<span class="eq-alerte-reco-score">Score scouting ' + echapperHtml(r.score) + '%</span>'
             : "";
           return (
             '<li class="eq-alerte-reco-item">' +

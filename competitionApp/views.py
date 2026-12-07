@@ -17,7 +17,7 @@ from django.views.generic import (
 from django.views.generic.edit import FormMixin
 
 from equipeApp.models import Equipe
-from joueurApp.models import Joueur
+from joueurApp.models import Joueur, Performance
 from utilisateurApp.models import Utilisateur
 from utilisateurApp.roles import est_admin
 
@@ -29,6 +29,7 @@ from .forms import (
     EvenementMatchForm,
     MatchForm,
     MatchModifierForm,
+    PerformanceMatchForm,
     StatistiqueMatchForm,
     ValidationResultatForm,
 )
@@ -513,6 +514,91 @@ class MatchStatistiquesView(GestionRequiseMixin, DetailView):
 
         return self.render_to_response(
             self.get_context_data(form_domicile=form_domicile, form_exterieur=form_exterieur)
+        )
+
+
+class MatchPerformancesView(GestionRequiseMixin, DetailView):
+    """Saisie / modification des statistiques individuelles d'un match terminé."""
+
+    model = Match
+    template_name = "competitionApp/match_performances.html"
+    menu_actif = "matchs"
+
+    def get_queryset(self):
+        return Match.objects.filter(statut=Match.Statut.TERMINE, valide_par__isnull=True)
+
+    def creer_formulaires(self, donnees=None):
+        performances = {
+            performance.joueur_id: performance
+            for performance in Performance.objects.filter(match=self.object)
+        }
+        groupes = []
+        for equipe in (self.object.equipe_domicile, self.object.equipe_exterieur):
+            lignes = []
+            joueurs = Joueur.objects.filter(equipe=equipe, is_active=True).order_by("nom", "prenom")
+            for joueur in joueurs:
+                performance = performances.get(joueur.pk)
+                initial = {
+                    "titulaire": False,
+                    "minutes_jouees": 0,
+                    "buts": 0,
+                    "passes_decisives": 0,
+                    "tirs": 0,
+                    "cartons_jaunes": 0,
+                    "cartons_rouges": 0,
+                }
+                if performance:
+                    initial = {
+                        champ: getattr(performance, champ)
+                        for champ in initial
+                    }
+                lignes.append({
+                    "joueur": joueur,
+                    "form": PerformanceMatchForm(
+                        donnees,
+                        initial=initial,
+                        prefix=f"joueur-{joueur.pk}",
+                    ),
+                })
+            groupes.append({"equipe": equipe, "lignes": lignes})
+        return groupes
+
+    def get_context_data(self, **kwargs):
+        if "groupes_performances" not in kwargs:
+            kwargs["groupes_performances"] = self.creer_formulaires()
+        return super().get_context_data(**kwargs)
+
+    def post(self, request, *args, **kwargs):
+        self.object = self.get_object()
+        groupes = self.creer_formulaires(request.POST)
+        formulaires = [
+            ligne["form"]
+            for groupe in groupes
+            for ligne in groupe["lignes"]
+        ]
+        formulaires_valides = [form.is_valid() for form in formulaires]
+        if all(formulaires_valides):
+            with transaction.atomic():
+                for groupe in groupes:
+                    for ligne in groupe["lignes"]:
+                        valeurs = ligne["form"].cleaned_data
+                        requete = Performance.objects.filter(
+                            match=self.object,
+                            joueur=ligne["joueur"],
+                        )
+                        if not any(valeurs.values()):
+                            requete.delete()
+                        else:
+                            Performance.objects.update_or_create(
+                                match=self.object,
+                                joueur=ligne["joueur"],
+                                defaults=valeurs,
+                            )
+            messages.success(request, "Performances individuelles enregistrées.")
+            return redirect(self.object.get_absolute_url() + "?onglet=statistiques")
+
+        return self.render_to_response(
+            self.get_context_data(groupes_performances=groupes)
         )
 
 

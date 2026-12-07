@@ -23,6 +23,11 @@ urlpatterns = [
 
     # Statistiques d'un match (saisie des deux équipes)
     path("matchs/<int:pk>/statistiques/", views.MatchStatistiquesView.as_view(), name="match_statistiques"),
+    path(
+        "matchs/<int:pk>/performances/",
+        views.MatchPerformancesView.as_view(),
+        name="match_performances",
+    ),
 
     # Comparateur de performances
     path("comparateur/", views.ComparateurView.as_view(), name="comparateur"),

@@ -543,8 +543,11 @@ class EquipesTests(TestCase):
         r_detail_normal = self.client.get(reverse("equipes:detail", args=[self.equipe.pk]))
         self.assertContains(r_detail_normal, "Modifier l'équipe")
 
-        # Bouton Remplacer complètement retiré : edit_url à None et aucune recommandation issue d'un autre club
-        gb_blesse = compte(Joueur, "gb_bl@t.tn", poste="GB", numero_maillot=99, statut="BLESSE", equipe=self.equipe)
+        # Les recommandations excluent l'effectif de l'équipe analysée.
+        gb_blesse = Joueur.objects.create(
+            email="gb_bl@t.tn", password="x", prenom="GardienEquipe", nom="Blesse",
+            poste="GB", numero_maillot=99, statut="BLESSE", equipe=self.equipe,
+        )
         gb_autre_club = Joueur.objects.create(
             email="gb_autre@t.tn", password="x", prenom="ClubAutre", nom="GardienClub",
             poste="GB", numero_maillot=22, statut="DISPONIBLE", equipe=self.autre,
@@ -554,10 +557,16 @@ class EquipesTests(TestCase):
         self.assertIsNone(al_gb_self["edit_url"])
         for rec in al_gb_self["recommandations"]:
             self.assertNotIn("Actuellement à", rec["detail"])
-            self.assertNotIn(self.autre.nom, rec["detail"])
-            self.assertNotIn("GardienClub", rec["titre"])
+            self.assertNotIn("Étoile Test", rec["detail"])
+            self.assertNotIn("GardienEquipe Blesse", rec["titre"])
+        self.assertTrue(any(
+            "GardienClub" in rec["titre"]
+            and self.autre.nom in rec["detail"]
+            and "transfert inconnue" in rec["detail"]
+            for rec in al_gb_self["recommandations"]
+        ))
 
-        # Vérifier qu'un gardien libre reste recommandé pour le poste vide, mais aucun joueur d'un autre club
+        # Les joueurs sans équipe sont aussi proposés, sans présumer de leur statut contractuel.
         gb = Joueur.objects.create(
             email="gb_fix@t.tn", password="x", prenom="GardienLibre", nom="SansEquipe",
             poste="GB", numero_maillot=1, statut="DISPONIBLE",
@@ -565,9 +574,13 @@ class EquipesTests(TestCase):
         res_avec_gb_libre = executer_analyse_equipes(est_admin=True)
         al_gb_libre = next(a for a in res_avec_gb_libre["alertes"] if a["id"] == alerte_id)
         self.assertTrue(
-            any("GardienLibre SansEquipe" in r["titre"] and "sans équipe" in r["detail"].lower() for r in al_gb_libre["recommandations"])
+            any(
+                "GardienLibre SansEquipe" in r["titre"]
+                and "statut contractuel à confirmer" in r["detail"]
+                for r in al_gb_libre["recommandations"]
+            )
         )
-        self.assertFalse(any("ClubAutre" in r["titre"] for r in al_gb_libre["recommandations"]))
+        self.assertTrue(any("GardienClub" in r["titre"] for r in al_gb_libre["recommandations"]))
         gb_autre_club.delete()
 
         # Route /remplacer/ désactivée -> redirige vers retour sans modifier l'effectif

@@ -111,6 +111,50 @@ class StatistiqueMatchForm(forms.ModelForm):
         widgets = {nom: forms.NumberInput(attrs={"min": 0}) for nom in fields}
 
 
+class PerformanceMatchForm(forms.Form):
+    titulaire = forms.BooleanField(label="Titulaire", required=False)
+    minutes_jouees = forms.IntegerField(
+        label="Minutes jouées",
+        min_value=0,
+        max_value=120,
+        widget=forms.NumberInput(attrs={"min": 0, "max": 120}),
+    )
+    buts = forms.IntegerField(label="Buts", min_value=0, widget=forms.NumberInput(attrs={"min": 0}))
+    passes_decisives = forms.IntegerField(
+        label="Passes décisives",
+        min_value=0,
+        widget=forms.NumberInput(attrs={"min": 0}),
+    )
+    tirs = forms.IntegerField(label="Tirs", min_value=0, widget=forms.NumberInput(attrs={"min": 0}))
+    cartons_jaunes = forms.IntegerField(
+        label="Cartons jaunes",
+        min_value=0,
+        widget=forms.NumberInput(attrs={"min": 0}),
+    )
+    cartons_rouges = forms.IntegerField(
+        label="Cartons rouges",
+        min_value=0,
+        widget=forms.NumberInput(attrs={"min": 0}),
+    )
+
+    def clean(self):
+        cleaned_data = super().clean()
+        minutes = cleaned_data.get("minutes_jouees", 0)
+        if minutes == 0 and any(
+            cleaned_data.get(field, 0)
+            for field in (
+                "titulaire",
+                "buts",
+                "passes_decisives",
+                "tirs",
+                "cartons_jaunes",
+                "cartons_rouges",
+            )
+        ):
+            self.add_error("minutes_jouees", "Un joueur avec des statistiques doit avoir joué des minutes.")
+        return cleaned_data
+
+
 class ComparateurForm(forms.Form):
     """Critères du comparateur (formulaire envoyé en GET : l'URL peut être partagée)."""
 

@@ -168,6 +168,10 @@
           {% icon "pencil" %}
           <span>{% if comparaison_match %}Modifier les statistiques{% else %}Saisir les statistiques{% endif %}</span>
         </a>
+        <a class="btn btn-ghost" href="{% url 'competitionApp:match_performances' match.pk %}" style="font-size: 13px;">
+          {% icon "users" %}
+          <span>Saisir les performances joueurs</span>
+        </a>
       {% endif %}
     </div>
   </div>

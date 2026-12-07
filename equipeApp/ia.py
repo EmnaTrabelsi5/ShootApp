@@ -17,6 +17,7 @@ from entraineurApp.models import Entrainement, Entraineur
 from joueurApp.models import Joueur, Performance
 from presidentApp.models import President
 from scoutApp.models import RapportScouting, Recommandation, Scout
+from scoutApp.services import collecter_candidats, recommander_joueurs
 from staffApp.models import Staff
 from training.models import Seance
 
@@ -114,11 +115,7 @@ def _collecter_donnees_globales():
             President.objects.filter(is_active=True).annotate(nb_eq=Count("equipes")).order_by("nb_eq", "nom", "prenom")
         ),
         "entraineurs_libres": list(Entraineur.objects.filter(equipe__isnull=True, is_active=True).order_by("nom", "prenom")),
-        "joueurs_libres": list(
-            Joueur.objects.filter(equipe__isnull=True, is_active=True, statut=Joueur.Statut.DISPONIBLE).order_by(
-                "poste", "nom", "prenom"
-            )
-        ),
+        "joueurs_candidats": collecter_candidats(),
         "staff_actifs": list(Staff.objects.filter(is_active=True).order_by("nom", "prenom")),
         "scouts_actifs": list(Scout.objects.filter(is_active=True).order_by("nom", "prenom")),
     }
@@ -385,55 +382,6 @@ def _appliquer_kmeans(items):
     return {"k": k, "algorithme": "StandardScaler + KMeans (scikit-learn)"}
 
 
-def _recommandations_joueurs(equipe, poste_cible, globaux, limite=4):
-    """Construit des recommandations de joueurs libres (jamais de joueurs d'autres équipes)."""
-    recos = []
-    deja_ids = set()
-
-    # 1. Profils libres recommandés dans scoutApp.Recommandation triés par score_compatibilite
-    recs_triees = sorted(
-        globaux["recommandations"],
-        key=lambda r: (
-            0 if (poste_cible and r.joueur.poste == poste_cible) else 1,
-            -r.score_compatibilite,
-        ),
-    )
-    for r in recs_triees:
-        j = r.joueur
-        if j.equipe_id is not None or j.pk in deja_ids:
-            continue
-        if poste_cible and j.poste != poste_cible:
-            continue
-        recos.append({
-            "categorie": "Scouting IA",
-            "titre": f"{j.prenom} {j.nom} ({j.get_poste_display()})",
-            "detail": f"Compatibilité {r.score_compatibilite:.0f}% · Libre"
-            + (f" — {r.justification[:90]}" if r.justification else ""),
-            "score": round(r.score_compatibilite, 1),
-        })
-        deja_ids.add(j.pk)
-        if len(recos) >= limite:
-            return recos
-
-    # 2. Joueurs libres disponibles en base correspondant au poste
-    for j in globaux["joueurs_libres"]:
-        if j.pk in deja_ids:
-            continue
-        if poste_cible and j.poste != poste_cible:
-            continue
-        recos.append({
-            "categorie": "Joueur libre",
-            "titre": f"{j.prenom} {j.nom} ({j.get_poste_display()})",
-            "detail": f"Disponible immédiatement (sans équipe) · {j.nationalite or 'Nationalité non précisée'}",
-            "score": None,
-        })
-        deja_ids.add(j.pk)
-        if len(recos) >= limite:
-            return recos
-
-    return recos
-
-
 def _generer_alertes_equipe(item, globaux, est_admin):
     """Détecte les anomalies Critiques (Rouge) et Moyennes (Orange) avec recommandations réelles."""
     eq = item["equipe"]
@@ -459,6 +407,15 @@ def _generer_alertes_equipe(item, globaux, est_admin):
             "recommandations": recommandations,
         })
 
+    def suggerer_joueurs(poste_cible=None, limite=4):
+        return recommander_joueurs(
+            eq,
+            poste_cible,
+            globaux["joueurs_candidats"],
+            globaux["recommandations"],
+            limite,
+        )
+
     # ── ALERTES CRITIQUES (ROUGE) ──
     if m["nb_joueurs"] == 0:
         ajouter(
@@ -466,8 +423,8 @@ def _generer_alertes_equipe(item, globaux, est_admin):
             "CRITIQUE",
             "Effectif vide (0 joueur)",
             f"L'équipe {eq.nom} ne compte aucun joueur enregistré.",
-            _recommandations_joueurs(eq, None, globaux, limite=4)
-            or [{"categorie": "Action", "titre": "Recruter des joueurs", "detail": "Affecter des joueurs libres dans les 4 postes.", "score": None}],
+            suggerer_joueurs(limite=4)
+            or [{"categorie": "Action", "titre": "Recruter des joueurs", "detail": "Évaluer les joueurs candidats enregistrés dans la base.", "score": None}],
         )
     elif m["nb_joueurs"] < 5:
         ajouter(
@@ -475,8 +432,8 @@ def _generer_alertes_equipe(item, globaux, est_admin):
             "CRITIQUE",
             f"Effectif insuffisant ({m['nb_joueurs']} joueurs)",
             f"Seulement {m['nb_joueurs']} joueur(s) affecté(s) à {eq.nom}, en dessous du seuil minimal opérationnel.",
-            _recommandations_joueurs(eq, None, globaux, limite=4)
-            or [{"categorie": "Action", "titre": "Renforcer l'effectif", "detail": "Affecter des joueurs disponibles depuis la base.", "score": None}],
+            suggerer_joueurs(limite=4)
+            or [{"categorie": "Action", "titre": "Renforcer l'effectif", "detail": "Évaluer les joueurs candidats enregistrés dans la base.", "score": None}],
         )
 
     if m["nb_joueurs"] > 0 and m["postes_dispo"]["GB"] == 0:
@@ -490,8 +447,8 @@ def _generer_alertes_equipe(item, globaux, est_admin):
             "CRITIQUE",
             "Aucun gardien (GB) disponible",
             f"{eq.nom} n'a aucun gardien prêt à jouer. {motif}",
-            _recommandations_joueurs(eq, "GB", globaux, limite=4)
-            or [{"categorie": "Recrutement", "titre": "Affecter un gardien (GB)", "detail": "Aucun gardien libre trouvé : lancer un recrutement scout.", "score": None}],
+            suggerer_joueurs("GB", limite=4)
+            or [{"categorie": "Recrutement", "titre": "Affecter un gardien (GB)", "detail": "Aucun gardien candidat trouvé dans la base : lancer une recherche scout.", "score": None}],
         )
 
     if m["nb_joueurs"] > 0 and (m["nb_blesses"] / m["nb_joueurs"]) >= 0.30:
@@ -501,7 +458,7 @@ def _generer_alertes_equipe(item, globaux, est_admin):
             "CRITIQUE",
             f"Taux élevé de blessés ({taux_bl}%)",
             f"{m['nb_blesses']} joueur(s) blessé(s) sur {m['nb_joueurs']} ({m['taux_dispo_pct']}% de disponibilité globale).",
-            _recommandations_joueurs(eq, None, globaux, limite=3)
+            suggerer_joueurs(limite=3)
             + [{"categorie": "Médical & Récupération", "titre": "Adapter la charge d'entraînement", "detail": "Planifier une séance Décrassage / Repos actif et mobiliser le staff médical.", "score": None}],
         )
 
@@ -565,13 +522,13 @@ def _generer_alertes_equipe(item, globaux, est_admin):
                     details_postes.append(f"{POSTE_LIBELLES[p_code]} (aucun joueur enregistré)")
             recos_postes = []
             for p_code in postes_manquants:
-                recos_postes.extend(_recommandations_joueurs(eq, p_code, globaux, limite=2))
+                recos_postes.extend(suggerer_joueurs(p_code, limite=2))
             ajouter(
                 "desequilibre-postes",
                 "MOYENNE",
                 f"Manque de {labels_manquants} ({'/'.join(postes_manquants)})",
                 f"Aucun joueur disponible sur cette période — {' ; '.join(details_postes)}.",
-                recos_postes[:4] or [{"categorie": "Effectif", "titre": f"Poste vacant : {labels_manquants}", "detail": "Aucun joueur libre disponible à ce poste pour le moment : prévoir un recrutement.", "score": None}],
+                recos_postes[:4] or [{"categorie": "Effectif", "titre": f"Poste vacant : {labels_manquants}", "detail": "Aucun candidat enregistré à ce poste pour le moment : prévoir une recherche scout.", "score": None}],
             )
 
     if m["nb_staff"] == 0 or m["nb_scouts"] == 0:
@@ -633,7 +590,7 @@ def _generer_alertes_equipe(item, globaux, est_admin):
         )
 
     if m["matchs_joues"] >= 3 and ((m["victoires"] / m["matchs_joues"]) < 0.35 or m["diff_buts"] < -2):
-        recos_perf = _recommandations_joueurs(eq, None, globaux, limite=3)
+        recos_perf = suggerer_joueurs(limite=3)
         recos_perf.append({
             "categorie": "Préparation",
             "titre": "Renforcer les séances tactiques et finition",
@@ -684,7 +641,7 @@ def _generer_alertes_equipe(item, globaux, est_admin):
                 "CRITIQUE",
                 "Sous-encadrement global (profil Fragile)",
                 f"{eq.nom} est classée « Sous-encadrée / Fragile » (score {item['score_global']}/100) et nécessite un renforcement prioritaire.",
-                _recommandations_joueurs(eq, None, globaux, limite=3)
+                suggerer_joueurs(limite=3)
                 + [{"categorie": "Encadrement", "titre": "Renforcer le staff et la préparation", "detail": "Assigner staff/scouts et planifier des séances régulières.", "score": None}],
             )
     elif cluster_css == "elite":

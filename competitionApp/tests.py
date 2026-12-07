@@ -6,7 +6,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from equipeApp.models import Equipe
-from joueurApp.models import Joueur
+from joueurApp.models import Joueur, Performance
 from utilisateurApp.models import Utilisateur
 
 from .calendrier import libelle_saison, lundi_de, saison_de
@@ -486,6 +486,100 @@ class SaisieStatistiquesTest(DonneesDeTest):
         self.client.post(self.url, self.donnees())
         reponse = self.client.get(self.match.get_absolute_url())
         self.assertEqual(reponse.context["comparaison_match"][0]["valeur_a"], 60)  # possession
+
+
+class SaisiePerformancesTest(DonneesDeTest):
+
+    def setUp(self):
+        super().setUp()
+        self.match.statut = Match.Statut.TERMINE
+        self.match.save()
+        self.joueur_est = Joueur.objects.create(
+            email="performance.est@devai.tn",
+            password="motdepasse123",
+            nom="Ben Ali",
+            prenom="Sami",
+            poste=Joueur.Poste.ATTAQUANT,
+            equipe=self.est,
+        )
+        self.joueur_ca = Joueur.objects.create(
+            email="performance.ca@devai.tn",
+            password="motdepasse123",
+            nom="Trabelsi",
+            prenom="Amine",
+            poste=Joueur.Poste.MILIEU,
+            equipe=self.ca,
+        )
+        self.url = reverse("competitionApp:match_performances", args=[self.match.pk])
+
+    def donnees(self, minutes_est=90, buts_est=1, minutes_ca=0):
+        donnees = {}
+        valeurs = {
+            self.joueur_est.pk: {
+                "titulaire": "on" if minutes_est else "",
+                "minutes_jouees": minutes_est,
+                "buts": buts_est,
+                "passes_decisives": 0,
+                "tirs": 2 if minutes_est else 0,
+                "cartons_jaunes": 0,
+                "cartons_rouges": 0,
+            },
+            self.joueur_ca.pk: {
+                "titulaire": "",
+                "minutes_jouees": minutes_ca,
+                "buts": 0,
+                "passes_decisives": 0,
+                "tirs": 0,
+                "cartons_jaunes": 0,
+                "cartons_rouges": 0,
+            },
+        }
+        for joueur_id, champs in valeurs.items():
+            for champ, valeur in champs.items():
+                donnees[f"joueur-{joueur_id}-{champ}"] = valeur
+        return donnees
+
+    def test_staff_enregistre_les_performances_sans_lignes_vides(self):
+        self.client.force_login(self.staff)
+        reponse = self.client.post(self.url, self.donnees())
+        self.assertRedirects(
+            reponse,
+            self.match.get_absolute_url() + "?onglet=statistiques",
+        )
+        self.assertEqual(Performance.objects.filter(match=self.match).count(), 1)
+        performance = Performance.objects.get(match=self.match, joueur=self.joueur_est)
+        self.assertEqual((performance.minutes_jouees, performance.buts), (90, 1))
+
+    def test_nouvelle_saisie_met_a_jour_sans_doublon(self):
+        self.client.force_login(self.staff)
+        self.client.post(self.url, self.donnees())
+        self.client.post(self.url, self.donnees(minutes_est=75, buts_est=0))
+        self.assertEqual(Performance.objects.filter(match=self.match).count(), 1)
+        performance = Performance.objects.get(match=self.match, joueur=self.joueur_est)
+        self.assertEqual((performance.minutes_jouees, performance.buts), (75, 0))
+
+    def test_statistiques_invalides_ne_sont_pas_enregistrees(self):
+        self.client.force_login(self.staff)
+        reponse = self.client.post(self.url, self.donnees(minutes_est=-1))
+        self.assertEqual(reponse.status_code, 200)
+        groupe = reponse.context["groupes_performances"][0]
+        formulaire = next(
+            ligne["form"]
+            for ligne in groupe["lignes"]
+            if ligne["joueur"] == self.joueur_est
+        )
+        self.assertIn("minutes_jouees", formulaire.errors)
+        self.assertFalse(Performance.objects.filter(match=self.match).exists())
+
+    def test_joueur_ne_peut_pas_saisir_les_performances(self):
+        self.client.force_login(self.utilisateur_joueur)
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+
+    def test_match_valide_verrouille_les_performances(self):
+        self.match.valide_par = self.staff
+        self.match.save()
+        self.client.force_login(self.staff)
+        self.assertEqual(self.client.post(self.url, self.donnees()).status_code, 404)
 
 
 # ---------------------------------------------------------------------------
