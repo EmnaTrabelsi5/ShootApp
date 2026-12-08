@@ -30,6 +30,15 @@ class President(Utilisateur):
         return f"{(self.prenom or '')[:1]}{(self.nom or '')[:1]}".upper() or "PR"
 
     @property
+    def age(self):
+        """Calcule l'âge dynamiquement à partir de date_naissance (sans le stocker)."""
+        if not self.date_naissance:
+            return None
+        from equipeApp.outils import age_a_la_date
+
+        return age_a_la_date(self.date_naissance)
+
+    @property
     def duree_presidence(self):
         """Calcule la durée de présidence par rapport à aujourd'hui."""
         if not self.date_debut_presidence:

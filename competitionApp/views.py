@@ -1,11 +1,15 @@
-from datetime import timedelta
+import re
+from datetime import date, timedelta
 
 from django.contrib import messages
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.http import HttpResponse
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse_lazy
 from django.utils import timezone
+from django.views import View
 from django.views.generic import (
     CreateView,
     DeleteView,
@@ -17,7 +21,7 @@ from django.views.generic import (
 from django.views.generic.edit import FormMixin
 
 from equipeApp.models import Equipe
-from joueurApp.models import Joueur
+from joueurApp.models import Joueur, Performance
 from utilisateurApp.models import Utilisateur
 from utilisateurApp.roles import est_admin
 
@@ -26,13 +30,26 @@ from .classement import LIBELLES_CRITERES, calculer_classement
 from .forms import (
     ComparateurForm,
     CompetitionForm,
+    CorrespondanceForm,
     EvenementMatchForm,
+    ExportForm,
+    ImportFichierForm,
+    ImportStatsBombForm,
     MatchForm,
     MatchModifierForm,
-    StatistiqueMatchForm,
+    PerformanceMatchForm,
     ValidationResultatForm,
 )
-from .models import Competition, EvenementMatch, Match, StatistiqueMatch
+from . import exportation, importation, sources
+from .models import (
+    Competition,
+    CorrespondanceEquipe,
+    EvenementMatch,
+    ImportStatistiques,
+    Match,
+    SourceDonnees,
+    StatistiqueMatch,
+)
 from .statistiques import (
     comparer_equipes,
     comparer_un_match,
@@ -244,6 +261,12 @@ class MatchListView(ConnexionRequiseMixin, ListView):
         context["url_semaine_precedente"] = url_avec(self.request, semaine=(self.lundi - timedelta(days=7)).isoformat())
         context["url_semaine_suivante"] = url_avec(self.request, semaine=(self.lundi + timedelta(days=7)).isoformat())
         context["url_cette_semaine"] = url_avec(self.request, semaine=None)
+        # Mini-calendrier : adresse modèle (filtres conservés) et jours qui ont des matchs
+        context["url_semaine_modele"] = url_avec(self.request, semaine="AAAA-MM-JJ")
+        context["jours_avec_matchs"] = sorted({
+            timezone.localtime(d).date().isoformat()
+            for d in self.matchs_filtres(avec_statut=False).values_list("date_heure", flat=True)
+        })
 
         # Matchs regroupés par jour (seuls les jours qui ont des matchs apparaissent)
         jours = []
@@ -391,6 +414,16 @@ class MatchValidationView(GestionRequiseMixin, FormMixin, DetailView):
                 "score_domicile": self.object.score_domicile,
                 "score_exterieur": self.object.score_exterieur,
             }
+        # Sinon : buts du dernier fichier importé (choix « pré-remplir la validation »)
+        dernier_import = self.object.imports.filter(statut=ImportStatistiques.Statut.APPLIQUE) \
+            .order_by("-date_application").first()
+        if dernier_import:
+            buts = dernier_import.buts_par_equipe()
+            if self.object.equipe_domicile_id in buts and self.object.equipe_exterieur_id in buts:
+                return {
+                    "score_domicile": buts[self.object.equipe_domicile_id],
+                    "score_exterieur": buts[self.object.equipe_exterieur_id],
+                }
         domicile, exterieur = self.object.score_selon_evenements()
         return {"score_domicile": domicile, "score_exterieur": exterieur}
 
@@ -453,66 +486,108 @@ class MatchAnnulerValidationView(AdminRequisMixin, DetailView):
 # ---------------------------------------------------------------------------
 
 class MatchStatistiquesView(GestionRequiseMixin, DetailView):
-    """Saisie / modification des statistiques des DEUX équipes d'un match.
+    """Ancienne saisie manuelle des statistiques : supprimée.
 
-    La page contient deux formulaires StatistiqueMatchForm (préfixes « domicile » et
-    « exterieur »). On les valide ensemble pour vérifier la règle qui concerne les deux
-    équipes : la possession totale doit être de 100 %."""
+    Les statistiques d'équipe ne se saisissent plus à la main ; elles s'importent
+    (StatsBomb ou fichier CSV/JSON). L'adresse est conservée pour les anciens liens et
+    redirige vers l'import du match (mêmes droits : Staff / Admin, match terminé non validé)."""
 
     model = Match
-    template_name = "competitionApp/match_statistiques.html"
     menu_actif = "matchs"
 
     def get_queryset(self):
-        # Même verrouillage que les événements : match « Terminé » et non validé (sinon 404)
+        return Match.objects.filter(statut=Match.Statut.TERMINE, valide_par__isnull=True)
+
+    def get(self, request, *args, **kwargs):
+        match = self.get_object()  # 404 si le match n'accepte pas de statistiques
+        messages.info(request, "Les statistiques ne se saisissent plus à la main : importez-les.")
+        return redirect("competitionApp:import_choix", pk=match.pk)
+
+    post = get
+
+
+class MatchPerformancesView(GestionRequiseMixin, DetailView):
+    """Saisie / modification des statistiques individuelles d'un match terminé."""
+
+    model = Match
+    template_name = "competitionApp/match_performances.html"
+    menu_actif = "matchs"
+
+    def get_queryset(self):
         return Match.objects.filter(statut=Match.Statut.TERMINE, valide_par__isnull=True)
 
     def creer_formulaires(self, donnees=None):
-        """Retourne (formulaire domicile, formulaire extérieur).
-        Si des statistiques existent déjà, le formulaire les modifie (pas de doublon)."""
-        formulaires = []
-        for prefixe, equipe in [
-            ("domicile", self.object.equipe_domicile),
-            ("exterieur", self.object.equipe_exterieur),
-        ]:
-            statistique = StatistiqueMatch.objects.filter(match=self.object, equipe=equipe).first()
-            if statistique is None:
-                statistique = StatistiqueMatch(match=self.object, equipe=equipe)
-            # prefix : les champs s'appellent « domicile-tirs », « exterieur-tirs »...
-            formulaires.append(StatistiqueMatchForm(donnees, instance=statistique, prefix=prefixe))
-        return formulaires
+        performances = {
+            performance.joueur_id: performance
+            for performance in Performance.objects.filter(match=self.object)
+        }
+        groupes = []
+        for equipe in (self.object.equipe_domicile, self.object.equipe_exterieur):
+            lignes = []
+            joueurs = Joueur.objects.filter(equipe=equipe, is_active=True).order_by("nom", "prenom")
+            for joueur in joueurs:
+                performance = performances.get(joueur.pk)
+                initial = {
+                    "titulaire": False,
+                    "minutes_jouees": 0,
+                    "buts": 0,
+                    "passes_decisives": 0,
+                    "tirs": 0,
+                    "cartons_jaunes": 0,
+                    "cartons_rouges": 0,
+                }
+                if performance:
+                    initial = {
+                        champ: getattr(performance, champ)
+                        for champ in initial
+                    }
+                lignes.append({
+                    "joueur": joueur,
+                    "form": PerformanceMatchForm(
+                        donnees,
+                        initial=initial,
+                        prefix=f"joueur-{joueur.pk}",
+                    ),
+                })
+            groupes.append({"equipe": equipe, "lignes": lignes})
+        return groupes
 
     def get_context_data(self, **kwargs):
-        if "form_domicile" not in kwargs:
-            kwargs["form_domicile"], kwargs["form_exterieur"] = self.creer_formulaires()
-        # Paires (champ domicile, champ extérieur) pour afficher les deux équipes face à face
-        kwargs["lignes_saisie"] = list(zip(kwargs["form_domicile"], kwargs["form_exterieur"]))
+        if "groupes_performances" not in kwargs:
+            kwargs["groupes_performances"] = self.creer_formulaires()
         return super().get_context_data(**kwargs)
 
     def post(self, request, *args, **kwargs):
-        self.object = self.get_object()  # 404 si le match n'accepte pas de statistiques
-        form_domicile, form_exterieur = self.creer_formulaires(request.POST)
-
-        # On valide les deux formulaires (pas de « and » : on veut les erreurs des deux)
-        domicile_valide = form_domicile.is_valid()
-        exterieur_valide = form_exterieur.is_valid()
-
-        if domicile_valide and exterieur_valide:
-            total = form_domicile.cleaned_data["possession"] + form_exterieur.cleaned_data["possession"]
-            if total == 100:
-                # Les deux lignes sont enregistrées ensemble, ou aucune
-                with transaction.atomic():
-                    form_domicile.save()
-                    form_exterieur.save()
-                messages.success(request, "Statistiques du match enregistrées.")
-                return redirect(self.object.get_absolute_url() + "?onglet=statistiques")
-
-            erreur = f"La possession des deux équipes doit totaliser 100 % (actuellement {total} %)."
-            form_domicile.add_error("possession", erreur)
-            form_exterieur.add_error("possession", erreur)
+        self.object = self.get_object()
+        groupes = self.creer_formulaires(request.POST)
+        formulaires = [
+            ligne["form"]
+            for groupe in groupes
+            for ligne in groupe["lignes"]
+        ]
+        formulaires_valides = [form.is_valid() for form in formulaires]
+        if all(formulaires_valides):
+            with transaction.atomic():
+                for groupe in groupes:
+                    for ligne in groupe["lignes"]:
+                        valeurs = ligne["form"].cleaned_data
+                        requete = Performance.objects.filter(
+                            match=self.object,
+                            joueur=ligne["joueur"],
+                        )
+                        if not any(valeurs.values()):
+                            requete.delete()
+                        else:
+                            Performance.objects.update_or_create(
+                                match=self.object,
+                                joueur=ligne["joueur"],
+                                defaults=valeurs,
+                            )
+            messages.success(request, "Performances individuelles enregistrées.")
+            return redirect(self.object.get_absolute_url() + "?onglet=statistiques")
 
         return self.render_to_response(
-            self.get_context_data(form_domicile=form_domicile, form_exterieur=form_exterieur)
+            self.get_context_data(groupes_performances=groupes)
         )
 
 
@@ -639,3 +714,291 @@ class EvenementDeleteView(GestionRequiseMixin, DeleteView):
 
     def get_success_url(self):
         return self.object.match.get_absolute_url() + "?onglet=evenements"
+
+
+# ---------------------------------------------------------------------------
+# Import des statistiques (ETL) : Extraire -> Transformer -> Charger
+#   Les vues orchestrent ; le travail est fait par sources.py (Extraire),
+#   importation.py + controles.py (Transformer) et ImportStatistiques (Charger).
+# ---------------------------------------------------------------------------
+
+DUREE_VIE_BROUILLON = timedelta(days=1)
+
+
+def creer_brouillon(request, match, extrait, mode, infos=None):
+    """Transforme le contenu extrait en format commun et le range dans un brouillon
+    (zone de transit). Renvoie l'import créé, ou None si le fichier est illisible."""
+    try:
+        donnees = importation.lire(extrait["source"], extrait["contenu"])
+    except importation.ErreurFormat as erreur:
+        for message in erreur.erreurs:
+            messages.error(request, message)
+        return None
+
+    # Correspondances : celles déjà mémorisées, ou un nom identique à l'équipe du match
+    equipes_match = [(match.equipe_domicile_id, str(match.equipe_domicile)),
+                     (match.equipe_exterieur_id, str(match.equipe_exterieur))]
+    memoire = dict(CorrespondanceEquipe.objects.filter(
+        source=extrait["source"], nom_externe__in=[e["nom"] for e in donnees["equipes"]],
+        equipe_id__in=[pk for pk, _ in equipes_match],
+    ).values_list("nom_externe", "equipe_id"))
+    correspondances, suggestions = {}, {}
+    for equipe in donnees["equipes"]:
+        nom = equipe["nom"]
+        identiques = [pk for pk, nom_app in equipes_match if importation.normaliser(nom_app) == importation.normaliser(nom)]
+        if nom in memoire:
+            correspondances[nom] = memoire[nom]
+        elif identiques:
+            correspondances[nom] = identiques[0]
+        else:
+            suggestion = importation.suggerer_equipe(nom, equipes_match)
+            if suggestion:
+                suggestions[nom] = suggestion
+    donnees["correspondances"] = correspondances
+    donnees["suggestions"] = suggestions
+    donnees["infos"] = infos or {}
+
+    # Ménage : les brouillons abandonnés depuis plus d'un jour
+    ImportStatistiques.objects.filter(
+        statut=ImportStatistiques.Statut.BROUILLON, date_creation__lt=timezone.now() - DUREE_VIE_BROUILLON
+    ).delete()
+    return ImportStatistiques.objects.create(
+        match=match, auteur=request.user, source=extrait["source"], mode=mode,
+        nom_fichier=extrait["nom_fichier"], reference_externe=extrait["reference_externe"],
+        empreinte=extrait["empreinte"], donnees=donnees,
+    )
+
+
+class ImportChoixView(GestionRequiseMixin, DetailView):
+    """Étape 1 : choisir d'où viennent les données (StatsBomb en direct ou fichier du PC)."""
+
+    model = Match
+    template_name = "competitionApp/import_choix.html"
+    menu_actif = "matchs"
+
+    def get_queryset(self):
+        # Seul un match « Terminé » et non validé accepte des statistiques (sinon 404)
+        return Match.objects.filter(statut=Match.Statut.TERMINE, valide_par__isnull=True)
+
+    def reference_statsbomb(self):
+        """Compétition rejouée (commande preparer_statsbomb) : « [statsbomb:9:281] » -> (9, 281)."""
+        trouve = re.search(r"statsbomb:(\d+):(\d+)", self.object.competition.description or "")
+        return (int(trouve.group(1)), int(trouve.group(2))) if trouve else None
+
+    def competition_choisie(self):
+        """« 55:282 » -> (55, 282) ; sinon la compétition StatsBomb d'origine du match, ou None."""
+        valeur = self.request.GET.get("competition") or self.request.POST.get("competition") or ""
+        morceaux = valeur.split(":")
+        if len(morceaux) == 2 and all(m.isdigit() for m in morceaux):
+            return int(morceaux[0]), int(morceaux[1])
+        return self.reference_statsbomb()
+
+    def match_correspondant(self, matchs):
+        """Pour un match rejoué : le match StatsBomb aux mêmes équipes, à la date (décalée) la plus proche."""
+        match = self.object
+        noms = dict(CorrespondanceEquipe.objects.filter(
+            source=SourceDonnees.STATSBOMB, equipe_id__in=[match.equipe_domicile_id, match.equipe_exterieur_id]
+        ).values_list("equipe_id", "nom_externe"))
+        dom, ext = noms.get(match.equipe_domicile_id), noms.get(match.equipe_exterieur_id)
+        trouve = re.search(r"decalage:(-?\d+)", match.competition.description or "")
+        jour = timezone.localtime(match.date_heure).date() - timedelta(days=int(trouve.group(1)) if trouve else 0)
+
+        def ecart(m):
+            try:
+                return abs((date.fromisoformat(m["date"]) - jour).days)
+            except ValueError:
+                return 10 ** 6
+        candidats = [m for m in matchs if m["domicile"] == dom and m["exterieur"] == ext]
+        meilleur = min(candidats, key=ecart, default=None)
+        return str(meilleur["match_id"]) if meilleur else None
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context.setdefault("form_fichier", ImportFichierForm())
+        context["mention_statsbomb"] = sources.MENTION_STATSBOMB
+        # Les listes StatsBomb se chargent directement (gardées 1 heure en cache)
+        try:
+            context["competitions"] = sources.competitions_statsbomb()
+            choisie = self.competition_choisie()
+            if choisie:
+                context["competition_choisie"] = f"{choisie[0]}:{choisie[1]}"
+                matchs = sources.matchs_statsbomb(*choisie)
+                initial = {"match_id": self.match_correspondant(matchs)} if choisie == self.reference_statsbomb() else {}
+                context["match_trouve"] = bool(initial.get("match_id"))
+                context.setdefault("form_statsbomb", ImportStatsBombForm(matchs=matchs, initial=initial))
+        except sources.ErreurSource as erreur:
+            context["erreur_statsbomb"] = str(erreur)
+        return context
+
+    def post(self, request, *args, **kwargs):
+        self.object = match = self.get_object()
+        if request.POST.get("action") == "statsbomb":
+            choisie = self.competition_choisie()
+            try:
+                matchs = sources.matchs_statsbomb(*choisie) if choisie else []
+                form = ImportStatsBombForm(request.POST, matchs=matchs)
+                if not form.is_valid():
+                    return self.render_to_response(self.get_context_data(form_statsbomb=form))
+                infos = next(m for m in matchs if str(m["match_id"]) == form.cleaned_data["match_id"])
+                extrait = sources.evenements_statsbomb(form.cleaned_data["match_id"])
+            except sources.ErreurSource as erreur:
+                messages.error(request, str(erreur))
+                return redirect(request.get_full_path())
+            import_stats = creer_brouillon(request, match, extrait, ImportStatistiques.Mode.DIRECT, infos)
+        else:
+            form = ImportFichierForm(request.POST, request.FILES)
+            if not form.is_valid():
+                return self.render_to_response(self.get_context_data(form_fichier=form))
+            try:
+                extrait = sources.lire_fichier_envoye(form.cleaned_data["fichier"])
+            except sources.ErreurSource as erreur:
+                messages.error(request, str(erreur))
+                return redirect(request.path)
+            import_stats = creer_brouillon(request, match, extrait, ImportStatistiques.Mode.FICHIER)
+        if import_stats is None:
+            return redirect(request.get_full_path())
+        return redirect("competitionApp:import_detail", pk=import_stats.pk)
+
+
+class ImportDetailView(GestionRequiseMixin, DetailView):
+    """Étapes 2 à 4 : correspondance des équipes, aperçu des contrôles, confirmation.
+    Pour un import déjà traité : sa fiche dans le journal."""
+
+    model = ImportStatistiques
+    template_name = "competitionApp/import_detail.html"
+    context_object_name = "import_stats"
+    menu_actif = "donnees"
+
+    def get_queryset(self):
+        return ImportStatistiques.objects.select_related(
+            "match__competition", "match__equipe_domicile", "match__equipe_exterieur", "auteur"
+        )
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        import_stats, match = self.object, self.object.match
+        noms = {match.equipe_domicile_id: match.equipe_domicile, match.equipe_exterieur_id: match.equipe_exterieur}
+        context["lignes"] = [{
+            "nom_fichier": equipe["nom"],
+            "equipe": noms.get(import_stats.correspondances.get(equipe["nom"])),
+            "stats": equipe["stats"],
+            "buts": equipe.get("buts"),
+        } for equipe in import_stats.equipes_du_fichier()]
+        context["mention_statsbomb"] = sources.MENTION_STATSBOMB
+        context["peut_annuler"] = import_stats.peut_etre_annule_par(self.request.user)
+        if import_stats.est_brouillon:
+            controle = import_stats.controler()
+            context["controle"] = controle
+            context["correspondances_completes"] = len(import_stats.correspondances) == len(context["lignes"])
+            if "form_correspondance" not in context:
+                initial = {f"equipe_{i}": str(import_stats.correspondances.get(
+                    e["nom"], import_stats.donnees.get("suggestions", {}).get(e["nom"], "")))
+                    for i, e in enumerate(import_stats.equipes_du_fichier())}
+                context["form_correspondance"] = CorrespondanceForm(import_stats=import_stats, initial=initial)
+        return context
+
+    def post(self, request, *args, **kwargs):
+        self.object = import_stats = self.get_object()
+        if not import_stats.est_brouillon:
+            messages.error(request, "Cet import a déjà été traité.")
+            return redirect(request.path)
+
+        if request.POST.get("action") == "correspondance":
+            form = CorrespondanceForm(request.POST, import_stats=import_stats)
+            if not form.is_valid():
+                return self.render_to_response(self.get_context_data(form_correspondance=form))
+            import_stats.donnees["correspondances"] = form.correspondances()
+            import_stats.save(update_fields=["donnees"])
+            # On mémorise : aux prochains imports, cette étape sera sautée
+            for nom, equipe_id in form.correspondances().items():
+                CorrespondanceEquipe.objects.update_or_create(
+                    source=import_stats.source, nom_externe=nom, defaults={"equipe_id": equipe_id}
+                )
+            messages.success(request, "Correspondance des équipes enregistrée.")
+            return redirect(request.path)
+
+        # action « confirmer » : étape Charger
+        try:
+            import_stats.appliquer(request.user)
+        except ValidationError as erreur:
+            for message in erreur.messages:
+                messages.error(request, message)
+            return redirect(request.path)
+        messages.success(request, "Import confirmé : les statistiques du match sont enregistrées.")
+        return redirect(import_stats.match.get_absolute_url() + "?onglet=statistiques")
+
+
+class ImportAbandonView(GestionRequiseMixin, View):
+    """Supprime un brouillon (rien n'a encore été écrit dans les statistiques)."""
+
+    def post(self, request, pk):
+        import_stats = get_object_or_404(ImportStatistiques, pk=pk, statut=ImportStatistiques.Statut.BROUILLON)
+        match = import_stats.match
+        import_stats.delete()
+        messages.info(request, "Import abandonné : aucune statistique n'a été modifiée.")
+        return redirect(match.get_absolute_url() + "?onglet=statistiques")
+
+
+class ImportAnnulerView(GestionRequiseMixin, View):
+    """Annule un import appliqué : les statistiques reviennent à leur état d'avant."""
+
+    def post(self, request, pk):
+        import_stats = get_object_or_404(ImportStatistiques, pk=pk)
+        if not import_stats.peut_etre_annule_par(request.user):
+            raise PermissionDenied("Seuls l'auteur ou un Admin peuvent annuler le dernier import d'un match non validé.")
+        import_stats.annuler(request.user)
+        messages.success(request, "Import annulé : les statistiques sont revenues à leur état précédent.")
+        return redirect("competitionApp:import_detail", pk=import_stats.pk)
+
+
+class DonneesView(ConnexionRequiseMixin, TemplateView):
+    """Page « Données » : export CSV (tout le monde) et journal des imports (Staff / Admin)."""
+
+    template_name = "competitionApp/donnees.html"
+    menu_actif = "donnees"
+    NOMBRE_IMPORTS = 50
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["form_export"] = ExportForm()
+        context["nb_matchs_exportables"] = exportation.matchs_a_exporter().count()
+        context["colonnes_export"] = exportation.ENTETES
+        if context["peut_gerer"]:
+            context["imports"] = ImportStatistiques.objects.exclude(
+                statut=ImportStatistiques.Statut.BROUILLON
+            ).select_related("match__equipe_domicile", "match__equipe_exterieur", "auteur")[: self.NOMBRE_IMPORTS]
+            context["brouillons"] = ImportStatistiques.objects.filter(
+                statut=ImportStatistiques.Statut.BROUILLON, auteur=self.request.user
+            ).select_related("match__equipe_domicile", "match__equipe_exterieur")
+        return context
+
+
+class ExportCsvView(ConnexionRequiseMixin, View):
+    """Export des statistiques des matchs validés (tout utilisateur connecté)."""
+
+    def get(self, request):
+        form = ExportForm(request.GET)
+        if not form.is_valid():
+            messages.error(request, "Filtres d'export invalides.")
+            return redirect("competitionApp:donnees")
+        competition, saison = form.cleaned_data["competition"], form.cleaned_data["saison"]
+        matchs = exportation.matchs_a_exporter(competition, saison)
+        texte = exportation.ecrire_csv(exportation.lignes_export(matchs))
+
+        morceaux = ["statistiques"]
+        if competition:
+            morceaux.append(f"competition{competition.pk}")
+        if saison:
+            morceaux.append(libelle_saison(saison))
+        reponse = HttpResponse(texte.encode("utf-8-sig"), content_type="text/csv; charset=utf-8")
+        reponse["Content-Disposition"] = f'attachment; filename="{"_".join(morceaux)}.csv"'
+        return reponse
+
+
+class ModeleCsvView(ConnexionRequiseMixin, View):
+    """Télécharge le modèle CSV (UTF-8 avec BOM pour qu'Excel affiche bien les accents)."""
+
+    def get(self, request):
+        reponse = HttpResponse(importation.modele_csv().encode("utf-8-sig"), content_type="text/csv; charset=utf-8")
+        reponse["Content-Disposition"] = 'attachment; filename="modele_statistiques.csv"'
+        return reponse

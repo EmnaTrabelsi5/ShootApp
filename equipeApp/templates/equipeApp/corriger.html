@@ -1,0 +1,237 @@
+{% extends "base.html" %}
+{% load static footlab %}
+
+{% block title %}Remplacer {{ equipe.nom }} • Alerte IA • YALLA{% endblock %}
+{% block nav_equipes %}active{% endblock %}
+
+{% block extra_css %}
+  <link rel="stylesheet" href="{% static 'css/entraineurs.css' %}?v=2.0">
+  <link rel="stylesheet" href="{% static 'css/equipes.css' %}?v=4.5">
+{% endblock %}
+
+{% block content %}
+<div style="max-width: 820px; margin: 0 auto 20px;">
+  <a href="{{ retour_url }}" class="btn btn-ghost" style="display: inline-flex; align-items: center; gap: 8px; font-weight: 700; font-size: 13.5px;">
+    {% icon "arrow-left" %} <span>Retour à l'alerte</span>
+  </a>
+</div>
+
+<div class="form-card eq-form">
+  <header style="margin-bottom: 18px;">
+    <p class="eyebrow" style="margin-bottom: 6px;">Remplacement ciblé · Alerte IA</p>
+    <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;">
+      <h1 style="font-family: var(--display); font-weight: 800; font-size: 34px; text-transform: uppercase; line-height: 1; margin: 0;">
+        {{ alerte.titre|default:"Remplacer pour cette alerte" }}
+      </h1>
+      <div class="eq-corriger-team-pill">
+        {% if equipe.logo %}
+          <span class="eq-team-mini-logo" style="background-color: #fff; background-image: url('{{ equipe.logo.url }}');"></span>
+        {% else %}
+          <span class="eq-team-mini-logo">{{ equipe.initiales }}</span>
+        {% endif %}
+        <span>{{ equipe.nom }} · {{ equipe.ville }}</span>
+      </div>
+    </div>
+  </header>
+
+  {% if alerte %}
+  <div class="eq-corriger-context">
+    <div class="eq-corriger-context-head">
+      <span class="eq-alerte-prio-pill {% if alerte.priorite == 'CRITIQUE' %}is-critique{% else %}is-moyenne{% endif %}">
+        {{ alerte.priorite_label }}
+      </span>
+      <span class="eq-corriger-scope-badge">Remplacement ciblé · Aucun titulaire sain ne peut être retiré</span>
+    </div>
+    <p class="eq-corriger-diag">{{ alerte.diagnostic }}</p>
+    {% if alerte.recommandations %}
+      <div class="eq-corriger-recos">
+        <strong>Recommandations IA :</strong>
+        <ul>
+          {% for r in alerte.recommandations %}
+            <li>
+              <b>{{ r.titre }}</b>
+              {% if r.score %}<span class="eq-reco-tag">Compatibilité {{ r.score }}%</span>{% endif %}
+              <span>— {{ r.detail }}</span>
+            </li>
+          {% endfor %}
+        </ul>
+      </div>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  <form method="post" novalidate id="eq-corriger-form">
+    {% csrf_token %}
+    <input type="hidden" name="retour" value="{{ retour_param }}">
+    <input type="hidden" name="alerte_id" value="{{ alerte_id }}">
+
+    {% if cfg.champ_mode == "president" %}
+      <h2 class="form-section-title" style="margin-top: 22px;">{{ cfg.titre_cible }}</h2>
+      <p style="color: var(--muted); font-size: 13.5px; margin: 0 0 14px;">{{ cfg.aide_cible }}</p>
+      <div>
+        <label class="form-label" for="id_corriger_president">Président <span class="req">*</span></label>
+        <div class="eq-select-wrap">
+          <select name="president" id="id_corriger_president">
+            <option value="">— Sélectionner un président —</option>
+            {% for p in cfg.presidents %}
+              <option value="{{ p.pk }}" {% if selected_pk == p.pk %}selected{% endif %}>
+                {{ p.prenom }} {{ p.nom }}{% if p.equipes.count == 0 %} (Libre){% endif %}
+              </option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+    {% elif cfg.champ_mode == "entraineur" %}
+      <h2 class="form-section-title" style="margin-top: 22px;">{{ cfg.titre_cible }}</h2>
+      <p style="color: var(--muted); font-size: 13.5px; margin: 0 0 14px;">{{ cfg.aide_cible }}</p>
+      <div>
+        <label class="form-label" for="id_corriger_entraineur">Entraîneur <span class="req">*</span></label>
+        <div class="eq-select-wrap">
+          <select name="entraineur" id="id_corriger_entraineur">
+            <option value="">— Sélectionner un entraîneur —</option>
+            {% for e in cfg.entraineurs %}
+              <option value="{{ e.pk }}" {% if selected_pk == e.pk %}selected{% endif %}>
+                {{ e.prenom }} {{ e.nom }}{% if not e.equipe %} (Libre){% endif %}
+              </option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+    {% elif cfg.champ_mode == "encadrement" %}
+      <h2 class="form-section-title" style="margin-top: 22px;">{{ cfg.titre_cible }}</h2>
+      <p style="color: var(--muted); font-size: 13.5px; margin: 0 0 14px;">{{ cfg.aide_cible }}</p>
+      <div class="form-grid-2">
+        {% if cfg.show_staff %}
+        <div>
+          <label class="form-label">Staff technique <span class="req">*</span></label>
+          <div class="eq-dropdown" id="dropdown-corriger-staff" data-placeholder="— Sélectionner le staff —">
+            <div class="eq-dropdown-trigger-wrap">
+              <button type="button" class="eq-dropdown-trigger" aria-expanded="false">
+                <span class="eq-dropdown-label">— Sélectionner le staff —</span>
+                <span class="eq-dropdown-caret" aria-hidden="true">▼</span>
+              </button>
+            </div>
+            <div class="eq-dropdown-menu" role="listbox" aria-multiselectable="true" hidden>
+              {% for s in cfg.staff_list %}
+                <label class="eq-dropdown-item">
+                  <input type="checkbox" name="staff" value="{{ s.pk }}" {% if s.pk|stringformat:"s" in selected_staff %}checked{% endif %}>
+                  <span>{{ s.prenom }} {{ s.nom }}</span>
+                </label>
+              {% endfor %}
+            </div>
+          </div>
+        </div>
+        {% endif %}
+
+        {% if cfg.show_scouts %}
+        <div>
+          <label class="form-label">Scouts <span class="req">*</span></label>
+          <div class="eq-dropdown" id="dropdown-corriger-scouts" data-placeholder="— Sélectionner les scouts —">
+            <div class="eq-dropdown-trigger-wrap">
+              <button type="button" class="eq-dropdown-trigger" aria-expanded="false">
+                <span class="eq-dropdown-label">— Sélectionner les scouts —</span>
+                <span class="eq-dropdown-caret" aria-hidden="true">▼</span>
+              </button>
+            </div>
+            <div class="eq-dropdown-menu" role="listbox" aria-multiselectable="true" hidden>
+              {% for sc in cfg.scouts_list %}
+                <label class="eq-dropdown-item">
+                  <input type="checkbox" name="scouts" value="{{ sc.pk }}" {% if sc.pk|stringformat:"s" in selected_scouts %}checked{% endif %}>
+                  <span>{{ sc.prenom }} {{ sc.nom }}</span>
+                </label>
+              {% endfor %}
+            </div>
+          </div>
+        </div>
+        {% endif %}
+      </div>
+
+    {% else %}
+      {% if cfg.indisponibles %}
+      <h2 class="form-section-title" style="margin-top: 22px;">1. Joueurs indisponibles dans {{ equipe.nom }}</h2>
+      <p style="color: var(--muted); font-size: 13px; margin: 0 0 12px;">
+        Aperçu en lecture seule des joueurs blessés ou indisponibles constatés pour cette alerte.
+      </p>
+      <div class="eq-indispo-grid">
+        {% for j in cfg.indisponibles %}
+          <div class="eq-indispo-item" aria-readonly="true">
+            <div class="multi-picker-info">
+              <span class="multi-picker-name">
+                {% if j.numero_maillot %}#{{ j.numero_maillot }} · {% endif %}{{ j.prenom }} {{ j.nom }}
+                <span class="eq-indispo-pill">{{ j.get_statut_display }}</span>
+              </span>
+              <small class="multi-picker-sub">{{ j.get_poste_display }} · Indisponible (maintenu dans l'effectif)</small>
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+
+      <h2 class="form-section-title" style="margin-top: 22px;">{{ cfg.titre_cible }}</h2>
+      <p style="color: var(--muted); font-size: 13.5px; margin: 0 0 14px;">{{ cfg.aide_cible }}</p>
+      {% with nb_indispo=cfg.indisponibles|length %}
+      {% with max_remp=cfg.max_remplacants|default:nb_indispo|default:1 %}
+      <div class="multi-picker" id="picker-corriger-joueurs" data-max-select="{{ max_remp }}" data-exact-select="{{ max_remp }}">
+        <div class="multi-picker-head">
+          <div class="multi-picker-search">
+            {% icon "search" %}
+            <input type="text" placeholder="Rechercher un remplaçant disponible…">
+          </div>
+          <span class="multi-picker-count">{% if selected_remplacants %}{{ selected_remplacants|length }}{% elif selected_remplacant %}1{% else %}0{% endif %} / {{ max_remp }} sélectionné ({{ max_remp }} requis)</span>
+        </div>
+        {% if max_remp > 1 %}
+          <p class="eq-picker-limit-msg" hidden role="status">
+            Nombre exact requis : {{ max_remp }} remplaçant(s) (même nombre que les {{ nb_indispo }} joueur(s) indisponible(s)).
+          </p>
+        {% endif %}
+        <div class="multi-picker-grid">
+          {% for j in cfg.remplacants %}
+            <label class="multi-picker-item" data-name="{{ j.prenom }} {{ j.nom }} {{ j.get_poste_display }}">
+              {% if max_remp == 1 %}
+                <input type="radio" name="remplacants" value="{{ j.pk }}" {% if j.pk|stringformat:"s" == selected_remplacant or j.pk|stringformat:"s" in selected_remplacants %}checked{% endif %}>
+              {% else %}
+                <input type="checkbox" name="remplacants" value="{{ j.pk }}" {% if j.pk|stringformat:"s" == selected_remplacant or j.pk|stringformat:"s" in selected_remplacants %}checked{% endif %}>
+              {% endif %}
+              <div class="multi-picker-info">
+                <span class="multi-picker-name">
+                  {% if j.numero_maillot %}#{{ j.numero_maillot }} · {% endif %}{{ j.prenom }} {{ j.nom }}
+                  {% if j.reco_score %}
+                    <span class="eq-reco-tag">Recommandé IA {{ j.reco_score }}%</span>
+                  {% endif %}
+                </span>
+                <small class="multi-picker-sub">
+                  {{ j.get_poste_display }} · {{ j.get_statut_display }}
+                  {% if j.equipe %} · {{ j.equipe.nom }}{% else %} · Libre{% endif %}
+                </small>
+              </div>
+            </label>
+          {% empty %}
+            <p style="grid-column: 1 / -1; color: var(--muted); font-size: 13px; margin: 8px 0;">Aucun joueur disponible en remplacement pour le moment.</p>
+          {% endfor %}
+        </div>
+      </div>
+      {% endwith %}
+      {% endwith %}
+    {% endif %}
+
+    <div class="form-alert eq-nochange-alert" id="eq-nochange-alert" {% if not erreur_aucune_modif %}hidden{% endif %} role="alert">
+      {% icon "alert" %}
+      <span>{{ erreur_aucune_modif|default:"Aucune modification détectée. Sélectionnez un remplaçant disponible ou cliquez sur Annuler." }}</span>
+    </div>
+
+    <div class="form-actions-bar" style="margin-top: 24px;">
+      <a href="{{ retour_url }}" class="btn btn-ghost">Annuler</a>
+      <button type="submit" class="btn btn-primary magnetic">
+        {% icon "check" %}
+        <span>Appliquer le remplacement</span>
+      </button>
+    </div>
+  </form>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/equipes.js' %}?v=4.5" defer></script>
+{% endblock %}

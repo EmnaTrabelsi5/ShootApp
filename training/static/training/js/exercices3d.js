@@ -2,6 +2,7 @@
    Les scénarios viennent de training/exercices.py (json "exercices-data"). */
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/OrbitControls.js";
+import { chargerModeles, creerJoueur } from "./joueur3d.js?v=2";
 
 const overlay = document.getElementById("modal-3d");
 const dataEl = document.getElementById("exercices-data");
@@ -19,11 +20,10 @@ function init() {
 
   const BUT_X = 22, BALL_R = 0.16;
   const COULEURS = {
-    A:  { maillot: 0x16a34a, short: 0xf8fafc, chaussettes: 0x16a34a },
-    B:  { maillot: 0xf97316, short: 0x1e293b, chaussettes: 0x1e293b },
-    GK: { maillot: 0xfacc15, short: 0x111827, chaussettes: 0x111827 },
+    A:  { maillot: 0x16a34a, short: 0xf8fafc, chaussettes: 0x16a34a, bord: 0xffffff },
+    B:  { maillot: 0xf97316, short: 0x1e293b, chaussettes: 0x1e293b, bord: 0xffffff },
+    GK: { maillot: 0xfacc15, short: 0x111827, chaussettes: 0x111827, bord: 0x111827 },
   };
-  const PEAUX = [0xf1c27d, 0xc68642, 0x8d5524, 0xe0ac69, 0x5c3a21];
 
   // ------------------------------------------------------------ scène
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -55,7 +55,7 @@ function init() {
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
   controls.maxPolarAngle = Math.PI / 2 - 0.05;
-  controls.minDistance = 5;
+  controls.minDistance = 2.5;
   controls.maxDistance = 70;
 
   scene.add(new THREE.HemisphereLight(0xdbeafe, 0x14532d, 1.1));
@@ -191,49 +191,6 @@ function init() {
     return m;
   }
 
-  function creerJoueur(equipe, indice) {
-    const c = COULEURS[equipe] || COULEURS.A;
-    const mat = col => new THREE.MeshStandardMaterial({ color: col, roughness: 0.7 });
-    const maillot = mat(c.maillot), short = mat(c.short), chaus = mat(c.chaussettes);
-    const peau = mat(PEAUX[indice % PEAUX.length]), noir = mat(0x111111);
-    const g = new THREE.Group();
-    const cap = (r, l, m) => { const o = new THREE.Mesh(new THREE.CapsuleGeometry(r, l, 4, 10), m); o.castShadow = true; return o; };
-
-    // Jambes (pivot à la hanche)
-    const jambes = [-0.11, 0.11].map(dx => {
-      const pivot = new THREE.Group();
-      pivot.position.set(dx, 0.92, 0);
-      const cuisse = cap(0.085, 0.3, short); cuisse.position.y = -0.2;
-      const mollet = cap(0.07, 0.34, chaus); mollet.position.y = -0.58;
-      const pied = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.07, 0.24), noir);
-      pied.position.set(0, -0.86, 0.05); pied.castShadow = true;
-      pivot.add(cuisse, mollet, pied);
-      g.add(pivot);
-      return pivot;
-    });
-    const torse = cap(0.2, 0.42, maillot); torse.position.y = 1.27; torse.scale.set(1.15, 1, 0.8);
-    g.add(torse);
-    const bras = [-0.29, 0.29].map(dx => {
-      const pivot = new THREE.Group();
-      pivot.position.set(dx, 1.52, 0);
-      const haut = cap(0.065, 0.24, maillot); haut.position.y = -0.17;
-      const avant = cap(0.055, 0.24, equipe === "GK" ? noir : peau); avant.position.y = -0.45;
-      pivot.add(haut, avant);
-      pivot.rotation.z = dx < 0 ? -0.12 : 0.12;
-      g.add(pivot);
-      return pivot;
-    });
-    const cou = cap(0.06, 0.06, peau); cou.position.y = 1.62; g.add(cou);
-    const tete = new THREE.Mesh(new THREE.SphereGeometry(0.14, 16, 12), peau);
-    tete.position.y = 1.8; tete.castShadow = true; g.add(tete);
-    const cheveux = new THREE.Mesh(new THREE.SphereGeometry(0.145, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2.1), noir);
-    cheveux.position.y = 1.82; cheveux.rotation.x = -0.25; g.add(cheveux);
-
-    g.scale.setScalar(1.15);
-    g.userData = { jambes, bras, phase: Math.random() * 6, angle: null, frappe: -1 };
-    return g;
-  }
-
   // ------------------------------------------------------------ interpolation
   function surChemin(chemin, t) {
     if (t <= chemin[0][0]) return { x: chemin[0][1], z: chemin[0][2], vx: 0, vz: 0 };
@@ -280,7 +237,8 @@ function init() {
 
   function viderGroupe() {
     scene.remove(groupeExo);
-    groupeExo.traverse(o => { if (o.geometry) o.geometry.dispose(); });
+    // le corps des joueurs est partagé : on le garde pour l'exercice suivant
+    groupeExo.traverse(o => { if (o.isSkinnedMesh) o.skeleton.dispose(); else o.geometry?.dispose(); });
     groupeExo = new THREE.Group();
     scene.add(groupeExo);
   }
@@ -293,9 +251,11 @@ function init() {
     but.visible = !!sc.but;
     (sc.plots || []).forEach(([x, z]) => groupeExo.add(creerPlot(x, z)));
     acteurs = sc.acteurs.map((a, i) => {
-      const j = creerJoueur(a.equipe, i);
-      groupeExo.add(j);
-      return { def: a, obj: j };
+      const gardien = a.equipe === "GK";
+      const joueur = creerJoueur(COULEURS[a.equipe] || COULEURS.A, i, gardien ? 1 : i + 2, gardien);
+      joueur.groupe.scale.setScalar(1.25);
+      groupeExo.add(joueur.groupe);
+      return { def: a, obj: joueur.groupe, joueur, angle: null };
     });
     ballons = sc.ballons.map(cles => {
       const b = creerBallon();
@@ -330,7 +290,7 @@ function init() {
     document.querySelectorAll("#v3d-tabs button").forEach(b => b.classList.toggle("active", b.dataset.id === id));
 
     temps = 0; pauseFin = 0;
-    acteurs.forEach(a => { a.obj.userData.angle = null; });
+    acteurs.forEach(a => { a.angle = null; });
     ballons.forEach(b => { b.prec = null; });
     camera_(document.querySelector("#v3d-cams .active")?.dataset.cam || "tv", true);
     goalTxt.classList.remove("show"); butAffiche = false;
@@ -342,9 +302,9 @@ function init() {
     const d = exo ? exo.taille : 20;
     const c = cible;
     const pos = {
-      tv: new THREE.Vector3(c.x - d * 0.1, d * 0.5 + 3.5, c.z + d * 0.78 + 3.5),
+      tv: new THREE.Vector3(c.x - d * 0.1, d * 0.36 + 2, c.z + d * 0.7 + 3),
       dessus: new THREE.Vector3(c.x, d * 1.15 + 6, c.z + 0.01),
-      coach: new THREE.Vector3(c.x - d * 0.75 - 3, 4.5 + d * 0.12, c.z + d * 0.12),
+      coach: new THREE.Vector3(c.x - d * 0.48 - 1.6, 2 + d * 0.04, c.z + d * 0.16),
     }[nom];
     camAnim = { de: camera.position.clone(), vers: pos, deC: controls.target.clone(), versC: c.clone(), u: immediat ? 1 : 0 };
     if (immediat) { camera.position.copy(pos); controls.target.copy(c); }
@@ -377,14 +337,14 @@ function init() {
             const d = Math.hypot(a.obj.position.x - dep.x, a.obj.position.z - dep.z);
             if (d < bd) { bd = d; best = a; }
           });
-          if (best) best.obj.userData.frappe = 0;
+          best?.joueur.frapper();
         }
       }));
     }
     // joueurs
     acteurs.forEach(a => {
       const p = surChemin(a.def.chemin, t);
-      const o = a.obj, ud = o.userData;
+      const o = a.obj;
       o.position.set(p.x, 0, p.z);
       const v = Math.hypot(p.vx, p.vz);
       let angleVise;
@@ -392,33 +352,16 @@ function init() {
       else {
         let pb = posBallons[0], bd = Infinity;
         posBallons.forEach(b => { const d = Math.hypot(b.x - p.x, b.z - p.z); if (d < bd) { bd = d; pb = b; } });
-        angleVise = pb && bd > 0.05 ? Math.atan2(pb.x - p.x, pb.z - p.z) : (ud.angle ?? 0);
+        angleVise = pb && bd > 0.05 ? Math.atan2(pb.x - p.x, pb.z - p.z) : (a.angle ?? 0);
       }
-      if (ud.angle === null || dt === 0) ud.angle = angleVise;
+      if (a.angle === null || dt === 0) a.angle = angleVise;
       else {
-        let diff = angleVise - ud.angle;
+        let diff = angleVise - a.angle;
         diff = Math.atan2(Math.sin(diff), Math.cos(diff));
-        ud.angle += diff * Math.min(1, dt * 8);
+        a.angle += diff * Math.min(1, dt * 8);
       }
-      o.rotation.y = ud.angle;
-
-      // course : balancier des bras et des jambes
-      const amp = Math.min(v / 6, 1) * 0.85;
-      ud.phase += dt * (5 + v * 1.6);
-      const s = Math.sin(ud.phase) * amp;
-      ud.jambes[0].rotation.x = s;
-      ud.jambes[1].rotation.x = -s;
-      ud.bras[0].rotation.x = -s * 0.9;
-      ud.bras[1].rotation.x = s * 0.9;
-      o.position.y = Math.abs(Math.cos(ud.phase)) * amp * 0.09;
-      // frappe du pied droit
-      if (ud.frappe >= 0) {
-        ud.frappe += dt / 0.38;
-        if (ud.frappe >= 1) ud.frappe = -1;
-        else ud.jambes[1].rotation.x = -1.3 * Math.sin(Math.PI * ud.frappe) + 0.35 * Math.sin(Math.PI * ud.frappe * 2);
-      }
-      // gardien : bras écartés
-      if (a.def.equipe === "GK") { ud.bras[0].rotation.z = -0.6; ud.bras[1].rotation.z = 0.6; }
+      o.rotation.y = a.angle;
+      a.joueur.animer(dt, v);
     });
     // "BUT !" quand le ballon entre dans le but
     if (sc.but) {
@@ -445,7 +388,7 @@ function init() {
           pauseFin -= dt;
           fade.classList.toggle("on", pauseFin < 0.45);
           if (pauseFin <= 0) {
-            temps = 0; acteurs.forEach(a => { a.obj.userData.angle = null; });
+            temps = 0; acteurs.forEach(a => { a.angle = null; });
             ballons.forEach(b => { b.prec = null; });
             poser(0, 0);
             setTimeout(() => fade.classList.remove("on"), 60);
@@ -510,7 +453,7 @@ function init() {
     document.querySelectorAll("#v3d-cams button").forEach(b => b.classList.toggle("active", b.dataset.cam === "tv"));
     charger(liste.includes(depart) ? depart : liste[0]);
     setPause(false);
-    $("v3d-loading").hidden = true;
+    chargerModeles().finally(() => { $("v3d-loading").hidden = true; });
     cancelAnimationFrame(raf);
     raf = requestAnimationFrame(boucle);
   }
@@ -529,7 +472,7 @@ function init() {
   playBtn.addEventListener("click", () => setPause(!enPause));
   $("v3d-replay").addEventListener("click", () => {
     temps = 0; pauseFin = 0; fade.classList.remove("on");
-    acteurs.forEach(a => { a.obj.userData.angle = null; });
+    acteurs.forEach(a => { a.angle = null; });
     ballons.forEach(b => { b.prec = null; });
     poser(0, 0); setPause(false);
   });

@@ -7,7 +7,7 @@
 {% block nav_entraineur %}active{% endblock %}
 
 {% block extra_css %}
-  <link rel="stylesheet" href="{% static 'css/entraineurs.css' %}?v=1.1">
+  <link rel="stylesheet" href="{% static 'css/entraineurs.css' %}?v=3.1">
 {% endblock %}
 
 {% block content %}
@@ -32,6 +32,19 @@
       {% endif %}
     </p>
   </header>
+
+  {% if prerempli or rattachement_auto %}
+    <div class="coach-prefill">
+      <span class="coach-prefill-ic">{% icon "check" %}</span>
+      <div>
+        {% if prerempli %}<strong>Formulaire pré-rempli depuis une recommandation</strong>{% else %}<strong>Nouveau membre du staff</strong>{% endif %}
+        <p>
+          {% if prerempli %}Le type, la fonction et la spécialité recommandés sont déjà sélectionnés : complétez l'identité et le mot de passe.{% endif %}
+          {% if rattachement_auto %}Le profil sera automatiquement rattaché à votre staff ({{ rattachement_auto.prenom }} {{ rattachement_auto.nom }}).{% endif %}
+        </p>
+      </div>
+    </div>
+  {% endif %}
 
   {% if form.non_field_errors %}
     <div class="form-alert" style="margin-bottom: 20px;">
@@ -136,6 +149,7 @@
         </div>
         {% if form.specialite.errors %}<span class="form-error">{{ form.specialite.errors.0 }}</span>{% endif %}
       </div>
+      {% if form.fields.equipe %}
       <div>
         <label class="form-label" for="id_equipe">Équipe assignée (1 coach par équipe)</label>
         <div class="input-wrap">
@@ -144,7 +158,21 @@
         <span class="form-help">Seules les équipes libres sans entraîneur sont sélectionnables.</span>
         {% if form.equipe.errors %}<span class="form-error">{{ form.equipe.errors.0 }}</span>{% endif %}
       </div>
+      {% endif %}
     </div>
+
+    {% if form.fields.staff_de %}
+    <div class="field-group">
+      <div>
+        <label class="form-label" for="id_staff_de">Rattaché au staff de</label>
+        <div class="input-wrap">
+          {{ form.staff_de }}
+        </div>
+        <span class="form-help">Adjoints et spécialistes : choisissez l'entraîneur principal. Laissez vide pour un profil libre (sans club).</span>
+        {% if form.staff_de.errors %}<span class="form-error">{{ form.staff_de.errors.0 }}</span>{% endif %}
+      </div>
+    </div>
+    {% endif %}
 
     {# =================== 3. MOT DE PASSE ET SÉCURITÉ =================== #}
     <h2 class="form-section-title">3. Accès &amp; Sécurité du Compte</h2>

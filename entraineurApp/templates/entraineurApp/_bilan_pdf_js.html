@@ -1,0 +1,64 @@
+{# Export PDF côté client : html2canvas@1.4.1 + jsPDF@2.5.1 chargés à la demande (cdnjs). #}
+<div class="bilan-veil" id="bilan-veil" hidden><span>Génération du bilan PDF…</span></div>
+<script>
+(() => {
+  const SRC = [
+    "https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js",
+    "https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js",
+  ];
+  const charger = (src) => new Promise((ok, ko) => {
+    if (document.querySelector(`script[src="${src}"]`)) return ok();
+    const s = document.createElement("script");
+    s.src = src; s.onload = ok; s.onerror = () => ko(new Error(src));
+    document.head.appendChild(s);
+  });
+
+  async function exporter(btn) {
+    const rapport = document.getElementById(btn.dataset.bilanExport);
+    if (!rapport) return;
+    const veil = document.getElementById("bilan-veil");
+    const scroll = window.scrollY;
+    btn.disabled = true;
+    if (veil) veil.hidden = false;
+    try {
+      await Promise.all(SRC.map(charger));
+      window.scrollTo(0, 0);
+      rapport.hidden = false;
+      rapport.classList.add("is-capture");
+      const canvas = await window.html2canvas(rapport, {
+        scale: 2, useCORS: true, backgroundColor: "#f3f7f1", scrollX: 0, scrollY: 0,
+        windowWidth: Math.max(document.documentElement.clientWidth, 1100),
+      });
+      const { jsPDF } = window.jspdf;
+      const pdf = new jsPDF({ orientation: "p", unit: "mm", format: "a4" });
+      const pageL = 210, pageH = 297;
+      const imgH = canvas.height * pageL / canvas.width;
+      const img = canvas.toDataURL("image/png");
+      let reste = imgH, pos = 0;
+      pdf.addImage(img, "PNG", 0, pos, pageL, imgH);
+      reste -= pageH;
+      while (reste > 0) {
+        pos -= pageH;
+        pdf.addPage();
+        pdf.addImage(img, "PNG", 0, pos, pageL, imgH);
+        reste -= pageH;
+      }
+      pdf.save(rapport.dataset.fichier || "bilan-entraineur.pdf");
+    } catch (e) {
+      console.error(e);
+      alert("Export PDF impossible : vérifiez votre connexion internet (bibliothèques html2canvas / jsPDF).");
+    } finally {
+      rapport.classList.remove("is-capture");
+      rapport.hidden = true;
+      if (veil) veil.hidden = true;
+      window.scrollTo(0, scroll);
+      btn.disabled = false;
+    }
+  }
+
+  document.addEventListener("click", (ev) => {
+    const btn = ev.target.closest("[data-bilan-export]");
+    if (btn) exporter(btn);
+  });
+})();
+</script>

@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% load static footlab %}
+
+{% block title %}Messages • YALLA{% endblock %}
+{% block nav_messages %}active{% endblock %}
+{% block nav_joueurs_current %}{% endblock %}
+{% block body_class %}page-simple page-messagerie{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/messagerie.css' %}">{% endblock %}
+
+{% block content %}
+<section class="msg" data-msg>
+  {% csrf_token %}
+
+  {# ---------- Colonne gauche : conversations ---------- #}
+  <aside class="msg-liste" aria-label="Conversations">
+    <header class="msg-liste-tete">
+      <div>
+        <p class="eyebrow">Messagerie du club</p>
+        <h1>Messages</h1>
+      </div>
+      <button type="button" class="msg-rond msg-rond-plein" data-action="nouveau" title="Nouveau message" aria-label="Nouveau message">
+        {% icon "pencil" %}
+      </button>
+    </header>
+
+    <label class="msg-recherche">
+      {% icon "search" %}
+      <input type="search" placeholder="Rechercher une discussion" autocomplete="off" data-recherche aria-label="Rechercher une discussion">
+    </label>
+
+    <div class="msg-enligne" data-enligne hidden>
+      <p class="msg-sous-titre">En ligne maintenant</p>
+      <div class="msg-enligne-rang" data-enligne-rang></div>
+    </div>
+
+    <p class="msg-sous-titre msg-sous-titre-convs">Discussions</p>
+    <div class="msg-convs" data-convs role="list">
+      <div class="msg-chargement"><span></span><span></span><span></span></div>
+    </div>
+  </aside>
+
+  {# ---------- Colonne droite : discussion ---------- #}
+  <div class="msg-fil" data-fil>
+    <div class="msg-accueil" data-accueil>
+      <div class="msg-accueil-ic">{% icon "message" 54 %}</div>
+      <h2>Tes messages</h2>
+      <p>Écris en privé à un coéquipier, au staff, aux scouts ou au président, ou crée un groupe.</p>
+      <button type="button" class="btn btn-primary" data-action="nouveau"><span class="btn-ic">{% icon "pencil" %}</span>Envoyer un message</button>
+    </div>
+
+    <div class="msg-discussion" data-discussion hidden>
+      <header class="msg-fil-tete">
+        <button type="button" class="msg-rond msg-retour" data-action="retour" aria-label="Retour aux conversations">{% icon "arrow-left" %}</button>
+        <div class="msg-fil-av" data-tete-avatar></div>
+        <div class="msg-fil-id">
+          <b data-tete-titre></b>
+          <small data-tete-statut></small>
+        </div>
+        <div class="msg-fil-actions">
+          <button type="button" class="msg-rond" data-action="sourdine" title="Mettre en sourdine" aria-pressed="false">
+            <svg class="lucide ic-cloche" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+            <svg class="lucide ic-cloche-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.7 3A6 6 0 0 1 18 8a21.3 21.3 0 0 0 .6 5"/><path d="M17 17H3s3-2 3-9a4.67 4.67 0 0 1 .3-1.7"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/><path d="m2 2 20 20"/></svg>
+          </button>
+          <button type="button" class="msg-rond" data-action="infos" title="Membres de la discussion" aria-expanded="false">
+            <svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <div class="msg-infos" data-infos hidden></div>
+
+      <div class="msg-scroll" data-scroll>
+        <button type="button" class="msg-plus" data-action="plus" hidden>Afficher les messages précédents</button>
+        <div class="msg-flux" data-flux aria-live="polite"></div>
+        <div class="msg-ecrit" data-ecrit hidden>
+          <span class="msg-points"><i></i><i></i><i></i></span><span data-ecrit-txt></span>
+        </div>
+      </div>
+
+      <form class="msg-saisie" data-saisie autocomplete="off">
+        <div class="msg-reponse" data-reponse hidden>
+          <div><small data-reponse-titre></small><p data-reponse-txt></p></div>
+          <button type="button" class="msg-rond msg-rond-petit" data-action="annuler-reponse" aria-label="Annuler la réponse">{% icon "x" %}</button>
+        </div>
+        <div class="msg-piece" data-piece hidden>
+          <span class="msg-piece-apercu" data-piece-apercu></span>
+          <span class="msg-piece-nom" data-piece-nom></span>
+          <button type="button" class="msg-rond msg-rond-petit" data-action="retirer-piece" aria-label="Retirer la pièce jointe">{% icon "x" %}</button>
+        </div>
+        <div class="msg-saisie-rang">
+          <button type="button" class="msg-rond" data-action="emoji" title="Emoji" aria-label="Choisir un emoji">
+            <svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" x2="9.01" y1="9" y2="9"/><line x1="15" x2="15.01" y1="9" y2="9"/></svg>
+          </button>
+          <textarea rows="1" placeholder="Écris un message…" maxlength="4000" data-texte aria-label="Message"></textarea>
+          <label class="msg-rond" title="Joindre une image ou un fichier">
+            <svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+            <input type="file" data-fichier hidden>
+          </label>
+          <button type="submit" class="msg-envoyer" data-envoyer disabled aria-label="Envoyer">
+            <svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.54 21.69a.5.5 0 0 0 .93-.02l6.5-19a.5.5 0 0 0-.64-.64l-19 6.5a.5.5 0 0 0-.02.93l7.93 3.18a2 2 0 0 1 1.11 1.11z"/><path d="m21.85 2.15-10.94 10.93"/></svg>
+          </button>
+        </div>
+        <div class="msg-emojis" data-emojis hidden></div>
+        <p class="msg-aide">Entrée pour envoyer · Maj + Entrée pour aller à la ligne</p>
+      </form>
+    </div>
+  </div>
+</section>
+
+{# ---------- Popup « Nouveau message » ---------- #}
+<dialog class="msg-dialog" data-dialog aria-labelledby="msg-dialog-titre">
+  <div class="msg-dialog-boite">
+    <header>
+      <h2 id="msg-dialog-titre">Nouveau message</h2>
+      <button type="button" class="msg-rond" data-action="fermer-dialog" aria-label="Fermer">{% icon "x" %}</button>
+    </header>
+    <div class="msg-dialog-a">
+      <span>À :</span>
+      <div class="msg-choisis" data-choisis></div>
+      <input type="search" placeholder="Nom ou rôle (joueur, staff, scout…)" data-dialog-q aria-label="Rechercher une personne">
+    </div>
+    <label class="msg-dialog-nom" data-dialog-nom-bloc hidden>
+      <span>Nom du groupe</span>
+      <input type="text" maxlength="80" placeholder="Ex. Staff technique" data-dialog-nom>
+    </label>
+    <div class="msg-dialog-liste" data-dialog-liste role="listbox" aria-multiselectable="true"></div>
+    <footer>
+      <button type="button" class="btn btn-primary" data-dialog-ok disabled>Discuter</button>
+    </footer>
+  </div>
+</dialog>
+
+{{ config_messagerie|json_script:"config-messagerie" }}
+{% endblock %}
+
+{% block extra_js %}<script src="{% static 'js/messagerie.js' %}"></script>{% endblock %}

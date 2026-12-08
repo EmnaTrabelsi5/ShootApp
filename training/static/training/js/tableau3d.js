@@ -3,6 +3,7 @@
    Rien n'est enregistré ici, l'enregistrement reste géré par tableau.js. */
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/OrbitControls.js";
+import { creerJoueur as creerFootballeur } from "./joueur3d.js?v=2";
 
 const pitch = document.getElementById("pitch");
 const zone3d = document.getElementById("t3d");
@@ -128,10 +129,7 @@ function init() {
   }
 
   // ------------------------------------------------------------ joueurs
-  const PEAUX = [0xf1c27d, 0xc68642, 0x8d5524, 0xe0ac69, 0x5c3a21];
-  const mat = col => new THREE.MeshStandardMaterial({ color: col, roughness: 0.7 });
-
-  // Pastille du numéro (mêmes couleurs que les ronds du tableau 2D)
+  // Pastille du numéro (mêmes couleurs que les maillots du tableau 2D)
   function pastille(numero, fond, bord, texte) {
     const c = document.createElement("canvas");
     c.width = c.height = 128;
@@ -153,51 +151,33 @@ function init() {
 
   function creerJoueur(el, i) {
     const gardien = el.classList.contains("gk");
-    const rouge = el.classList.contains("p-red"), vert = el.classList.contains("p-green");
-    const maillot = mat(gardien ? 0x111827 : 0x16a34a);
-    const short = mat(gardien ? 0x111827 : 0xf8fafc);
-    const chaus = mat(gardien ? 0xfacc15 : 0x16a34a);
-    const peau = mat(PEAUX[i % PEAUX.length]), noir = mat(0x111111);
-    const g = new THREE.Group();
-    const cap = (r, l, m) => { const o = new THREE.Mesh(new THREE.CapsuleGeometry(r, l, 4, 10), m); o.castShadow = true; return o; };
-    [-0.11, 0.11].forEach(dx => {
-      const cuisse = cap(0.085, 0.3, short); cuisse.position.set(dx, 0.72, 0);
-      const mollet = cap(0.07, 0.34, chaus); mollet.position.set(dx, 0.34, 0);
-      const pied = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.07, 0.24), noir);
-      pied.position.set(dx, 0.06, 0.05); pied.castShadow = true;
-      g.add(cuisse, mollet, pied);
-    });
-    const torse = cap(0.2, 0.42, maillot); torse.position.y = 1.27; torse.scale.set(1.15, 1, 0.8); g.add(torse);
-    [-0.31, 0.31].forEach(dx => {
-      const bras = cap(0.06, 0.48, maillot); bras.position.set(dx, 1.25, 0); bras.rotation.z = dx < 0 ? -0.12 : 0.12; g.add(bras);
-    });
-    const tete = new THREE.Mesh(new THREE.SphereGeometry(0.14, 16, 12), peau);
-    tete.position.y = 1.78; tete.castShadow = true; g.add(tete);
-    const cheveux = new THREE.Mesh(new THREE.SphereGeometry(0.145, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2.1), noir);
-    cheveux.position.y = 1.8; cheveux.rotation.x = -0.25; g.add(cheveux);
+    const convoque = !!el.dataset.nom;           // mêmes couleurs que les maillots du tableau 2D
+    const tenue = gardien ? { maillot: 0x111827, short: 0x111827, chaussettes: 0xfacc15, bord: 0xfacc15 }
+      : { maillot: convoque ? 0xfacc15 : 0xf8fafc, short: 0xf8fafc, chaussettes: 0x16a34a, bord: 0x16a34a };
+    const numero = el.dataset.num || el.textContent.trim();
+    const joueur = creerFootballeur(tenue, i, numero, gardien), g = joueur.groupe;
 
     const corps = new THREE.Group();
     corps.add(g);
     g.scale.setScalar(2.4);                 // plus grands que nature pour rester lisibles de loin
     g.rotation.y = Math.PI / 2;             // l'équipe attaque vers la droite (+x)
 
-    const bord = rouge ? "#dc2626" : vert ? "#22c55e" : gardien ? "#111827" : "#ffffff";
-    const fond = gardien ? "#111827" : vert ? "#22c55e" : "#ffffff";
-    const texte = gardien || vert ? "#ffffff" : rouge ? "#dc2626" : "#0f172a";
-    const num = pastille(el.dataset.num || el.textContent.trim(), fond, bord, texte);
-    num.position.y = 6;
+    const fond = gardien ? "#0f172a" : convoque ? "#facc15" : "#ffffff";
+    const texte = gardien ? "#facc15" : "#0f172a";
+    const num = pastille(numero, fond, "#ffffff", texte);
+    num.position.y = 6.9;
     corps.add(num);
     if (el.dataset.nom) {                    // nom du joueur convoqué sous la pastille
       const nom = etiquette(el.dataset.nom, "rgba(15,33,24,.85)", "#ffffff", 6.5);
-      nom.position.y = 4.4;
+      nom.position.y = 5.1;
       corps.add(nom);
     }
 
     const ombreRond = new THREE.Mesh(new THREE.CircleGeometry(1.3, 24),
-      new THREE.MeshBasicMaterial({ color: bord, transparent: true, opacity: rouge || vert ? 0.55 : 0.25 }));
+      new THREE.MeshBasicMaterial({ color: fond, transparent: true, opacity: 0.25 }));
     ombreRond.rotation.x = -Math.PI / 2; ombreRond.position.y = 0.02;
     corps.add(ombreRond);
-    corps.userData.phase = i * 0.7;
+    corps.userData.joueur = joueur;
     return corps;
   }
 
@@ -243,8 +223,8 @@ function init() {
   }
 
   // Un objet 3D par élément déplaçable du tableau 2D
-  const elements = [...pitch.querySelectorAll("[data-drag]")];
-  const objets = elements.map((el, i) => {
+  let objets = [];
+  const creerObjets = () => [...pitch.querySelectorAll("[data-drag]")].map((el, i) => {
     const o = el.dataset.drag === "zone" ? creerZone() : creerJoueur(el, i);
     scene.add(o);
     return { el, o, cible: new THREE.Vector3() };
@@ -304,7 +284,7 @@ function init() {
         o.userData.anneau.scale.set(s, s, 1);
         o.userData.disque.material.opacity = 0.14 + Math.sin(t * 2.4) * 0.06;
       } else if (!enMouvementReduit) {
-        o.children[0].position.y = Math.abs(Math.sin(t * 3 + o.userData.phase)) * 0.06; // petit trottinement sur place
+        o.userData.joueur.animer(dt, 0);
       }
     });
     if (anim) {
@@ -329,6 +309,7 @@ function init() {
     actif = en3d;
     if (en3d) {
       taille();
+      if (!dejaOuvert) objets = creerObjets();
       lirePositions(true);
       if (!dejaOuvert) { allerVers("tribune", true); dejaOuvert = true; }
       horloge.getDelta();

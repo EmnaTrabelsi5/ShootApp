@@ -6,7 +6,7 @@
 
 {% block extra_css %}
   <link rel="stylesheet" href="{% static 'css/entraineurs.css' %}?v=2.0">
-  <link rel="stylesheet" href="{% static 'css/equipes.css' %}?v=2.1">
+  <link rel="stylesheet" href="{% static 'css/equipes.css' %}?v=5.5">
 {% endblock %}
 
 {% block content %}
@@ -14,48 +14,155 @@
   {# =================== HERO & STATISTIQUES (STYLE MATCHS) =================== #}
   <section class="hero" id="hero-equipes">
     <div class="hero-copy">
-      <p class="eyebrow"><span class="live-dot"></span>Administration · Saison {{ saison }}</p>
+      <p class="eyebrow"><span class="live-dot"></span>{% if peut_gerer %}Administration{% else %}Présidence · Consultation{% endif %} · Saison {{ saison }}</p>
       <h1 class="hero-title" data-split>Les équipes<br><span class="hero-title-2">du club</span></h1>
-      <p class="hero-sub">Gestion complète des équipes, de leur encadrement technique et de leur effectif de joueurs.</p>
+      <p class="hero-sub">
+        {% if peut_gerer %}
+          Gestion complète des équipes, de leur encadrement technique et de leur effectif de joueurs.
+        {% else %}
+          Consultation en lecture seule des équipes du club, de leur encadrement et de leur analyse IA.
+        {% endif %}
+      </p>
       <div class="hero-actions">
-        <a class="btn btn-primary magnetic" href="{% url 'equipes:creer' %}">
-          <span class="btn-ic">{% icon "plus" %}</span><span>Créer une équipe</span>
-        </a>
+        {% if peut_analyser %}
+          <button type="button" class="btn-eq-shield-switch magnetic" id="btn-equipes-vue" data-ia-hide title="Afficher les équipes" aria-label="Afficher les équipes">
+            {% icon "shield" %}
+          </button>
+        {% endif %}
+        {% if peut_gerer %}
+          <a class="btn btn-primary magnetic" href="{% url 'equipes:creer' %}">
+            <span class="btn-ic">{% icon "plus" %}</span><span>Créer une équipe</span>
+          </a>
+        {% elif est_president %}
+          <a class="btn btn-primary magnetic" href="{% url 'equipes:mon_equipe' %}">
+            <span class="btn-ic">{% icon "shield" %}</span><span>{{ mon_equipe_label }}</span>
+          </a>
+        {% endif %}
+        {% if peut_analyser %}
+          <button type="button" class="btn btn-ia magnetic" id="btn-analyser-equipes" data-analyse-url="{% url 'equipes:analyse_ia' %}{% if not peut_gerer %}?mode=liste{% endif %}" data-sw-url="{% url 'equipes:sw_js' %}" data-auto-alertes="{% if peut_gerer %}true{% else %}false{% endif %}">
+            <span class="btn-ic">{% icon "trophy" %}</span><span class="btn-ia-label">Analyser la meilleure équipe</span>
+          </button>
+        {% endif %}
       </div>
     </div>
 
-    <aside class="hero-kpis" aria-label="Statistiques des équipes">
-      <div class="kpi-card">
-        <span class="kpi-label">Équipes</span>
-        <b class="kpi-num">{{ stats.total }}</b>
-        <small class="kpi-sub">enregistrées</small>
+    <aside class="hero-kpis eq-kpi-board" aria-label="Statistiques des équipes">
+      {# Carte 1 : Équipes & Répartition par niveau (Diagramme en barres) #}
+      <div class="kpi-card eq-kpi-card">
+        <div class="eq-kpi-top">
+          <span class="kpi-label">Équipes</span>
+          <span class="eq-kpi-badge">Niveaux</span>
+        </div>
+        <div class="eq-kpi-main-row">
+          <b class="kpi-num">{{ stats.total }}</b>
+          <small class="kpi-sub">enregistrées</small>
+        </div>
+        <div class="eq-kpi-bars" aria-label="Répartition par niveau">
+          {% for niv in stats.niveaux %}
+            <div class="eq-kpi-bar-row">
+              <span class="eq-kpi-bar-lbl">{{ niv.label }}</span>
+              <div class="eq-kpi-bar-track">
+                <div class="eq-kpi-bar-fill is-{{ niv.css }}" style="width: {{ niv.pct }}%;"></div>
+              </div>
+              <strong class="eq-kpi-bar-val">{{ niv.count }}</strong>
+            </div>
+          {% endfor %}
+        </div>
       </div>
-      <div class="kpi-card">
-        <span class="kpi-label">Pays</span>
-        <b class="kpi-num">{{ stats.pays }}</b>
-        <small class="kpi-sub">représentés</small>
+
+      {# Carte 2 : Pays & Villes représentés (Répartition géographique) #}
+      <div class="kpi-card eq-kpi-card">
+        <div class="eq-kpi-top">
+          <span class="kpi-label">Pays</span>
+          <span class="eq-kpi-badge">{{ stats.villes }} ville{{ stats.villes|pluralize }}</span>
+        </div>
+        <div class="eq-kpi-main-row">
+          <b class="kpi-num">{{ stats.pays }}</b>
+          <small class="kpi-sub">représenté{{ stats.pays|pluralize }}</small>
+        </div>
+        <div class="eq-kpi-bars" aria-label="Répartition par pays">
+          {% for ps in stats.pays_stats %}
+            <div class="eq-kpi-bar-row eq-kpi-bar-row--pays">
+              <span class="eq-kpi-bar-lbl" title="{{ ps.nom }}">{{ ps.nom }}</span>
+              <div class="eq-kpi-bar-track">
+                <div class="eq-kpi-bar-fill is-pro" style="width: {{ ps.pct }}%;"></div>
+              </div>
+              <strong class="eq-kpi-bar-val">{{ ps.pct }}%</strong>
+            </div>
+          {% empty %}
+            <small class="kpi-sub">Aucun pays renseigné</small>
+          {% endfor %}
+        </div>
       </div>
-      <div class="kpi-card">
-        <span class="kpi-label">Joueurs</span>
-        <b class="kpi-num">{{ stats.joueurs }}</b>
-        <small class="kpi-sub">affectés à une équipe</small>
+
+      {# Carte 3 : Effectif & Santé (KPI à aiguille SVG) #}
+      <div class="kpi-card eq-kpi-card eq-kpi-gauge-card">
+        <div class="eq-kpi-top">
+          <span class="kpi-label">Effectif &amp; Santé</span>
+          <span class="eq-kpi-badge is-live">{{ stats.taux_dispo }}% prêts</span>
+        </div>
+        <div class="eq-kpi-visual-row">
+          <div class="eq-kpi-gauge-wrap">
+            <svg class="eq-kpi-gauge" viewBox="0 0 120 72" aria-label="Jauge à aiguille disponibilité effectif : {{ stats.taux_dispo }}%">
+              <path class="eq-gauge-track" d="M 16 58 A 44 44 0 0 1 104 58"/>
+              <path class="eq-gauge-seg is-red" d="M 16 58 A 44 44 0 0 1 104 58" stroke-dasharray="53.8 138.2" stroke-dashoffset="0"/>
+              <path class="eq-gauge-seg is-amber" d="M 16 58 A 44 44 0 0 1 104 58" stroke-dasharray="46.9 138.2" stroke-dashoffset="-55.3"/>
+              <path class="eq-gauge-seg is-green" d="M 16 58 A 44 44 0 0 1 104 58" stroke-dasharray="34.5 138.2" stroke-dashoffset="-103.7"/>
+              <g transform="rotate({{ stats.needle_deg }} 60 58)">
+                <polygon class="eq-gauge-needle" points="57.5,58 60,20 62.5,58"/>
+              </g>
+              <circle class="eq-gauge-pivot" cx="60" cy="58" r="5"/>
+              <circle class="eq-gauge-pivot-dot" cx="60" cy="58" r="2"/>
+            </svg>
+            <div class="eq-gauge-val"><b>{{ stats.joueurs }}</b><span>j.</span></div>
+          </div>
+          <ul class="eq-kpi-legend">
+            <li><span class="eq-dot is-dispo"></span><span>Dispo</span><strong>{{ stats.joueurs_dispo }}</strong></li>
+            <li><span class="eq-dot is-blesse"></span><span>Blessés</span><strong>{{ stats.joueurs_blesses }}</strong></li>
+            <li><span class="eq-dot is-dispense"></span><span>Dispensés</span><strong>{{ stats.joueurs_dispenses }}</strong></li>
+          </ul>
+        </div>
+        <small class="kpi-sub">{{ stats.joueurs }} affectés · {{ stats.joueurs_libres }} libres</small>
       </div>
     </aside>
   </section>
 
-  {# =================== BARRE DE RECHERCHE PAR NOM UNIQUEMENT =================== #}
-  <section class="coach-toolbar" aria-label="Recherche par nom">
-    <form class="eq-filters-simple" method="get" action="{% url 'equipes:liste' %}" data-live-search data-target="#equipes-resultats">
+  {# =================== BARRE DE RECHERCHE & FILTRE NIVEAU =================== #}
+  <section class="coach-toolbar" id="equipes-toolbar" aria-label="Recherche et filtrage des équipes">
+    <form class="eq-filters-simple eq-filters-bar" method="get" action="{% url 'equipes:liste' %}" data-live-search data-target="#equipes-resultats">
       <div class="coach-search-box">
         {% icon "search" %}
         <input type="text" name="q" value="{{ q }}" placeholder="Rechercher une équipe par son nom…" autocomplete="off" aria-label="Rechercher par nom d'équipe">
-        {% if filtre_actif %}
-          <a class="clear-search" href="{% url 'equipes:liste' %}" title="Réinitialiser la recherche">{% icon "x" %}</a>
-        {% endif %}
       </div>
-      <noscript><button class="btn btn-primary" type="submit">Rechercher</button></noscript>
+      <div class="eq-filter-box eq-filter-select">
+        {% icon "trophy" %}
+        <select name="niveau" aria-label="Filtrer par niveau d'équipe">
+          <option value="">Tous les niveaux</option>
+          {% for niv in niveaux_filtre %}
+            <option value="{{ niv }}" {% if niveau_selectionne == niv %}selected{% endif %}>{{ niv }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <a class="eq-reset-filters" href="{% url 'equipes:liste' %}" data-reset-filters {% if not filtre_actif %}hidden{% endif %} title="Réinitialiser la recherche et les filtres">
+        {% icon "x" %}<span>Réinitialiser</span>
+      </a>
+      <noscript><button class="btn btn-primary" type="submit">Filtrer</button></noscript>
     </form>
   </section>
+
+  {# =================== PANNEAU ANALYSE IA =================== #}
+  {% if peut_analyser %}
+  <section class="eq-ia-panel" id="eq-ia-panel" hidden aria-live="polite">
+    <div class="eq-ia-loading" id="eq-ia-loading" hidden>
+      <div class="eq-ia-spinner" aria-hidden="true"></div>
+      <div>
+        <strong>Calcul IA en cours…</strong>
+        <p>Analyse des équipes en cours.</p>
+      </div>
+    </div>
+    <div id="eq-ia-results"></div>
+  </section>
+  {% endif %}
 
   {# =================== GRILLE DES ÉQUIPES =================== #}
   <section class="cards-view" id="equipes-resultats" aria-live="polite">
@@ -63,7 +170,17 @@
   </section>
 </div>
 
+{# =================== BOUTON FLOTTANT ALERTES ROUGE & ORANGE (ADMIN UNIQUEMENT SUR /equipes/) =================== #}
+{% if peut_gerer %}
+<button type="button" class="eq-ia-alert-fab" id="eq-ia-alert-fab" hidden aria-label="Ouvrir les alertes et recommandations IA">
+  <span class="eq-ia-fab-ic">{% icon "alert" %}</span>
+  <span class="eq-ia-fab-txt">Alertes</span>
+  <span class="eq-ia-fab-count" id="eq-ia-fab-count">0</span>
+</button>
+{% endif %}
+
 {# =================== MODAL DE CONFIRMATION DE SUPPRESSION (ARRIÈRE-PLAN FLOU) =================== #}
+{% if peut_gerer %}
 <div class="dialog-wrap eq-modal-backdrop" id="eq-delete-modal" hidden role="dialog" aria-modal="true" aria-labelledby="eq-delete-title">
   <div class="dialog eq-delete-dialog">
     <div class="dialog-ic" style="background: rgba(244,63,94,.12); color: var(--red);">{% icon "trash" %}</div>
@@ -79,8 +196,34 @@
     </form>
   </div>
 </div>
+{% endif %}
+
+{# =================== MODAL ALERTES & RECOMMANDATIONS IA (ADMIN UNIQUEMENT SUR /equipes/) =================== #}
+{% if peut_gerer %}
+<div class="dialog-wrap eq-modal-backdrop" id="eq-alerte-modal" hidden role="dialog" aria-modal="true" aria-labelledby="eq-alerte-modal-heading">
+  <div class="dialog eq-alerte-dialog">
+    <button type="button" class="eq-modal-close" data-alerte-close aria-label="Fermer la fenêtre">{% icon "x" %}</button>
+    <div class="eq-alerte-modal-top">
+      <span class="eq-ia-kicker" style="margin-bottom: 4px; display: block;">Notifications &amp; Recommandations IA</span>
+      <h2 id="eq-alerte-modal-heading" class="eq-alerte-modal-title">Alertes intelligentes</h2>
+    </div>
+    <div class="eq-ia-alert-tabs" id="eq-ia-alert-tabs">
+      <button type="button" class="eq-ia-tab-btn is-critique is-active" data-prio-tab="CRITIQUE">
+        Critiques (<span id="eq-tab-crit-count">0</span>) · Sous-encadrée / Fragile
+      </button>
+      <button type="button" class="eq-ia-tab-btn is-moyenne" data-prio-tab="MOYENNE">
+        Moyennes (<span id="eq-tab-moy-count">0</span>) · En progression
+      </button>
+    </div>
+    <div class="eq-alerte-modal-body" id="eq-alerte-modal-list"></div>
+    <div class="dialog-actions eq-alerte-modal-actions">
+      <button type="button" class="btn btn-ghost" data-alerte-close>Fermer</button>
+    </div>
+  </div>
+</div>
+{% endif %}
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'js/equipes.js' %}?v=2.1" defer></script>
+<script src="{% static 'js/equipes.js' %}?v=5.0" defer></script>
 {% endblock %}

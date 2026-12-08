@@ -4,6 +4,7 @@ Crée un planning d'entraînement réaliste pour la démonstration du module Sé
     python manage.py remplir_seances            # ajoute 3 semaines de séances à partir d'aujourd'hui
     python manage.py remplir_seances --vider    # supprime d'abord TOUTES les séances existantes
     python manage.py remplir_seances --semaines 4
+    python manage.py remplir_seances --historique 4   # + 4 semaines PASSÉES (charge réelle pour l'ACWR)
 
 - Joueurs convoqués : les vrais joueurs du module Joueurs (les blessés ne sont jamais convoqués).
 - Matchs : les vrais matchs du module Matchs ; pas de séance un jour de match, décrassage le lendemain.
@@ -109,9 +110,11 @@ class Command(BaseCommand):
     def add_arguments(self, parser):
         parser.add_argument("--semaines", type=int, default=3, help="Nombre de semaines à remplir (défaut : 3).")
         parser.add_argument("--vider", action="store_true", help="Supprime d'abord toutes les séances existantes.")
+        parser.add_argument("--historique", type=int, default=0,
+                            help="Ajoute aussi N semaines de séances passées (pour le calcul de charge / ACWR).")
 
     @transaction.atomic
-    def handle(self, *args, semaines, vider, **options):
+    def handle(self, *args, semaines, vider, historique=0, **options):
         if vider:
             n = Seance.objects.count()
             Seance.objects.all().delete()
@@ -156,6 +159,32 @@ class Command(BaseCommand):
             crees += 1
             jour += timedelta(days=1)
 
+        if historique:
+            self._historique(historique, aujourdhui, joueurs)
+
         self.stdout.write(self.style.SUCCESS(
             f"{crees} séance(s) créée(s) du {aujourdhui:%d/%m} au {fin:%d/%m} "
             f"({ignores} jour(s) de match laissé(s) libres)."))
+
+    def _historique(self, semaines, aujourdhui, joueurs):
+        """Séances passées : la validation « pas de date passée » est contournée (bulk_create)
+        car il s'agit d'un historique de démonstration. La dernière semaine est plus chargée
+        (+25 %) pour faire apparaître un pic de charge."""
+        debut = aujourdhui - timedelta(days=7 * semaines)
+        jours_match = {m.date for m in get_matchs(debut, aujourdhui)}
+        nouvelles = []
+        jour = debut
+        while jour < aujourdhui:
+            modele = SEMAINE[jour.weekday()]
+            type_s, objectif, titre, desc, rpe, debut_h, fin_h, terrain, exos, nb = modele
+            if jour not in jours_match and not Seance.objects.filter(date=jour, titre=titre).exists():
+                if (aujourdhui - jour).days <= 7 and type_s == "ENTRAINEMENT":
+                    rpe = min(10, rpe + 2)                  # semaine précédente plus intense
+                ids = _convoques(joueurs, nb) if nb else []
+                nouvelles.append(Seance(
+                    date=jour, heure_debut=debut_h, heure_fin=fin_h, type_seance=type_s, objectif=objectif,
+                    titre=titre, description=desc, rpe=rpe, nb_joueurs=max(len(ids), 1), terrain=terrain,
+                    joueurs_ids=ids, exercices=exos, materiel=_materiel(exos)))
+            jour += timedelta(days=1)
+        Seance.objects.bulk_create(nouvelles)
+        self.stdout.write(f"{len(nouvelles)} séance(s) passée(s) ajoutée(s) (historique de charge).")

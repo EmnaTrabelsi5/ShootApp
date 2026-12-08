@@ -1,0 +1,175 @@
+{% load static footlab %}<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Créer un compte · YALLA</title>
+  <link rel="icon" href="{% static 'img/yalla-logo.svg' %}">
+  <link rel="stylesheet" href="{% static 'css/connexion.css' %}?v=2.0">
+  <style>
+    /* Choix du rôle en cartes (charte YALLA : #064326 · #0b6b3a · #d4ff3a · #f3f7f1) */
+    .cx-roles-pick { border: 0; padding: 0; margin: 0; min-width: 0; }
+    .cx-roles-pick legend { padding: 0; margin-bottom: 8px; font-size: 14px; font-weight: 600; color: var(--ink-2); }
+    .cx-roles-pick legend small { font-weight: 500; color: var(--muted); }
+    .cx-role-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    .cx-role {
+      --c: #0b6b3a;
+      position: relative; display: flex; align-items: center; gap: 12px; padding: 12px 14px; cursor: pointer;
+      border-radius: 14px; background: var(--surface); border: 1.5px solid var(--line);
+      transition: border-color .2s var(--ease), box-shadow .2s var(--ease), transform .15s var(--ease), background .2s var(--ease);
+    }
+    .cx-role.is-joueur { --c: #f5b800; }
+    .cx-role.is-coach  { --c: #22c55e; }
+    .cx-role.is-staff  { --c: #a855f7; }
+    .cx-role.is-scout  { --c: #3b82f6; }
+    .cx-role input { position: absolute; opacity: 0; pointer-events: none; }
+    .cx-role:hover { border-color: rgba(11,107,58,.45); transform: translateY(-1px); }
+    .cx-role-ic {
+      flex: 0 0 38px; width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center;
+      color: var(--c); background: color-mix(in srgb, var(--c) 14%, transparent);
+      transition: background .2s var(--ease), color .2s var(--ease);
+    }
+    .cx-role-ic svg { width: 19px; height: 19px; stroke-width: 2.1; }
+    .cx-role-txt { display: grid; gap: 1px; min-width: 0; }
+    .cx-role-txt b {
+      font-family: var(--display); font-weight: 800; font-size: 19px; line-height: 1;
+      letter-spacing: .5px; text-transform: uppercase; color: var(--ink);
+    }
+    .cx-role-txt small { font-size: 11.5px; font-weight: 500; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .cx-role-check {
+      position: absolute; top: 8px; right: 8px; width: 20px; height: 20px; border-radius: 50%;
+      display: grid; place-items: center; background: #064326; color: #d4ff3a;
+      opacity: 0; transform: scale(.5); transition: opacity .2s var(--ease), transform .2s var(--ease);
+    }
+    .cx-role-check svg { width: 12px; height: 12px; stroke-width: 3.2; }
+    .cx-role:has(input:checked) {
+      border-color: #064326; background: linear-gradient(135deg, rgba(212,255,58,.32), #fff 70%);
+      box-shadow: 0 10px 24px -14px rgba(6,67,38,.6);
+    }
+    .cx-role:has(input:checked) .cx-role-ic { background: #064326; color: #d4ff3a; }
+    .cx-role:has(input:checked) .cx-role-check { opacity: 1; transform: scale(1); }
+    .cx-role:has(input:focus-visible) { outline: 3px solid var(--green); outline-offset: 2px; }
+    @media (max-width: 420px) { .cx-role-grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body class="cx">
+  <main class="cx-wrap">
+    {# ---------- Photo de Radès ---------- #}
+    <section class="cx-photo" aria-hidden="true">
+      <img src="{% static 'rades/nuit.jpg' %}" alt="">
+      <a class="cx-brand" href="{% url 'accueil' %}" tabindex="-1">
+        <img src="{% static 'img/yalla-logo.svg' %}" alt="" width="44" height="44">
+        <span>YALLA</span>
+      </a>
+      <div class="cx-photo-txt">
+        <p class="cx-slogan">Rejoins le club,<br><b>entre dans le vestiaire.</b></p>
+        <ul class="cx-roles">
+          <li style="--c:#c8102e">Président</li>
+          <li style="--c:#22c55e">Entraîneur</li>
+          <li style="--c:#f5b800">Joueurs</li>
+          <li style="--c:#3b82f6">Scouts</li>
+          <li style="--c:#a855f7">Staff</li>
+        </ul>
+      </div>
+    </section>
+
+    {# ---------- Formulaire d'inscription ---------- #}
+    <section class="cx-panel">
+      <a class="cx-back" href="{% url 'accueil' %}">← Retour à l'accueil</a>
+
+      <div class="cx-card">
+        <p class="cx-kicker">Nouveau membre</p>
+        <h1 class="cx-title">Créer un compte</h1>
+        <p class="cx-sub">Renseigne tes informations pour rejoindre la plateforme.</p>
+
+        {% if form.non_field_errors %}
+        <p class="cx-alert" role="alert">{% icon "shield" %}<span>{{ form.non_field_errors.0 }}</span></p>
+        {% endif %}
+
+        <form method="post" action="{% url 'comptes:inscription' %}" class="cx-form" novalidate>
+          {% csrf_token %}
+
+          <div class="cx-grid-2">
+            <label class="cx-field">
+              <span>{{ form.prenom.label }}</span>
+              <span class="cx-input">{% icon "user" %}{{ form.prenom }}</span>
+              {% if form.prenom.errors %}<span class="cx-field-err">{{ form.prenom.errors.0 }}</span>{% endif %}
+            </label>
+            <label class="cx-field">
+              <span>{{ form.nom.label }}</span>
+              <span class="cx-input">{% icon "user" %}{{ form.nom }}</span>
+              {% if form.nom.errors %}<span class="cx-field-err">{{ form.nom.errors.0 }}</span>{% endif %}
+            </label>
+          </div>
+
+          <label class="cx-field">
+            <span>{{ form.email.label }}</span>
+            <span class="cx-input">{% icon "user" %}{{ form.email }}</span>
+            {% if form.email.errors %}<span class="cx-field-err">{{ form.email.errors.0 }}</span>{% endif %}
+          </label>
+
+          <label class="cx-field">
+            <span>{{ form.telephone.label }}</span>
+            <span class="cx-input">{% icon "phone" %}{{ form.telephone }}</span>
+            {% if form.telephone.errors %}<span class="cx-field-err">{{ form.telephone.errors.0 }}</span>{% endif %}
+          </label>
+
+          {# Choix du rôle : cartes radio (remplace le menu déroulant natif) #}
+          <fieldset class="cx-field cx-roles-pick">
+            <legend>{{ form.role.label }} <small>— choisis ton profil</small></legend>
+            <div class="cx-role-grid">
+              {% for value, label in form.role.field.choices %}
+                <label class="cx-role{% if value == "JOUEUR" %} is-joueur{% elif value == "ENTRAINEUR" %} is-coach{% elif value == "STAFF" %} is-staff{% else %} is-scout{% endif %}">
+                  <input type="radio" name="{{ form.role.html_name }}" value="{{ value }}"
+                    {% if form.role.value == value or not form.role.value and forloop.first %}checked{% endif %}>
+                  <span class="cx-role-ic" aria-hidden="true">
+                    {% if value == "JOUEUR" %}{% icon "shirt" %}{% elif value == "ENTRAINEUR" %}{% icon "clipboard" %}{% elif value == "STAFF" %}{% icon "heart-pulse" %}{% else %}{% icon "binoculars" %}{% endif %}
+                  </span>
+                  <span class="cx-role-txt">
+                    <b>{{ label }}</b>
+                    <small>{% if value == "JOUEUR" %}Vestiaire &amp; séances{% elif value == "ENTRAINEUR" %}Staff &amp; compositions{% elif value == "STAFF" %}Suivi &amp; préparation{% else %}Rapports &amp; recrutement{% endif %}</small>
+                  </span>
+                  <span class="cx-role-check" aria-hidden="true">{% icon "check" %}</span>
+                </label>
+              {% endfor %}
+            </div>
+            {% if form.role.errors %}<span class="cx-field-err">{{ form.role.errors.0 }}</span>{% endif %}
+          </fieldset>
+
+          <label class="cx-field">
+            <span>{{ form.password1.label }}</span>
+            <span class="cx-input">{% icon "lock" %}{{ form.password1 }}</span>
+            {% if form.password1.errors %}<span class="cx-field-err">{{ form.password1.errors.0 }}</span>{% endif %}
+          </label>
+
+          <label class="cx-field">
+            <span>{{ form.password2.label }}</span>
+            <span class="cx-input">{% icon "lock" %}{{ form.password2 }}</span>
+            {% if form.password2.errors %}<span class="cx-field-err">{{ form.password2.errors.0 }}</span>{% endif %}
+          </label>
+
+          <button class="cx-submit" type="submit"><span>Créer mon compte</span> <span aria-hidden="true">→</span></button>
+        </form>
+
+        <div class="cx-tabs" role="tablist" aria-label="Mode d'accès" style="margin-top: 16px; margin-bottom: 0;">
+          <a href="{% url 'comptes:connexion' %}" class="cx-tab">Se connecter</a>
+          <a href="{% url 'comptes:inscription' %}" class="cx-tab is-active" aria-current="page">Créer un compte</a>
+        </div>
+
+        {% if comptes_test %}
+        <div class="cx-test">
+          <p>Comptes de test <small>identifiant = mot de passe</small></p>
+          <div class="cx-chips">
+            {% for ident, libelle in comptes_test %}
+            <button type="button" onclick="window.location.href='{% url 'comptes:connexion' %}'" title="Se connecter avec {{ ident }}">
+              <b>{{ ident }}</b><small>{{ libelle }}</small>
+            </button>
+            {% endfor %}
+          </div>
+        </div>
+        {% endif %}
+      </div>
+    </section>
+  </main>
+</body>
+</html>

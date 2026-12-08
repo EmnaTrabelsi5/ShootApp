@@ -6,7 +6,7 @@
 
 {% block extra_css %}
   <link rel="stylesheet" href="{% static 'css/entraineurs.css' %}?v=2.0">
-  <link rel="stylesheet" href="{% static 'css/equipes.css' %}?v=2.1">
+  <link rel="stylesheet" href="{% static 'css/equipes.css' %}?v=3.0">
 {% endblock %}
 
 {% block content %}
@@ -41,10 +41,16 @@
   </section>
 
   <section class="coach-toolbar" aria-label="Recherche par nom">
-    <div class="eq-filters-simple">
+    <div class="eq-filters-simple eq-filters-bar">
       <div class="coach-search-box">
         {% icon "search" %}
         <input type="text" value="{{ q }}" placeholder="Rechercher une équipe par son nom…" tabindex="-1" readonly>
+      </div>
+      <div class="eq-filter-box eq-filter-select">
+        {% icon "trophy" %}
+        <select disabled aria-label="Niveau sélectionné">
+          <option>{{ niveau_selectionne|default:"Tous les niveaux" }}</option>
+        </select>
       </div>
     </div>
   </section>

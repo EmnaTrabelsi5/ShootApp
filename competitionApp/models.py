@@ -1,7 +1,7 @@
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator
-from django.db import models
+from django.db import models, transaction
 from django.urls import reverse
 from django.utils import timezone
 
@@ -340,3 +340,229 @@ class StatistiqueMatch(models.Model):
 
         if erreurs:
             raise ValidationError(erreurs)
+
+
+# ---------------------------------------------------------------------------
+# Import des statistiques depuis une source externe (ETL)
+#   Extraire  : sources.py      (fichier envoyé ou StatsBomb en direct)
+#   Transformer : importation.py + controles.py
+#   Charger   : ImportStatistiques (ci-dessous) écrit dans StatistiqueMatch
+# ---------------------------------------------------------------------------
+
+# Champs de StatistiqueMatch remplis par un import (même ordre que importation.CHAMPS_STATS)
+CHAMPS_IMPORTES = ["possession", "tirs", "tirs_cadres", "passes", "passes_reussies", "corners", "fautes"]
+
+
+class SourceDonnees(models.TextChoices):
+    """Format des données importées."""
+    CSV = "CSV", "Fichier CSV"
+    STATSBOMB = "STATSBOMB", "StatsBomb (événements JSON)"
+
+
+class CorrespondanceEquipe(models.Model):
+    """Mémorise qu'un nom d'équipe venant d'une source externe correspond à une équipe
+    de l'application (ex. « Barcelona » dans StatsBomb = « Espérance ST »).
+    Une fois enregistrée, l'étape de correspondance est sautée aux imports suivants."""
+
+    source = models.CharField(max_length=20, choices=SourceDonnees.choices)
+    nom_externe = models.CharField(max_length=150, verbose_name="nom dans la source")
+    equipe = models.ForeignKey(
+        "equipeApp.Equipe", on_delete=models.CASCADE, related_name="correspondances_import"
+    )
+    date_creation = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "correspondance d'équipe"
+        verbose_name_plural = "correspondances d'équipes"
+        ordering = ["source", "nom_externe"]
+        constraints = [
+            # Un même nom externe ne peut désigner qu'une seule équipe par source
+            models.UniqueConstraint(fields=["source", "nom_externe"], name="correspondance_unique_source_nom"),
+        ]
+
+    def __str__(self):
+        return f"{self.nom_externe} ({self.get_source_display()}) → {self.equipe}"
+
+
+class ImportStatistiques(models.Model):
+    """Journal des imports, qui sert aussi de « zone de transit » (staging) :
+    les statistiques extraites et transformées sont rangées dans `donnees` (statut
+    Brouillon) et ne sont écrites dans StatistiqueMatch qu'après confirmation.
+    `avant` garde une copie des statistiques remplacées, pour pouvoir annuler."""
+
+    class Statut(models.TextChoices):
+        BROUILLON = "BROUILLON", "Brouillon"
+        APPLIQUE = "APPLIQUE", "Appliqué"
+        ANNULE = "ANNULE", "Annulé"
+
+    class Mode(models.TextChoices):
+        FICHIER = "FICHIER", "Fichier envoyé"
+        DIRECT = "DIRECT", "Import direct depuis la source"
+
+    match = models.ForeignKey(Match, on_delete=models.CASCADE, related_name="imports")
+    auteur = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="imports_statistiques",
+    )
+    source = models.CharField(max_length=20, choices=SourceDonnees.choices)
+    mode = models.CharField(max_length=10, choices=Mode.choices)
+    nom_fichier = models.CharField(max_length=255, verbose_name="fichier")
+    reference_externe = models.CharField(
+        max_length=50, blank=True, help_text="Identifiant du match dans la source (ex. match_id StatsBomb)"
+    )
+    # Empreinte SHA-256 du fichier : repère un fichier déjà importé pour ce match
+    empreinte = models.CharField(max_length=64, db_index=True)
+    statut = models.CharField(max_length=10, choices=Statut.choices, default=Statut.BROUILLON)
+
+    # Résultat de l'étape « Transformer » : format commun, une entrée par équipe du fichier
+    donnees = models.JSONField(default=dict)
+    # Statistiques présentes avant l'import (vide si aucune) : utilisées pour l'annulation
+    avant = models.JSONField(null=True, blank=True)
+    avertissements = models.JSONField(default=list, blank=True)
+
+    date_creation = models.DateTimeField(auto_now_add=True)
+    date_application = models.DateTimeField(null=True, blank=True)
+    date_annulation = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = "import de statistiques"
+        verbose_name_plural = "imports de statistiques"
+        ordering = ["-date_creation"]
+
+    def __str__(self):
+        return f"Import {self.get_source_display()} · {self.match} · {self.get_statut_display()}"
+
+    @property
+    def est_brouillon(self):
+        return self.statut == self.Statut.BROUILLON
+
+    @property
+    def est_applique(self):
+        return self.statut == self.Statut.APPLIQUE
+
+    # ----- Correspondances et contrôles (étape « Transformer », avec les données de la base)
+
+    @property
+    def correspondances(self):
+        """{nom dans le fichier: identifiant de l'équipe choisie}, rangé dans `donnees`."""
+        return {nom: int(pk) for nom, pk in (self.donnees.get("correspondances") or {}).items()}
+
+    def equipes_du_fichier(self):
+        return self.donnees.get("equipes", [])
+
+    def stats_actuelles(self):
+        return {
+            stat.equipe_id: {champ: getattr(stat, champ) for champ in CHAMPS_IMPORTES}
+            for stat in self.match.statistiques.all()
+        }
+
+    def controler(self):
+        """Lance les contrôles qualité avec ce que la base sait du match."""
+        from .calendrier import bornes_saison, saison_de
+        from .controles import controler
+        from .statistiques import calculer_moyennes
+
+        match = self.match
+        debut, fin = bornes_saison(saison_de(match.competition.date_debut))
+        moyennes = {
+            equipe.pk: calculer_moyennes(equipe, match.competition, debut, fin, exclure_match=match)
+            for equipe in (match.equipe_domicile, match.equipe_exterieur)
+        }
+        deja_importe = (
+            ImportStatistiques.objects.filter(match=match, empreinte=self.empreinte, statut=self.Statut.APPLIQUE)
+            .exclude(pk=self.pk)
+            .exists()
+        )
+        return controler(
+            self.donnees,
+            {
+                "modifiable": match.accepte_statistiques,
+                "equipe_domicile_id": match.equipe_domicile_id,
+                "equipe_exterieur_id": match.equipe_exterieur_id,
+                "score_domicile": match.score_domicile,
+                "score_exterieur": match.score_exterieur,
+                "noms": {match.equipe_domicile_id: str(match.equipe_domicile),
+                         match.equipe_exterieur_id: str(match.equipe_exterieur)},
+            },
+            self.correspondances,
+            stats_actuelles=self.stats_actuelles(),
+            moyennes=moyennes,
+            deja_importe=deja_importe,
+        )
+
+    def buts_par_equipe(self):
+        """{identifiant d'équipe: buts du fichier} (vide si le fichier ne donne pas les buts)."""
+        resultat = {}
+        for equipe in self.equipes_du_fichier():
+            pk = self.correspondances.get(equipe["nom"])
+            if pk is not None and equipe.get("buts") is not None:
+                resultat[pk] = equipe["buts"]
+        return resultat
+
+    # ----- Étape « Charger »
+
+    def appliquer(self, utilisateur):
+        """Écrit les statistiques dans StatistiqueMatch, tout ou rien.
+        Les contrôles sont relancés : la situation a pu changer depuis l'aperçu."""
+        if not self.est_brouillon:
+            raise ValidationError("Cet import a déjà été traité.")
+        self.match.refresh_from_db()  # état réel du match (validé entre-temps ?)
+        controle = self.controler()
+        if controle["erreurs"]:
+            raise ValidationError(controle["erreurs"])
+
+        with transaction.atomic():
+            actuelles = self.stats_actuelles()
+            self.avant = {str(pk): valeurs for pk, valeurs in actuelles.items()}
+            for equipe in self.equipes_du_fichier():
+                pk = self.correspondances[equipe["nom"]]
+                stat = StatistiqueMatch.objects.filter(match=self.match, equipe_id=pk).first() \
+                    or StatistiqueMatch(match=self.match, equipe_id=pk)
+                for champ in CHAMPS_IMPORTES:
+                    setattr(stat, champ, equipe["stats"][champ])
+                stat.full_clean()  # mêmes règles que la saisie manuelle
+                stat.save()
+            self.statut = self.Statut.APPLIQUE
+            self.date_application = timezone.now()
+            self.avertissements = controle["avertissements"]
+            if self.auteur_id is None:
+                self.auteur = utilisateur
+            self.save()
+
+    def peut_etre_annule_par(self, utilisateur):
+        """Annulation : par l'auteur ou un Admin, seulement le dernier import appliqué,
+        et seulement tant que le résultat du match n'est pas validé."""
+        from utilisateurApp.roles import est_admin
+
+        # On relit le match en base : une copie déjà chargée en mémoire peut être périmée
+        # (ex. le match a été validé entre-temps par quelqu'un d'autre).
+        match_modifiable = Match.objects.filter(
+            pk=self.match_id, statut=Match.Statut.TERMINE, valide_par__isnull=True
+        ).exists()
+        return (
+            self.est_applique
+            and match_modifiable
+            and self.est_dernier_applique()
+            and (utilisateur.pk == self.auteur_id or est_admin(utilisateur))
+        )
+
+    def annuler(self, utilisateur):
+        """Remet les statistiques telles qu'elles étaient avant l'import (copie `avant`)."""
+        if not self.peut_etre_annule_par(utilisateur):
+            raise ValidationError("Cet import ne peut pas être annulé.")
+        with transaction.atomic():
+            self.match.statistiques.all().delete()
+            for pk, valeurs in (self.avant or {}).items():
+                StatistiqueMatch.objects.create(match=self.match, equipe_id=int(pk), **valeurs)
+            self.statut = self.Statut.ANNULE
+            self.date_annulation = timezone.now()
+            self.save()
+
+    def est_dernier_applique(self):
+        """Seul le dernier import appliqué d'un match peut être annulé."""
+        dernier = (
+            ImportStatistiques.objects.filter(match_id=self.match_id, statut=self.Statut.APPLIQUE)
+            .order_by("-date_application", "-pk")
+            .first()
+        )
+        return dernier is not None and dernier.pk == self.pk

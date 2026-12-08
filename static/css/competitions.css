@@ -1894,3 +1894,197 @@
   .comp-outil span { display: none; }
 }
 
+
+/* ==========================================================================
+   LOT 9 — Import des statistiques (ETL) et page « Données »
+   ========================================================================== */
+.comp-outil.comp-outil-suivant { margin-left: 8px; }
+
+.import-page { max-width: 980px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+.import-entete h1 {
+  font-family: var(--display); font-weight: 800; font-size: 36px;
+  text-transform: uppercase; line-height: 1; color: var(--text); margin: 4px 0 8px;
+}
+.import-fichier-info { color: var(--text-2); font-size: 14px; margin-bottom: 12px; }
+.import-fichier-info code, .import-tableau code { font-size: 12.5px; background: var(--surface-2); padding: 1px 6px; border-radius: 6px; }
+
+/* Fil des étapes 1 → 4 */
+.import-etapes { display: flex; gap: 6px; list-style: none; margin: 10px 0 0; padding: 0; flex-wrap: wrap; }
+.import-etapes li {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 6px 14px 6px 6px; border-radius: 999px;
+  background: var(--surface); border: 1px solid var(--line-2);
+  font-size: 13px; font-weight: 700; color: var(--muted);
+}
+.import-etapes li span {
+  width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--surface-2); font-size: 12px;
+}
+.import-etapes li.is-fait { color: var(--ink); border-color: rgba(63, 125, 18, .3); }
+.import-etapes li.is-fait span { background: var(--ink); color: #fff; }
+.import-etapes li.is-actif { background: #0f2118; border-color: #0f2118; color: var(--lime); }
+.import-etapes li.is-actif span { background: var(--lime); color: #0f2118; }
+
+/* Les deux sources côte à côte */
+.import-sources { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 18px; }
+.import-source { display: flex; flex-direction: column; gap: 12px; }
+.import-badge {
+  padding: 3px 10px; border-radius: 999px; background: rgba(63, 125, 18, .1);
+  color: var(--ink); font-size: 11.5px; font-weight: 800; letter-spacing: .6px; text-transform: uppercase;
+}
+.import-ligne { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.import-select-large { flex: 1 1 100%; }
+.import-select-large .comp-select { width: 100%; }
+.import-fichier input[type="file"] {
+  font: inherit; font-size: 13.5px; padding: 9px 12px; border-radius: 12px;
+  border: 1px dashed var(--line-2); background: var(--surface-2); max-width: 100%;
+}
+.import-mention { margin: 0; font-size: 12px; color: var(--muted); }
+
+/* Correspondance */
+.import-correspondance { display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
+.import-correspondance-ligne { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.import-correspondance-ligne label { font-weight: 700; color: var(--text); min-width: 280px; }
+
+/* Tableaux */
+.import-tableau-wrap { overflow-x: auto; }
+.import-tableau th, .import-tableau td { white-space: nowrap; }
+.import-manque { color: #b45309; font-weight: 700; }
+.import-sous-titre { font-size: 15px; font-weight: 800; color: var(--text); margin: 18px 0 8px; }
+
+/* Résultat des contrôles */
+.import-liste { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.import-liste li { display: flex; gap: 10px; align-items: flex-start; padding: 10px 14px; border-radius: 12px; font-size: 14px; }
+.import-liste svg { width: 18px; height: 18px; flex-shrink: 0; margin-top: 1px; }
+.import-erreurs li { background: rgba(220, 38, 38, .08); color: #991b1b; }
+.import-avertissements li { background: rgba(217, 119, 6, .1); color: #92400e; }
+.import-ok { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); font-weight: 700; margin: 0; }
+.import-ok svg { width: 16px; height: 16px; }
+
+/* Statuts du journal */
+.import-statut-applique { background: rgba(22, 163, 74, .1); color: #15803d; border-color: rgba(22, 163, 74, .25); }
+.import-statut-annule   { background: rgba(100, 116, 139, .12); color: #475569; border-color: rgba(100, 116, 139, .25); }
+.import-statut-brouillon { background: rgba(217, 119, 6, .12); color: #b45309; border-color: rgba(217, 119, 6, .3); }
+.import-brouillons { margin: 0; padding-left: 18px; }
+.import-brouillons a { color: var(--ink); font-weight: 700; text-decoration: none; }
+.import-entete .status-badge { margin-right: 8px; }
+
+@media (max-width: 720px) {
+  .import-sources { grid-template-columns: 1fr; }
+  .import-correspondance-ligne label { min-width: 0; }
+}
+
+/* Export CSV (page « Données ») */
+.export-colonnes { margin-top: 10px; font-size: 13px; color: var(--text-2); }
+.export-colonnes summary { cursor: pointer; font-weight: 700; color: var(--ink); }
+.export-colonnes p { margin: 8px 0 0; line-height: 1.9; }
+.export-colonnes code { font-size: 12px; background: var(--surface-2); padding: 1px 6px; border-radius: 6px; }
+
+/* Pastille de la compétition sur le tableau d'affichage sombre (détail d'un match) */
+.match-hero-scoreboard .comp-chip {
+  color: #eef6f0;
+  background: rgba(255, 255, 255, .08);
+  border-color: rgba(212, 255, 58, .35);
+}
+.match-hero-scoreboard .comp-chip svg { color: var(--lime); }
+.match-hero-scoreboard .comp-chip:hover {
+  color: #0f2118;
+  background: var(--lime);
+  border-color: var(--lime);
+}
+.match-hero-scoreboard .comp-chip:hover svg { color: #0f2118; }
+
+/* ---------- Mini-calendrier : choisir une semaine (Calendrier des matchs) ---------- */
+.semaine-choix { position: relative; }
+button.semaine-titre {
+  font: inherit; cursor: pointer; padding: 6px 16px; border-radius: 14px;
+  background: transparent; border: 1px solid transparent;
+  transition: background .2s var(--ease), border-color .2s var(--ease);
+}
+button.semaine-titre:hover, button.semaine-titre[aria-expanded="true"] {
+  background: var(--surface); border-color: var(--line-2);
+}
+button.semaine-titre:focus-visible { outline: 3px solid rgba(63, 125, 18, .35); outline-offset: 2px; }
+.semaine-label { display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
+.semaine-label svg { width: 13px; height: 13px; }
+
+.mini-cal {
+  position: absolute; z-index: 40; top: calc(100% + 10px); left: 50%; transform: translateX(-50%);
+  width: 300px; padding: 14px; border-radius: 18px;
+  background: var(--surface); border: 1px solid var(--line-2);
+  box-shadow: 0 24px 50px -20px rgba(16, 48, 30, .45);
+  animation: mini-cal-entree .18s var(--ease);
+}
+.mini-cal[hidden] { display: none; }
+@keyframes mini-cal-entree { from { opacity: 0; transform: translate(-50%, -6px); } }
+.mini-cal-tete { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.mini-cal-mois { font-family: var(--display); font-size: 20px; font-weight: 800; text-transform: uppercase; color: var(--text); }
+.mini-cal-nav {
+  width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; cursor: pointer;
+  font-size: 20px; line-height: 1; color: var(--text); background: var(--surface-2); border: 1px solid var(--line);
+}
+.mini-cal-nav:hover { background: #0f2118; color: var(--lime); border-color: #0f2118; }
+.mini-cal-ligne { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.mini-cal-entete span {
+  padding: 4px 0; text-align: center; font-size: 11px; font-weight: 800; letter-spacing: 1px; color: var(--muted);
+}
+.mini-cal-semaine { border-radius: 10px; margin-top: 2px; transition: background .15s var(--ease); }
+.mini-cal-semaine:hover { background: rgba(63, 125, 18, .08); }
+.mini-cal-semaine.is-choisie { background: #0f2118; }
+.mini-cal-jour {
+  position: relative; display: grid; place-items: center; height: 34px; border-radius: 9px;
+  font-size: 13.5px; font-weight: 700; color: var(--text); text-decoration: none;
+}
+.mini-cal-jour.is-hors-mois { color: var(--muted); opacity: .55; }
+.mini-cal-semaine.is-choisie .mini-cal-jour { color: #fff; opacity: 1; }
+.mini-cal-jour:hover { background: var(--lime); color: #0f2118; }
+.mini-cal-jour:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.mini-cal-jour.is-aujourdhui { box-shadow: inset 0 0 0 2px var(--ink); }
+.mini-cal-semaine.is-choisie .mini-cal-jour.is-aujourdhui { box-shadow: inset 0 0 0 2px var(--lime); }
+.mini-cal-jour.a-match::after {
+  content: ""; position: absolute; bottom: 4px; left: 50%; width: 5px; height: 5px; margin-left: -2.5px;
+  border-radius: 50%; background: var(--ink);
+}
+.mini-cal-semaine.is-choisie .mini-cal-jour.a-match::after { background: var(--lime); }
+.mini-cal-pied {
+  display: flex; align-items: center; justify-content: space-between; margin-top: 10px; padding-top: 10px;
+  border-top: 1px dashed var(--line-2); font-size: 12px; color: var(--muted);
+}
+.mini-cal-point { display: inline-block; width: 6px; height: 6px; margin-right: 4px; border-radius: 50%; background: var(--ink); vertical-align: middle; }
+.mini-cal-auj { font-weight: 800; color: var(--ink); text-decoration: none; }
+.mini-cal-auj:hover { text-decoration: underline; }
+
+/* Recherche dans les listes StatsBomb (page Importer des statistiques) */
+.import-recherche {
+  display: flex; align-items: center; gap: 8px; max-width: 520px; margin: 4px 0 10px;
+  padding: 0 14px; height: 42px; border-radius: 12px;
+  background: var(--surface-2); border: 1px solid var(--line-2);
+}
+.import-recherche:focus-within { border-color: var(--ink); box-shadow: 0 0 0 3px rgba(63, 125, 18, .15); }
+.import-recherche svg { width: 16px; height: 16px; color: var(--muted); flex: 0 0 auto; }
+.import-recherche input { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; font: inherit; font-size: 14px; color: var(--text); }
+.import-recherche small { font-size: 12px; font-weight: 700; color: var(--ink); white-space: nowrap; }
+
+/* Onglet Statistiques : en-tête allégé, actions discrètes en bas de la carte */
+.stats-pied {
+  display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px;
+  margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line-2);
+}
+.stats-pied a {
+  display: inline-flex; align-items: center; gap: 7px; padding: 7px 12px; border-radius: 10px;
+  font-size: 13px; font-weight: 700; color: var(--text-2); text-decoration: none;
+}
+.stats-pied a:hover, .stats-pied a:focus-visible { background: var(--surface-2); color: var(--ink); }
+.stats-pied svg { width: 15px; height: 15px; }
+.stats-vide {
+  display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center;
+  padding: 34px 16px; border: 1px dashed var(--line-2); border-radius: 16px; background: var(--surface-2);
+}
+.stats-vide p { margin: 0; color: var(--muted); font-size: 14px; }
+
+/* Import : match StatsBomb d'origine déjà sélectionné */
+.import-trouve {
+  display: flex; align-items: center; gap: 8px; margin: 0 0 10px; padding: 9px 12px; border-radius: 10px;
+  background: rgba(63, 125, 18, .08); color: var(--ink); font-size: 13.5px; font-weight: 600;
+}
+.import-trouve svg { width: 16px; height: 16px; flex: 0 0 auto; }

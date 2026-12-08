@@ -144,12 +144,229 @@
     }
   }
 
+  /* =================== CASIERS : une seule rangée, comme dans un vrai vestiaire ===================
+     La rangée glisse (souris ou doigt avec inertie, molette, flèches ← →, boutons ‹ ›).
+     Le casier au centre est mis en valeur ; ceux des bords tournent vers l'intérieur (pièce en U). */
+  const casiers = (() => {
+    const vue = $("#lk-viewport");
+    const rangee = $("#lk-row");
+    if (!vue || !rangee) return null;
+    const scene = $("#casiers-scene");
+    const btnPrev = $("#lk-prev");
+    const btnNext = $("#lk-next");
+    const compteur = $("#lk-count");
+    let rx = 0;            // position voulue de la rangée
+    let items = [];        // casiers visibles (filtre)
+    let centres = [];      // centre de chaque casier dans la rangée (sans les transformations)
+    let courant = -1;      // index du casier au centre
+    let cibleI = -1;       // casier vers lequel la rangée se dirige (touches rapides)
+    let tire = null;       // glissement en cours
+    let bloque = false;    // empêche le clic qui suit un glissement
+    let molT = 0;
+
+    const largeur = () => vue.clientWidth;
+    const posActuelle = () => (hasGsap ? Number(gsap.getProperty(rangee, "x")) || 0 : rx);
+    const bornes = () => {
+      if (!centres.length) return [0, 0];
+      const m = largeur() / 2;
+      return [m - centres[centres.length - 1], m - centres[0]]; // chaque casier peut venir au centre
+    };
+    const borne = (v) => { const [min, max] = bornes(); return Math.min(max, Math.max(min, v)); };
+    const plusProche = (pos) => {
+      const m = largeur() / 2;
+      let best = 0, d = Infinity;
+      centres.forEach((c, i) => { const e = Math.abs(c + pos - m); if (e < d) { d = e; best = i; } });
+      return best;
+    };
+
+    // Forme en U + casier central : appelée à chaque image pendant les mouvements
+    const maj = () => {
+      const pos = posActuelle();
+      const m = largeur() / 2 || 1;
+      let centre = -1, meilleur = Infinity;
+      items.forEach((l, i) => {
+        const d = Math.max(-1.6, Math.min(1.6, (centres[i] + pos - m) / m));
+        const a = Math.min(1, Math.abs(d));
+        l.style.rotate = `y ${(-d * 30).toFixed(2)}deg`;
+        l.style.translate = `0 0 ${(a * a * 110).toFixed(1)}px`;
+        l.style.setProperty("--dim", Math.min(0.62, Math.abs(d) * 0.5).toFixed(3));
+        if (Math.abs(d) < meilleur) { meilleur = Math.abs(d); centre = i; }
+      });
+      if (centre !== courant) {
+        items[courant]?.classList.remove("is-center");
+        courant = centre;
+        const l = items[courant];
+        if (l) {
+          l.classList.add("is-center");
+          const f = fiches[l.dataset.openLocker];
+          if (compteur && f) {
+            const b = document.createElement("b");
+            b.textContent = courant + 1;
+            compteur.replaceChildren(b, ` / ${items.length} · ${f.numero_maillot ? `#${f.numero_maillot} ` : ""}${f.prenom} ${f.nom}`);
+          }
+        }
+      }
+      if (btnPrev) btnPrev.disabled = courant <= 0;
+      if (btnNext) btnNext.disabled = courant < 0 || courant >= items.length - 1;
+    };
+
+    const place = (v, duree = 0) => {
+      rx = borne(v);
+      if (hasGsap) {
+        gsap.to(rangee, { x: rx, duration: reduce ? 0 : duree, ease: "expo.out", overwrite: true, onUpdate: maj, onComplete: maj });
+        if (reduce || !duree) maj();
+      } else { rangee.style.transform = `translateX(${rx}px)`; maj(); }
+    };
+    const aller = (i, duree = 0.7) => {
+      if (!items.length) return;
+      i = Math.max(0, Math.min(items.length - 1, i));
+      cibleI = i;
+      place(largeur() / 2 - centres[i], duree);
+    };
+    const pas = (n) => aller((cibleI >= 0 ? cibleI : courant >= 0 ? courant : plusProche(rx)) + n);
+    const vers = (el, duree = 0.7) => { const i = items.indexOf(el); if (i >= 0) aller(i, duree); };
+
+    const mesure = () => {
+      items.forEach((l) => l.classList.remove("is-center"));
+      items = $$(".lk-group:not([hidden]) .lk", rangee);
+      // offsetLeft ignore les rotations : centres fiables même pendant l'animation
+      centres = items.map((l) => {
+        let x = l.offsetWidth / 2, n = l;
+        while (n && n !== rangee) { x += n.offsetLeft; n = n.offsetParent; }
+        return x;
+      });
+      courant = cibleI = -1;
+    };
+    // milieu = au chargement et après un filtre ; sinon on garde le casier en cours
+    const refaire = (cible = "milieu") => {
+      const garde = cible === "garder" ? items[courant] : null;
+      mesure();
+      if (!largeur()) return;
+      let i = garde ? items.indexOf(garde) : -1;
+      if (i < 0) i = Math.floor((items.length - 1) / 2);
+      aller(i, 0);
+    };
+
+    /* --- Glisser (souris ou doigt) avec inertie --- */
+    vue.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
+      if (hasGsap) gsap.killTweensOf(rangee);
+      rx = posActuelle();
+      cibleI = -1;
+      tire = { x0: e.clientX, depart: rx, dernierX: e.clientX, t: performance.now(), v: 0, bouge: false, id: e.pointerId };
+    });
+    vue.addEventListener("pointermove", (e) => {
+      if (!tire || e.pointerId !== tire.id) return;
+      const dx = e.clientX - tire.x0;
+      if (!tire.bouge && Math.abs(dx) < 6) return;
+      if (!tire.bouge) {
+        tire.bouge = true;
+        try { vue.setPointerCapture(e.pointerId); } catch (err) { /* rien */ }
+        vue.classList.add("is-dragging");
+      }
+      const now = performance.now();
+      tire.v = (e.clientX - tire.dernierX) / Math.max(1, now - tire.t);
+      tire.dernierX = e.clientX; tire.t = now;
+      const [min, max] = bornes();
+      let v = tire.depart + dx;
+      if (v > max) v = max + (v - max) * 0.3; // résistance élastique aux bords
+      if (v < min) v = min + (v - min) * 0.3;
+      rx = v;
+      if (hasGsap) gsap.set(rangee, { x: rx }); else rangee.style.transform = `translateX(${rx}px)`;
+      maj();
+    });
+    const lache = (e) => {
+      if (!tire || e.pointerId !== tire.id) return;
+      if (tire.bouge) {
+        bloque = true;
+        setTimeout(() => { bloque = false; }, 0);
+        vue.classList.remove("is-dragging");
+        const elan = reduce ? 0 : Math.max(-2, Math.min(2, tire.v)) * 420; // inertie
+        aller(plusProche(borne(rx + elan)), reduce ? 0 : 1.1);
+      }
+      tire = null;
+    };
+    vue.addEventListener("pointerup", lache);
+    vue.addEventListener("pointercancel", lache);
+    vue.addEventListener("click", (e) => { if (bloque) { e.stopPropagation(); e.preventDefault(); } }, true);
+    vue.addEventListener("dragstart", (e) => e.preventDefault());
+
+    /* --- Molette : la rangée défile ; aux extrémités, la page reprend la main --- */
+    vue.addEventListener("wheel", (e) => {
+      if (e.ctrlKey || !items.length) return;
+      let d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+      if (e.deltaMode === 1) d *= 32;
+      const [min, max] = bornes();
+      if (!d || (d < 0 && rx >= max - 1) || (d > 0 && rx <= min + 1)) return;
+      e.preventDefault();
+      cibleI = -1;
+      place(rx - d * 1.2, reduce ? 0 : 0.35);
+      clearTimeout(molT);
+      molT = setTimeout(() => aller(plusProche(rx), 0.5), 160);
+    }, { passive: false });
+
+    /* --- Boutons et clavier --- */
+    btnPrev?.addEventListener("click", () => pas(-1));
+    btnNext?.addEventListener("click", () => pas(1));
+    // Tab : le casier qui prend le focus vient au centre
+    rangee.addEventListener("focusin", (e) => {
+      const l = e.target.closest(".lk");
+      if (l && !tire && l.matches(":focus-visible")) vers(l);
+    });
+    const ficheOuverte = () => { const w = $("#casier"); return w && !w.hidden; };
+    document.addEventListener("keydown", (e) => {
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || !scene || scene.hidden || ficheOuverte()) return;
+      if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
+      const t = e.target;
+      if (t.closest?.("input, textarea, select, [contenteditable], .drawer-wrap, .dialog-wrap")) return;
+      if ($(".drawer-wrap.is-open, .dialog-wrap.is-open")) return;
+      const r = scene.getBoundingClientRect();
+      if (r.bottom < 80 || r.top > window.innerHeight - 80) return; // les casiers ne sont pas à l'écran
+      e.preventDefault();
+      if (e.key === "ArrowLeft") pas(-1);
+      else if (e.key === "ArrowRight") pas(1);
+      else aller(e.key === "Home" ? 0 : items.length - 1);
+      // le focus suit si l'on naviguait déjà au clavier dans la rangée
+      if (t.closest?.(".lk") && items[courant]) items[courant].focus({ preventScroll: true });
+    });
+    // focus() d'un casier caché sur le côté ne doit pas faire défiler la fenêtre elle-même
+    vue.addEventListener("scroll", () => { vue.scrollLeft = 0; });
+
+    /* --- Horloge du plafond : l'heure réelle --- */
+    const horloge = $("#lk-clock");
+    if (horloge) {
+      const aiguilles = () => {
+        const d = new Date(), mn = d.getMinutes() + d.getSeconds() / 60;
+        $(".lk-clock-m", horloge).style.transform = `rotate(${mn * 6}deg)`;
+        $(".lk-clock-h", horloge).style.transform = `rotate(${(d.getHours() % 12) * 30 + mn / 2}deg)`;
+      };
+      aiguilles();
+      setInterval(aiguilles, 20000);
+    }
+
+    // Recalcul quand la scène apparaît (#casiers) ou que la fenêtre change de taille
+    let largeurConnue = 0;
+    const recalcule = () => {
+      const w = largeur();
+      if (!w || w === largeurConnue) return;
+      const premiere = !largeurConnue;
+      largeurConnue = w;
+      refaire(premiere ? "milieu" : "garder");
+    };
+    if ("ResizeObserver" in window) new ResizeObserver(recalcule).observe(vue);
+    else window.addEventListener("resize", recalcule);
+    recalcule();
+
+    return { refaire, vers };
+  })();
+
   /* --- Filtre (tringle ou casiers) --- */
   filtres.forEach((b) => b.addEventListener("click", () => {
     const poste = b.dataset.railPoste;
     // la tringle et les casiers partagent le même filtre
     filtres.forEach((f) => { const on = f.dataset.railPoste === poste; f.classList.toggle("active", on); f.setAttribute("aria-pressed", String(on)); });
     groupes().forEach((g) => { g.hidden = !!poste && g.dataset.poste !== poste; });
+    casiers?.refaire(); // la rangée se recentre sur les casiers restants
     if (typeof window.yallaFiltrePoste === "function") window.yallaFiltrePoste(poste);
     if (rail && track) { place(0, 0.6); caption.classList.remove("is-on"); }
     if (animate) {
@@ -226,6 +443,8 @@
   const listeDepuis = (el) => {
     if (el.closest("#lr-track")) return $$(".vr-group:not([hidden]) .shirt", track).map((s) => s.dataset.openLocker);
     if (el.closest(".lk-row")) return $$(".lk-group:not([hidden]) .lk").map((l) => l.dataset.openLocker);
+    // liste « Effectif » : les joueurs filtrés, dans l'ordre du tri
+    if (el.closest("#ef-body")) return $$("#ef-body .ef-tr[data-match]").map((r) => r.dataset.id);
     return Object.keys(fiches);
   };
 
@@ -299,6 +518,7 @@
         onComplete: () => { source?.classList.add("is-taken"); gsap.set(s3, { clearProps: "transform,opacity" }); montrer(); },
       });
     } else if (porte) {
+      casiers?.vers(porte, 0.5); // le casier ouvert vient au centre de la rangée
       porte.classList.add("is-open");
       setTimeout(montrer, animate ? 650 : 0);
     } else {
@@ -344,6 +564,7 @@
       porte.classList.remove("is-open");
       porte = $(`.lk[data-open-locker="${id}"]`);
       porte?.classList.add("is-open");
+      if (porte) casiers?.vers(porte, 0.6);
       retourFocus = porte || retourFocus;
     }
     if (animate) {

@@ -4,7 +4,7 @@
 {% block title %}Vestiaire & Effectif • YALLA{% endblock %}
 {% block crumb %}Vestiaire &amp; Effectif{% endblock %}
 {% block nav_vestiaire %}active{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="{% static 'css/penderie.css' %}?v=3d7">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/penderie.css' %}?v=lk1"><link rel="stylesheet" href="{% static 'css/effectif.css' %}?v=3">{% endblock %}
 
 {% block content %}
 {# =================== HERO =================== #}
@@ -27,52 +27,133 @@
 {% include "joueurApp/_penderie.html" %}
 {% include "joueurApp/_casiers.html" with groupes=rail sur_place=True %}
 
-{# =================== LISTE DES JOUEURS =================== #}
-<section class="cards-view" id="view-cards" aria-labelledby="liste-titre">
-  <h2 class="list-title" id="liste-titre">L'effectif <em>{{ joueurs|length }}</em></h2>
-  <div class="grid" id="grid">
-    {% for j in joueurs %}
-    <article class="pcard pos-{{ j.poste_css }} st-{{ j.statut_css }}" id="joueur-{{ j.pk }}"
-             data-id="{{ j.pk }}" data-poste="{{ j.poste }}" data-statut="{{ j.statut }}"
-             data-search="{{ j.prenom|lower }} {{ j.nom|lower }} {{ j.nationalite|lower }} {{ j.numero_maillot|default:'' }}"
-             {% if not j.visible %}hidden{% endif %}>
-      <div class="pcard-inner">
-        <span class="pcard-glare" aria-hidden="true"></span>
-        <header class="pcard-top">
-          <span class="pcard-num">{{ j.numero_maillot|default:"–" }}</span>
-          <span class="pcard-pos">{{ j.poste }}</span>
-        </header>
-        <div class="pcard-avatar"{% if j.photo %} style="background-image:url('{{ j.photo.url }}')"{% endif %}><span>{{ j.initiales }}</span></div>
-        <span class="pcard-status"><i></i>{{ j.get_statut_display }}</span>
-        <h3 class="pcard-name"><span>{{ j.prenom }}</span>{{ j.nom }}</h3>
-        <ul class="pcard-stats">
-          <li><b>{% if j.age is not None %}{{ j.age }}{% else %}–{% endif %}</b><small>Âge</small></li>
-          <li><b>{{ j.taille_cm|default:"–" }}</b><small>cm</small></li>
-          <li><b>{% if j.poids_kg %}{{ j.poids_kg|floatformat:"0" }}{% else %}–{% endif %}</b><small>kg</small></li>
-          <li><b>{% if j.pied_fort == "DROIT" %}D{% elif j.pied_fort == "GAUCHE" %}G{% elif j.pied_fort == "AMBI" %}D/G{% else %}–{% endif %}</b><small>Pied</small></li>
-        </ul>
-        <p class="pcard-meta">{% icon "flag" %}<span>{{ j.nationalite|default:"Nationalité ?" }}</span><span class="sep">·</span><span>{{ j.equipe|default:"Sans équipe" }}</span></p>
-        <div class="pcard-actions">
-          {% if peut_modifier %}
-          <a class="act act-edit" href="{% url 'joueurs:modifier' j.pk %}" data-edit="{{ j.pk }}">{% icon "pencil" %}<span>Modifier</span></a>
-          <a class="act act-del" href="{% url 'joueurs:supprimer' j.pk %}" data-delete="{{ j.pk }}" data-nom="{{ j }}" aria-label="Supprimer {{ j }}">{% icon "trash" %}</a>
-          {% else %}
-          <button type="button" class="act act-edit" data-open-locker="{{ j.pk }}">{% icon "locker" %}<span>Voir son casier</span></button>
-          {% endif %}
-        </div>
-      </div>
-    </article>
-    {% endfor %}
-
+{# =================== L'EFFECTIF : liste avec recherche, filtres, tri et sélection =================== #}
+{# Sans JavaScript : le formulaire filtre côté serveur et toutes les lignes s'affichent. #}
+<section class="ef" id="effectif" aria-labelledby="liste-titre">
+  <header class="ef-head">
+    <h2 class="list-title" id="liste-titre">L'effectif <em>{{ joueurs|length }}</em></h2>
     {% if peut_modifier %}
-    <a class="pcard pcard-add" href="{% url 'joueurs:liste' %}?nouveau=1" data-open-drawer>
-      <span class="add-ic">{% icon "plus" %}</span>
-      <strong>Nouvelle recrue</strong>
-      <small>Ajouter un joueur au vestiaire</small>
+    <a class="btn btn-primary" href="{% url 'joueurs:liste' %}?nouveau=1" data-open-drawer>
+      <span class="btn-ic">{% icon "plus" %}</span><span>Ajouter un joueur</span>
     </a>
     {% endif %}
+  </header>
+
+  <form class="ef-filters" id="ef-filters" method="get" action="{% url 'joueurs:liste' %}#effectif" role="search" aria-label="Filtrer l'effectif">
+    <div class="ef-row">
+      <label class="ef-field ef-field-q">
+        <span class="ef-lbl">Nom du joueur</span>
+        <span class="ef-search">{% icon "search" %}<input type="search" name="q" id="ef-q" value="{{ q }}" placeholder="Nom, prénom ou numéro" autocomplete="off"></span>
+      </label>
+      <fieldset class="ef-field">
+        <legend class="ef-lbl">Poste</legend>
+        <div class="ef-seg">
+          <label><input type="radio" name="poste" value=""{% if not poste_actif %} checked{% endif %}><span>Tous</span></label>
+          {% for code, titre, css, n, pct in repartition %}<label class="pos-{{ css }}" title="{{ titre }}"><input type="radio" name="poste" value="{{ code }}"{% if poste_actif == code %} checked{% endif %}><span><i></i>{{ code }}</span></label>{% endfor %}
+        </div>
+      </fieldset>
+      <label class="ef-field">
+        <span class="ef-lbl">Équipe</span>
+        <select name="equipe" id="ef-equipe">
+          <option value="">Toutes les équipes</option>
+          {% for e in equipes %}<option value="{{ e.pk }}"{% if equipe_active == e.pk|stringformat:"s" %} selected{% endif %}>{{ e }}</option>{% endfor %}
+          <option value="aucune"{% if equipe_active == "aucune" %} selected{% endif %}>Sans équipe</option>
+        </select>
+      </label>
+      <label class="ef-field">
+        <span class="ef-lbl">Statut</span>
+        <select name="statut" id="ef-statut">
+          <option value="">Tous les statuts</option>
+          {% for code, label, css, n in statuts %}<option value="{{ code }}"{% if statut_actif == code %} selected{% endif %}>{{ label }} ({{ n }})</option>{% endfor %}
+        </select>
+      </label>
+    </div>
+    <div class="ef-row ef-row-2">
+      <p class="ef-count" id="ef-count" aria-live="polite"><b>{{ nb_visibles }}</b> joueur{{ nb_visibles|pluralize }}</p>
+      <label class="ef-sort">
+        <span>Trier par</span>
+        <select name="tri" id="ef-tri">
+          <option value="">Poste (par défaut)</option>
+          {% for cle, libelle in tris %}<option value="{{ cle }}"{% if tri_actif == cle or tri_actif == "-"|add:cle %} selected{% endif %}>{{ libelle }}</option>{% endfor %}
+        </select>
+      </label>
+      <button type="button" class="ef-dir" id="ef-dir" hidden aria-label="Ordre croissant, cliquer pour inverser" title="Inverser l'ordre"><span aria-hidden="true">↑</span></button>
+      <button type="submit" class="ef-apply" id="ef-apply">Filtrer</button>
+      <a class="ef-reset" id="ef-reset" href="{% url 'joueurs:liste' %}#effectif">Réinitialiser</a>
+    </div>
+  </form>
+
+  <div class="ef-table-wrap">
+    <table class="ef-table{% if peut_modifier %} ef-gestion{% endif %}" id="ef-table">
+      <caption class="sr-only">Liste des joueurs de l'effectif</caption>
+      <thead>
+        <tr>
+          {% if peut_modifier %}<th class="ef-c-check" scope="col"><input type="checkbox" id="ef-all" aria-label="Sélectionner tous les joueurs affichés"></th>{% endif %}
+          <th class="ef-c-info" scope="col"><span class="sr-only">Fiche</span></th>
+          <th class="ef-c-joueur" scope="col" data-sort="nom"><button type="button">Joueur<i aria-hidden="true"></i></button></th>
+          <th class="ef-c-num" scope="col" data-sort="numero"><button type="button">N°<i aria-hidden="true"></i></button></th>
+          <th scope="col" data-sort="statut"><button type="button">Statut<i aria-hidden="true"></i></button></th>
+          <th scope="col" data-sort="age"><button type="button">Âge<i aria-hidden="true"></i></button></th>
+          <th scope="col" data-sort="taille"><button type="button">Taille<i aria-hidden="true"></i></button></th>
+          <th scope="col" data-sort="poids"><button type="button">Poids<i aria-hidden="true"></i></button></th>
+          <th scope="col" data-sort="pied"><button type="button">Pied fort<i aria-hidden="true"></i></button></th>
+          <th scope="col" data-sort="nationalite"><button type="button">Nationalité<i aria-hidden="true"></i></button></th>
+          {% if peut_modifier %}<th class="ef-c-act" scope="col"><span class="sr-only">Actions</span></th>{% endif %}
+        </tr>
+      </thead>
+      <tbody id="ef-body">
+        {% for j in effectif %}
+        <tr class="ef-tr pos-{{ j.poste_css }} st-{{ j.statut_css }}" id="joueur-{{ j.pk }}"
+            data-id="{{ j.pk }}" data-poste="{{ j.poste }}" data-statut="{{ j.statut }}" data-equipe="{{ j.equipe_id|default:'aucune' }}"
+            data-search="{{ j.prenom|lower }} {{ j.nom|lower }} {{ j.numero_maillot|default:'' }}"
+            data-nom="{{ j.nom|lower }} {{ j.prenom|lower }}" data-numero="{{ j.numero_maillot|default:'' }}"
+            data-age="{{ j.age|default_if_none:'' }}" data-taille="{{ j.taille_cm|default_if_none:'' }}"
+            data-poids="{% if j.poids_kg is not None %}{{ j.poids_kg|floatformat:'-2u' }}{% endif %}"
+            data-pied="{{ j.pied_fort }}" data-nationalite="{{ j.nationalite|lower }}" data-equipe-nom="{{ j.equipe.nom|default:''|lower }}"
+            {% if not j.visible %}hidden{% endif %}>
+          {% if peut_modifier %}<td class="ef-c-check"><input type="checkbox" class="ef-sel" value="{{ j.pk }}" aria-label="Sélectionner {{ j.prenom }} {{ j.nom }}"></td>{% endif %}
+          <td class="ef-c-info"><button type="button" class="ef-info" data-open-locker="{{ j.pk }}" aria-label="Voir la fiche de {{ j.prenom }} {{ j.nom }}" title="Voir la fiche">i</button></td>
+          <td class="ef-c-joueur">
+            <div class="ef-who">
+              <span class="ef-kit" aria-hidden="true"><b>{{ j.numero_maillot|default:"–" }}</b></span>
+              <span class="ef-name">
+                <strong>{{ j.prenom }} {{ j.nom }}</strong>
+                <small><span class="ef-pos" title="{{ j.get_poste_display }}">{{ j.poste }}</span>{{ j.equipe|default:"Sans équipe" }}</small>
+              </span>
+            </div>
+          </td>
+          <td class="ef-c-num" data-label="N°">{{ j.numero_maillot|default:"–" }}</td>
+          <td data-label="Statut"><span class="ef-st"><i></i>{{ j.get_statut_display }}</span></td>
+          <td data-label="Âge">{% if j.age is not None %}{{ j.age }} ans{% else %}–{% endif %}</td>
+          <td data-label="Taille">{% if j.taille_cm %}{{ j.taille_cm }} cm{% else %}–{% endif %}</td>
+          <td data-label="Poids">{% if j.poids_kg %}{{ j.poids_kg|floatformat:"-1" }} kg{% else %}–{% endif %}</td>
+          <td data-label="Pied fort">{{ j.get_pied_fort_display|default:"–" }}</td>
+          <td data-label="Nationalité">{{ j.nationalite|default:"–" }}</td>
+          {% if peut_modifier %}
+          <td class="ef-c-act">
+            <a class="ef-act" href="{% url 'joueurs:modifier' j.pk %}" data-edit="{{ j.pk }}" aria-label="Modifier {{ j }}" title="Modifier">{% icon "pencil" %}</a>
+            <a class="ef-act ef-act-del" href="{% url 'joueurs:supprimer' j.pk %}" data-delete="{{ j.pk }}" aria-label="Supprimer {{ j }}" title="Supprimer">{% icon "trash" %}</a>
+          </td>
+          {% endif %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <p class="ef-empty" id="ef-empty"{% if nb_visibles %} hidden{% endif %}>Aucun joueur ne correspond à ces filtres. <a href="{% url 'joueurs:liste' %}#effectif" data-ef-reset>Réinitialiser</a></p>
   </div>
 
+  <div class="ef-more" id="ef-more-wrap" hidden>
+    <span id="ef-shown"></span>
+    <button type="button" class="btn btn-ghost" id="ef-more">Voir plus</button>
+  </div>
+
+  {% if peut_modifier %}
+  <div class="ef-bar" id="ef-bar" role="region" aria-label="Joueurs sélectionnés" hidden>
+    <span class="ef-bar-n" aria-live="polite"><b id="ef-nsel">0</b> <span id="ef-nsel-txt">joueur sélectionné</span></span>
+    <button type="button" class="ef-bar-link" id="ef-unselect">Désélectionner</button>
+    <button type="button" class="btn btn-danger" id="ef-delete">{% icon "trash" %}<span>Supprimer</span></button>
+  </div>
+  {% endif %}
 </section>
 
 {# =================== PANNEAU AJOUT / MODIFICATION =================== #}
@@ -88,7 +169,7 @@
       <a class="icon-btn" href="{% url 'joueurs:liste' %}" data-close aria-label="Fermer">{% icon "x" %}</a>
     </header>
 
-    <form id="form-joueur" class="drawer-body" method="post" action="{{ form_action }}" enctype="multipart/form-data" novalidate>
+    <form id="form-joueur" class="drawer-body" method="post" action="{{ form_action }}" enctype="multipart/form-data" novalidate data-joueur-id="{{ joueur_edit.pk|default:'' }}">
       {% csrf_token %}
 
       <div class="preview pos-{% if form.poste.value %}{{ postes_css|get_item:form.poste.value }}{% else %}milieu{% endif %}" id="preview">
@@ -156,6 +237,7 @@
         {% for e in form.photo.errors %}<span class="err">{{ e }}</span>{% endfor %}
       </fieldset>
     </form>
+    {{ numeros_pris|json_script:"numeros-pris" }}
 
     <footer class="drawer-foot">
       <a class="btn btn-ghost" href="{% url 'joueurs:liste' %}" data-close>Annuler</a>
@@ -183,7 +265,29 @@
   </div>
 </div>
 
+{% if peut_modifier %}
+{# =================== CONFIRMATION SUPPRESSION MULTIPLE =================== #}
+<div class="dialog-wrap" id="confirm-multi" hidden>
+  <div class="drawer-backdrop" data-close></div>
+  <div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="cm-title" aria-describedby="cm-desc">
+    <div class="dialog-ic">{% icon "trash" 26 %}</div>
+    <h2 id="cm-title">Supprimer <span id="cm-n">ces joueurs</span> ?</h2>
+    <p id="cm-desc">Leurs fiches et leurs performances seront supprimées définitivement.</p>
+    <ul class="cm-list" id="cm-list"></ul>
+    <form method="post" id="form-suppr-multi" action="{% url 'joueurs:supprimer_selection' %}">
+      {% csrf_token %}
+      <input type="hidden" name="retour" id="cm-retour" value="">
+      <div id="cm-ids"></div>
+      <div class="dialog-actions">
+        <a class="btn btn-ghost" href="{% url 'joueurs:liste' %}" data-close>Annuler</a>
+        <button class="btn btn-danger" type="submit">{% icon "trash" %}<span>Supprimer</span></button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endif %}
+
 {% include "joueurApp/_fiche.html" %}
 {% endblock %}
 
-{% block extra_js %}<script src="{% static 'js/vestiaire.js' %}?v=3d7"></script><script src="{% static 'js/penderie.js' %}?v=3d7"></script><script type="importmap">{ "imports": { "three": "{% static 'vendor/three.module.min.js' %}" } }</script><script type="module" src="{% static 'js/maillots3d.js' %}?v=3d7"></script>{% endblock %}
+{% block extra_js %}<script src="{% static 'js/vestiaire.js' %}?v=ef1"></script><script src="{% static 'js/penderie.js' %}?v=lk2"></script><script src="{% static 'js/effectif.js' %}?v=2"></script><script type="importmap">{ "imports": { "three": "{% static 'vendor/three.module.min.js' %}" } }</script><script type="module" src="{% static 'js/maillots3d.js' %}?v=3d7"></script>{% endblock %}

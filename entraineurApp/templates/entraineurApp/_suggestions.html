@@ -1,0 +1,58 @@
+{% load footlab %}{# US 4.6 — Recommandations & Suggestions Staff (entraîneurs uniquement). Attend : suggestions, suggestions_resume. #}
+<section class="sugg" aria-labelledby="sugg-titre">
+  <div class="sugg-top">
+    <div class="sugg-top-copy">
+      <p class="sugg-eyebrow"><span class="sugg-dot"></span>Recrutement du staff · analyse automatique</p>
+      <h2 class="sugg-titre" id="sugg-titre">Recommandations <em>&amp; Suggestions Staff</em></h2>
+      <p class="sugg-sub">Les entraîneurs et spécialistes à recruter pour compléter votre staff, choisis parmi les profils libres (sans club).</p>
+    </div>
+    <div class="sugg-kpis" aria-label="Répartition des recommandations">
+      <div class="sugg-kpi is-alerte"><b>{{ suggestions_resume.alerte }}</b><span>Alerte{{ suggestions_resume.alerte|pluralize }}</span></div>
+      <div class="sugg-kpi"><b>{{ suggestions_resume.conseil }}</b><span>Conseil{{ suggestions_resume.conseil|pluralize }}</span></div>
+      <div class="sugg-kpi is-positif"><b>{{ suggestions_resume.positif }}</b><span>Point{{ suggestions_resume.positif|pluralize }} fort{{ suggestions_resume.positif|pluralize }}</span></div>
+    </div>
+  </div>
+
+  <div class="sugg-grid">
+    {% for s in suggestions %}
+      <article class="sugg-card is-{{ s.niveau }}{% if s.candidats and s.niveau == "conseil" %} has-candidats{% endif %}">
+        <div class="sugg-card-head">
+          <span class="sugg-ic" aria-hidden="true">
+            {% if s.niveau == "alerte" %}{% icon "alert" %}{% elif s.candidats %}{% icon "user-check" %}{% elif s.niveau == "positif" %}{% icon "trophy" %}{% else %}{% icon "activity" %}{% endif %}
+          </span>
+          <span class="sugg-pill">{% if s.niveau == "alerte" %}Alerte{% elif s.candidats %}Profil suggéré{% elif s.niveau == "positif" %}Point fort{% else %}Conseil{% endif %}</span>
+          <span class="sugg-rank">Priorité {{ forloop.counter }}</span>
+        </div>
+        <h3>{{ s.titre }}</h3>
+        <p>{{ s.detail }}</p>
+
+        {% if s.candidats %}
+          <ul class="sugg-candidats">
+            {% for c in s.candidats %}
+              <li class="sugg-candidat">
+                <span class="sugg-av"{% if c.photo_url %} style="background-image:url('{{ c.photo_url }}')"{% endif %}>{% if not c.photo_url %}{{ c.initiales }}{% endif %}</span>
+                <span class="sugg-candidat-txt">
+                  <a href="{{ c.url }}"><b>{{ c.nom }}</b></a>
+                  <small>{{ c.specialite }}{% if c.age %} · {{ c.age }} ans{% endif %} · <em>sans club</em></small>
+                </span>
+                {% if c.recruter_url %}
+                  <form method="post" action="{{ c.recruter_url }}">
+                    {% csrf_token %}
+                    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                    <button type="submit" class="sugg-recruter" title="Recruter {{ c.nom }} dans mon staff">{% icon "plus" 14 %}<span>Recruter</span></button>
+                  </form>
+                {% endif %}
+              </li>
+            {% endfor %}
+          </ul>
+        {% endif %}
+
+        {% if s.action_url %}
+          <div class="sugg-card-foot">
+            <a class="sugg-action{% if s.candidats %} is-light{% endif %}" href="{{ s.action_url }}">{{ s.action_label }} <span aria-hidden="true">→</span></a>
+          </div>
+        {% endif %}
+      </article>
+    {% endfor %}
+  </div>
+</section>

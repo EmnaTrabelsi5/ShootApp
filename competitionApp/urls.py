@@ -23,6 +23,20 @@ urlpatterns = [
 
     # Statistiques d'un match (saisie des deux équipes)
     path("matchs/<int:pk>/statistiques/", views.MatchStatistiquesView.as_view(), name="match_statistiques"),
+    path(
+        "matchs/<int:pk>/performances/",
+        views.MatchPerformancesView.as_view(),
+        name="match_performances",
+    ),
+
+    # Import des statistiques (ETL) et page « Données »
+    path("matchs/<int:pk>/import/", views.ImportChoixView.as_view(), name="import_choix"),
+    path("imports/<int:pk>/", views.ImportDetailView.as_view(), name="import_detail"),
+    path("imports/<int:pk>/abandonner/", views.ImportAbandonView.as_view(), name="import_abandon"),
+    path("imports/<int:pk>/annuler/", views.ImportAnnulerView.as_view(), name="import_annuler"),
+    path("donnees/", views.DonneesView.as_view(), name="donnees"),
+    path("donnees/modele.csv", views.ModeleCsvView.as_view(), name="modele_csv"),
+    path("donnees/export.csv", views.ExportCsvView.as_view(), name="export_csv"),
 
     # Comparateur de performances
     path("comparateur/", views.ComparateurView.as_view(), name="comparateur"),

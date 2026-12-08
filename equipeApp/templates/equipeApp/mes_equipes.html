@@ -1,19 +1,28 @@
 {% extends "base.html" %}
 {% load static footlab %}
 
-{% block title %}Mon équipe • YALLA{% endblock %}
-{% block nav_mon_equipe %}active{% endblock %}
+{% block title %}{% if user.role == "PRESIDENT" and equipes|length != 1 %}Mes équipes{% else %}Mon équipe{% endif %} • YALLA{% endblock %}
+{% block nav_equipes %}{% if user.role == "PRESIDENT" %}active{% endif %}{% endblock %}
+{% block nav_mon_equipe %}{% if user.role != "PRESIDENT" %}active{% endif %}{% endblock %}
 
 {% block extra_css %}
   <link rel="stylesheet" href="{% static 'css/entraineurs.css' %}?v=2.0">
-  <link rel="stylesheet" href="{% static 'css/equipes.css' %}?v=2.1">
+  <link rel="stylesheet" href="{% static 'css/equipes.css' %}?v=5.0">
 {% endblock %}
 
 {% block content %}
+<div class="eq-page-content" id="eq-page-content">
+{% if user.role == "PRESIDENT" %}
+<div style="margin-bottom: 20px;">
+  <a href="{% url 'equipes:liste' %}" class="btn btn-ghost" style="display: inline-flex; align-items: center; gap: 8px; font-weight: 700; font-size: 13.5px;">
+    {% icon "arrow-left" %} <span>Retour aux équipes</span>
+  </a>
+</div>
+{% endif %}
 <section class="hero">
   <div class="hero-copy">
     <p class="eyebrow"><span class="live-dot"></span>{{ role_libelle }} · Saison {{ saison }}</p>
-    <h1 class="hero-title" data-split>Mon<br><span class="hero-title-2">équipe</span></h1>
+    <h1 class="hero-title" data-split>{% if user.role == "PRESIDENT" and equipes|length != 1 %}Mes<br><span class="hero-title-2">équipes</span>{% else %}Mon<br><span class="hero-title-2">équipe</span>{% endif %}</h1>
     <p class="hero-sub">Consultez les informations complètes de votre équipe : identité, président, entraîneur, staff, scouts et effectif.</p>
   </div>
 </section>
@@ -71,7 +80,7 @@
               <div class="fiche-member-card">
                 <div class="fiche-member-info">
                   <small>{% icon "award" %} Président</small>
-                  <strong>{% if equipe.president %}{{ equipe.president.nom_complet }}{% else %}Non assigné{% endif %}</strong>
+                  <strong>{% if equipe.president %}{{ equipe.president.nom_complet }}{% else %}À désigner{% endif %}</strong>
                 </div>
               </div>
 
@@ -79,7 +88,7 @@
               <div class="fiche-member-card">
                 <div class="fiche-member-info">
                   <small>{% icon "clipboard" %} Entraîneur</small>
-                  <strong>{% if equipe.entraineur %}{{ equipe.entraineur.prenom }} {{ equipe.entraineur.nom }}{% else %}Non assigné{% endif %}</strong>
+                  <strong>{% if equipe.entraineur %}{{ equipe.entraineur.prenom }} {{ equipe.entraineur.nom }}{% else %}À désigner{% endif %}</strong>
                 </div>
               </div>
 
@@ -139,9 +148,20 @@
             </div>
           </div>
         </div>
+        {% if est_president and equipe.president_id == user.pk %}
+          <div style="display: flex; justify-content: flex-end; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line-2);">
+            <a href="{% url 'equipes:modifier' equipe.pk %}?retour={% url 'equipes:mon_equipe' %}" class="btn btn-primary magnetic" style="padding: 10px 22px; font-size: 14px;">
+              {% icon "pencil" %} <span>Modifier l'équipe</span>
+            </a>
+          </div>
+        {% endif %}
       </article>
     {% endfor %}
   </div>
+  {% if est_president %}
+    {% url 'equipes:analyse_ia' as pres_analyse_url %}
+    {% include "equipeApp/_president_alertes.html" with pres_analyse_url=pres_analyse_url pres_equipe_ids=equipes_presidees_ids %}
+  {% endif %}
 {% else %}
   <div style="text-align: center; padding: 60px 20px; background: var(--surface); border: 1px dashed var(--line-2); border-radius: 20px; max-width: 640px; margin: 0 auto;">
     <div style="width: 56px; height: 56px; margin: 0 auto 16px; border-radius: 50%; display: grid; place-items: center; background: rgba(31, 122, 58, .1); color: var(--coach-green);">
@@ -150,5 +170,16 @@
     <h3 style="font-family: var(--display); font-size: 24px; text-transform: uppercase;">Aucune équipe pour le moment</h3>
     <p style="color: var(--muted); font-size: 14.5px; max-width: 440px; margin: 8px auto 0;">Vous n'êtes actuellement rattaché à aucune équipe. Contactez l'administrateur du club.</p>
   </div>
+{% endif %}
+</div>
+
+{% if est_president and equipes %}
+  {% include "equipeApp/_president_alertes_modal.html" %}
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+{% if est_president and equipes %}
+<script src="{% static 'js/equipes.js' %}?v=5.4" defer></script>
 {% endif %}
 {% endblock %}

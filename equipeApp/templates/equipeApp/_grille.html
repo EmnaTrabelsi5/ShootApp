@@ -1,11 +1,16 @@
 {% load static footlab %}
-{# Fragment AJAX remplacé en direct par la recherche par nom #}
-<div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 16px;">
+{# Fragment AJAX remplacé en direct par la recherche et le filtre niveau #}
+<div style="display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 10px; margin-bottom: 16px;">
   <h2 class="list-title" id="equipes-grid-title" style="margin: 0;">
     Équipes <em>{{ total }}</em>
   </h2>
-  {% if q %}
-    <span class="text-muted" style="font-size: 13.5px; font-weight: 600;">Résultats pour : <strong>« {{ q }} »</strong></span>
+  {% if filtre_actif %}
+    <span class="text-muted" style="font-size: 13.5px; font-weight: 600;">
+      Filtres actifs :
+      {% if q %}<strong>Nom « {{ q }} »</strong>{% endif %}
+      {% if q and niveau_selectionne %} · {% endif %}
+      {% if niveau_selectionne %}<strong>Niveau : {{ niveau_selectionne }}</strong>{% endif %}
+    </span>
   {% endif %}
 </div>
 
@@ -29,6 +34,9 @@
           <div class="coach-avatar eq-logo" {% if equipe.logo %}style="background-image: url('{{ equipe.logo.url }}');"{% endif %}>
             {% if not equipe.logo %}<span>{{ equipe.initiales }}</span>{% endif %}
           </div>
+          {% if equipe.date_creation %}
+            <span class="eq-card-year" title="Année de création">{{ equipe.date_creation|date:"Y" }}</span>
+          {% endif %}
         </div>
 
         {# Nom de l'équipe #}
@@ -39,27 +47,34 @@
           {% icon "map-pin" %} {{ equipe.ville }}{% if equipe.pays %} · {{ equipe.pays }}{% endif %}
         </p>
 
-        {# Informations essentielles uniquement : Président, Entraîneur #}
+        {# Informations essentielles : Président, Entraîneur, Année de création #}
         <div class="coach-details">
           <div class="coach-detail-item" title="Président">
             {% icon "award" %}
             <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
-              <strong>Président :</strong> {% if equipe.president %}{{ equipe.president.nom_complet }}{% else %}Non assigné{% endif %}
+              <strong>Président :</strong> {% if equipe.president %}{{ equipe.president.nom_complet }}{% else %}À désigner{% endif %}
             </span>
           </div>
           <div class="coach-detail-item" title="Entraîneur">
             {% icon "clipboard" %}
             <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
-              <strong>Entraîneur :</strong> {% if equipe.entraineur %}{{ equipe.entraineur.prenom }} {{ equipe.entraineur.nom }}{% else %}Non assigné{% endif %}
+              <strong>Entraîneur :</strong> {% if equipe.entraineur %}{{ equipe.entraineur.prenom }} {{ equipe.entraineur.nom }}{% else %}À désigner{% endif %}
+            </span>
+          </div>
+          <div class="coach-detail-item" title="Année de création">
+            {% icon "calendar" %}
+            <span>
+              <strong>Créée en :</strong> {% if equipe.date_creation %}{{ equipe.date_creation|date:"Y" }}{% else %}À préciser{% endif %}
             </span>
           </div>
         </div>
 
-        {# Actions : Uniquement « Fiche » et « Supprimer » #}
+        {# Actions : Fiche (Admin + Président) et Supprimer (Admin uniquement) #}
         <div class="coach-card-actions">
           <a class="act act-view" href="{% url 'equipes:detail' equipe.pk %}" style="flex: 1; justify-content: center;">
             {% icon "shield" %} <span>Fiche</span>
           </a>
+          {% if peut_gerer %}
           <a class="act act-del"
              href="{% url 'equipes:supprimer' equipe.pk %}"
              data-delete-trigger
@@ -70,6 +85,7 @@
              title="Supprimer {{ equipe.nom }}">
             {% icon "trash" %}
           </a>
+          {% endif %}
         </div>
       </div>
     </article>
@@ -80,9 +96,9 @@
       </div>
       <h3 style="font-family: var(--display); font-size: 24px; text-transform: uppercase;">Aucune équipe trouvée</h3>
       <p style="color: var(--muted); font-size: 14.5px; max-width: 440px; margin: 8px auto 20px;">
-        {% if filtre_actif %}Aucune équipe ne correspond au nom « {{ q }} ». Modifiez votre recherche.{% else %}Aucune équipe n'a encore été créée.{% endif %}
+        {% if filtre_actif %}Aucune équipe ne correspond aux critères sélectionnés. Modifiez votre recherche ou le niveau choisi.{% else %}Aucune équipe n'a encore été créée.{% endif %}
       </p>
-      {% if not filtre_actif %}
+      {% if not filtre_actif and peut_gerer %}
       <a class="btn btn-primary" href="{% url 'equipes:creer' %}"><span class="btn-ic">{% icon "plus" %}</span><span>Créer une équipe</span></a>
       {% endif %}
     </div>

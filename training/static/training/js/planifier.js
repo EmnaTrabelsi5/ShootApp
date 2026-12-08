@@ -6,7 +6,6 @@
   const titre = document.getElementById("modal-titre").querySelector(".marker");
   const sousTitre = document.getElementById("modal-sous-titre");
   const submitBtn = form.querySelector('button[type="submit"]');
-  const submitTxt = submitBtn.querySelector(".submit-txt");
   const globalErr = form.querySelector(".form-error-global");
   const rpe = form.querySelector('input[name="rpe"]');
   const rpeVal = form.querySelector(".rpe-val");
@@ -71,17 +70,17 @@
     setTimeout(() => { ov.hidden = true; }, 200);
   }
 
-  function ouvrirCreation(date) {
+  function ouvrirCreation(date, type) {
     clearErrors();
     form.action = urlCreer;
     titre.textContent = "PLANIFIER UN ENTRAÎNEMENT";
     sousTitre.textContent = "Ajoute une séance au calendrier de l'effectif pro.";
-    submitTxt.textContent = "ENREGISTRER LA SÉANCE";
     Object.entries(defauts).forEach(([k, v]) => { form.elements[k].value = v; });
-    if (date) form.elements["date"].value = date;
+    form.elements["date"].value = date || form.elements["date"].defaultValue;
     setType("ENTRAINEMENT");
     setObjectif("TACTIQUE");
     setRpe(7);
+    if (type) { setType(type); appliquerRegles(true); }   // ex : bouton « + REPOS »
     if (window.FootlabJoueurs) window.FootlabJoueurs.set([]);
     if (window.YallaExercices) window.YallaExercices.set([]);
     if (window.YallaMateriel) window.YallaMateriel.set({});
@@ -98,9 +97,9 @@
       if (!resp.ok) throw new Error();
       const s = await resp.json();
       form.action = `${urlBase}seance/${pk}/`;
-      titre.textContent = "MODIFIER LA SÉANCE";
-      sousTitre.textContent = "Mets à jour les informations de la séance.";
-      submitTxt.textContent = "ENREGISTRER LES MODIFICATIONS";
+      const repos = s.type_seance === "REPOS";
+      titre.textContent = repos ? "MODIFIER LE REPOS" : "MODIFIER LA SÉANCE";
+      sousTitre.textContent = repos ? "" : "Mets à jour les informations de la séance.";
       ["titre", "date", "heure_debut", "heure_fin", "description", "terrain"]
         .forEach(k => { form.elements[k].value = s[k] ?? ""; });
       setType(s.type_seance);
@@ -127,7 +126,7 @@
 
   // --- Boutons de la page ---
   document.querySelectorAll("[data-planifier]").forEach(el => {
-    el.addEventListener("click", e => { e.preventDefault(); ouvrirCreation(el.dataset.date); });
+    el.addEventListener("click", e => { e.preventDefault(); ouvrirCreation(el.dataset.date, el.dataset.type); });
   });
   document.querySelectorAll("[data-modifier]").forEach(el => {
     el.addEventListener("click", e => { e.preventDefault(); ouvrirModification(el.dataset.modifier); });
@@ -183,12 +182,15 @@
   const supprOverlay = document.getElementById("modal-suppr");
   const confirmBtn = document.getElementById("btn-confirm-suppr");
   let aSupprimer = null;
+  function demanderSuppression(pk, nom) {
+    aSupprimer = pk;
+    supprOverlay.querySelector(".confirm-titre").textContent = nom || "La séance";
+    show(supprOverlay);
+  }
   document.querySelectorAll("[data-supprimer]").forEach(el => {
     el.addEventListener("click", e => {
       e.preventDefault();
-      aSupprimer = el.dataset.supprimer;
-      supprOverlay.querySelector(".confirm-titre").textContent = el.dataset.titre || "La séance";
-      show(supprOverlay);
+      demanderSuppression(el.dataset.supprimer, el.dataset.titre);
     });
   });
   supprOverlay.querySelectorAll("[data-fermer]").forEach(el => el.addEventListener("click", () => hide(supprOverlay)));

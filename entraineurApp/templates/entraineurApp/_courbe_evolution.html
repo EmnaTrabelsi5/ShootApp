@@ -1,0 +1,20 @@
+{% load l10n %}{# Courbe SVG responsive : score /100 et taux de victoire par mois (attributs inline pour l'export PDF). #}
+{% localize off %}
+<svg class="evo-svg" viewBox="0 0 {{ evolution.courbe.largeur }} {{ evolution.courbe.hauteur }}" width="100%" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Évolution mensuelle du score sur 100 et du taux de victoire">
+  {% for g in evolution.courbe.grille %}
+    <line x1="{{ evolution.courbe.x_min }}" x2="{{ evolution.courbe.x_max }}" y1="{{ g.y }}" y2="{{ g.y }}" stroke="#d6e3d2" stroke-width="1" stroke-dasharray="3 5"/>
+    <text x="{{ evolution.courbe.x_txt }}" y="{{ g.y_txt }}" text-anchor="end" font-size="11" font-family="Barlow Condensed, Arial, sans-serif" fill="#5f7a68">{{ g.valeur }}</text>
+  {% endfor %}
+  {% if evolution.mois|length > 1 %}
+    <polygon points="{{ evolution.courbe.aire_score }}" fill="#d4ff3a" fill-opacity="0.28" stroke="none"/>
+  {% endif %}
+  <polyline points="{{ evolution.courbe.points_taux }}" fill="none" stroke="#0b6b3a" stroke-width="2.5" stroke-dasharray="7 5" stroke-linecap="round" stroke-linejoin="round"/>
+  <polyline points="{{ evolution.courbe.points_score }}" fill="none" stroke="#064326" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+  {% for m in evolution.mois %}
+    <circle cx="{{ m.x }}" cy="{{ m.y_taux }}" r="4" fill="#f3f7f1" stroke="#0b6b3a" stroke-width="2"><title>{{ m.label }} · {{ m.taux_victoire }} % de victoires</title></circle>
+    <circle cx="{{ m.x }}" cy="{{ m.y_score }}" r="5.5" fill="#d4ff3a" stroke="#064326" stroke-width="2.5"><title>{{ m.label }} · score {{ m.score }}/100 · {{ m.matchs }} match(s) · {{ m.seances }} séance(s)</title></circle>
+    <text x="{{ m.x }}" y="{{ m.y_score_txt }}" text-anchor="middle" font-size="12" font-weight="700" font-family="Barlow Condensed, Arial, sans-serif" fill="#064326">{{ m.score }}</text>
+    <text x="{{ m.x }}" y="{{ evolution.courbe.y_labels }}" text-anchor="middle" font-size="13" font-weight="700" font-family="Barlow Condensed, Arial, sans-serif" fill="#0f2118">{{ m.mois }}</text>
+  {% endfor %}
+</svg>
+{% endlocalize %}

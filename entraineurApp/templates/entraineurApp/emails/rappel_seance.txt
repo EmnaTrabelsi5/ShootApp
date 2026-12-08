@@ -1,0 +1,16 @@
+{% autoescape off %}YALLA · Rappel de séance{% if equipe %} ({{ equipe.nom }}){% endif %}
+
+{{ joueur.prenom }}, tu es convoqué(e) : la séance commence {{ delai_txt }}.
+
+{{ seance.titre }} — {{ seance.get_type_seance_display }} · {{ seance.get_objectif_display }}
+Date : {{ seance.date|date:"l j F Y" }}
+Horaire : {{ seance.heure_debut|time:"H:i" }}{% if seance.heure_fin %} – {{ seance.heure_fin|time:"H:i" }}{% endif %}
+Lieu : {{ lieu }}
+Intensité : RPE {{ seance.rpe|floatformat:0 }}/10 · {{ nb_convoques }} convoqué(s)
+{% if seance.description %}
+Programme : {{ seance.description }}
+{% endif %}{% if est_indisponible %}
+Ton statut actuel est « {{ statut_joueur }} » : préviens le staff si tu ne peux pas participer.
+{% endif %}
+Voir la séance : {{ lien_seance }}
+{% endautoescape %}

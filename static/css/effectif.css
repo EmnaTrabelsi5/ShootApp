@@ -1,0 +1,207 @@
+/* =========================================================
+   YALLA • Liste « Effectif » (page Joueurs) — thème clair
+   ========================================================= */
+.sr-only { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+.ef { position: relative; margin-top: 8px; scroll-margin-top: 90px; }
+.ef-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; }
+.ef-head .list-title { margin: 0; }
+
+/* ---------- Filtres ---------- */
+.ef-filters { padding: 18px 20px 14px; border-radius: 20px; background: #fff; border: 1px solid var(--line); box-shadow: var(--shadow); }
+.ef-row { display: grid; grid-template-columns: minmax(230px, 1.4fr) auto minmax(170px, 1fr) minmax(160px, 1fr); align-items: end; gap: 16px; }
+.ef-field { min-width: 0; border: 0; padding: 0; margin: 0; }
+.ef-lbl { display: block; margin-bottom: 6px; padding: 0; font-size: 11px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); }
+.ef-search {
+  display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 12px; border-radius: 12px;
+  background: var(--surface-2); border: 1px solid var(--line-2); color: var(--muted); transition: border-color .2s var(--ease), box-shadow .2s var(--ease);
+}
+.ef-search:focus-within { border-color: #84cc16; box-shadow: 0 0 0 4px rgba(132, 204, 22, .18); color: var(--ink); }
+.ef-search input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; font: inherit; font-size: 14px; color: var(--text); }
+.ef-search input::placeholder { color: var(--muted); }
+
+.ef-seg { display: inline-flex; gap: 2px; padding: 4px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line-2); }
+.ef-seg label { position: relative; cursor: pointer; }
+.ef-seg input { position: absolute; opacity: 0; pointer-events: none; }
+.ef-seg span {
+  display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 9px;
+  font-size: 12.5px; font-weight: 800; letter-spacing: .5px; color: var(--text-2); transition: background .2s var(--ease), color .2s var(--ease), box-shadow .2s var(--ease);
+}
+.ef-seg i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
+.ef-seg label:hover span { color: var(--text); }
+.ef-seg input:checked + span { background: #fff; color: var(--text); box-shadow: 0 2px 8px -2px rgba(16, 48, 30, .25), inset 0 -2px 0 var(--c, var(--lime)); }
+.ef-seg input:focus-visible + span { outline: 3px solid var(--ink); outline-offset: 1px; }
+
+.ef-filters select {
+  width: 100%; height: 44px; padding: 0 34px 0 12px; border-radius: 12px; border: 1px solid var(--line-2); font: inherit; font-size: 14px; color: var(--text); cursor: pointer;
+  -webkit-appearance: none; appearance: none;
+  background: var(--surface-2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%233d5447' stroke-width='2.5' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center;
+}
+.ef-filters select:focus-visible { outline: 0; border-color: #84cc16; box-shadow: 0 0 0 4px rgba(132, 204, 22, .18); }
+
+.ef-row-2 { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line-2); }
+.ef-count { margin-right: auto; font-size: 13px; color: var(--muted); }
+.ef-count b { margin-right: 2px; font-family: var(--display); font-weight: 800; font-size: 22px; color: var(--text); }
+.ef-sort { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 700; color: var(--text-2); }
+.ef-sort select { width: auto; min-width: 160px; height: 38px; }
+.ef-dir, .ef-apply {
+  height: 38px; min-width: 38px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line-2); background: #fff;
+  font-size: 16px; font-weight: 800; color: var(--text); transition: background .2s var(--ease), border-color .2s var(--ease);
+}
+.ef-apply { font-size: 13px; background: var(--text); color: #fff; border-color: var(--text); }
+.ef-dir:hover { background: rgba(212, 255, 58, .35); border-color: #84cc16; }
+.ef-dir:focus-visible, .ef-apply:focus-visible, .ef-reset:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.ef-reset { padding: 8px 4px; font-size: 13px; font-weight: 700; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.ef-reset:hover { color: var(--text); }
+
+/* ---------- Tableau ---------- */
+.ef-table-wrap { margin-top: 16px; overflow-x: auto; border-radius: 20px; background: #fff; border: 1px solid var(--line); box-shadow: var(--shadow); }
+.ef-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 14px; }
+.ef-table th {
+  position: sticky; top: 0; z-index: 1; padding: 0 12px; height: 46px; text-align: left; white-space: nowrap; vertical-align: middle;
+  background: var(--surface-2); border-bottom: 1px solid var(--line-2);
+  font-size: 11px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; color: var(--muted);
+}
+.ef-table th button { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 6px; margin-left: -6px; border-radius: 8px; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; }
+.ef-table th button:hover { color: var(--text); background: rgba(16, 48, 30, .05); }
+.ef-table th button:focus-visible { outline: 3px solid var(--ink); outline-offset: 0; }
+.ef-table th i { font-style: normal; font-size: 9px; opacity: .45; }
+.ef-table th i::before { content: "▲▼"; letter-spacing: -2px; }
+.ef-table th.is-sorted { color: var(--text); background: rgba(212, 255, 58, .32); }
+.ef-table th.is-sorted i { opacity: 1; color: var(--ink); font-size: 10px; }
+.ef-table th.is-sorted i::before { content: "▲"; }
+.ef-table th.is-sorted.is-desc i::before { content: "▼"; }
+.ef-table col.is-sorted { background: rgba(212, 255, 58, .1); }
+.ef-table td { padding: 10px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; vertical-align: middle; color: var(--text-2); }
+.ef-table tbody tr:last-child td { border-bottom: 0; }
+.ef-tr { transition: background .15s linear; }
+.ef-table tbody tr:hover td { background: rgba(212, 255, 58, .14); }
+.ef-tr.is-selected td { background: rgba(212, 255, 58, .26); }
+.ef-tr.is-selected td:first-child { box-shadow: inset 4px 0 0 #84cc16; }
+.ef-tr.is-flash td { animation: ef-flash 1.4s ease-in-out 3; }
+@keyframes ef-flash { 50% { background: rgba(212, 255, 58, .55); } }
+.ef-gestion .ef-tr { cursor: pointer; }
+
+.ef-c-check { width: 44px; padding-right: 0 !important; }
+.ef-c-check input { width: 18px; height: 18px; accent-color: var(--green-deep); cursor: pointer; vertical-align: middle; }
+.ef-c-info { width: 44px; }
+.ef-info {
+  display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; border: 1.5px solid var(--line-2); background: #fff;
+  font-family: Georgia, "Times New Roman", serif; font-style: italic; font-weight: 700; font-size: 15px; color: var(--ink); transition: all .2s var(--ease);
+}
+.ef-info:hover { background: var(--lime); border-color: #84cc16; color: var(--text); transform: scale(1.08); }
+.ef-info:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+
+.ef-who { display: flex; align-items: center; gap: 12px; }
+.ef-kit {
+  position: relative; flex: none; display: grid; place-items: center; width: 40px; height: 42px; padding-top: 8px;
+  background: linear-gradient(160deg, var(--c), color-mix(in srgb, var(--c) 70%, #000));
+  clip-path: polygon(30% 0, 70% 0, 100% 18%, 92% 40%, 80% 34%, 80% 100%, 20% 100%, 20% 34%, 8% 40%, 0 18%);
+}
+.ef-kit b { font-family: var(--display); font-weight: 800; font-size: 16px; line-height: 1; color: #fff; text-shadow: 0 1px 0 rgba(0, 0, 0, .25); }
+.ef-name { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.ef-name strong { font-size: 15px; font-weight: 700; color: var(--text); }
+.ef-name small { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--muted); }
+.ef-pos { padding: 1px 6px; border-radius: 5px; background: var(--c); font-size: 10px; font-weight: 800; letter-spacing: .6px; color: #fff; }
+.ef-c-num { font-family: var(--display); font-weight: 800; font-size: 20px; color: var(--text) !important; }
+.ef-st {
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 700;
+  background: color-mix(in srgb, var(--s) 12%, #fff); color: color-mix(in srgb, var(--s) 62%, #000);
+}
+.ef-st i { width: 8px; height: 8px; border-radius: 50%; background: var(--s); box-shadow: 0 0 0 3px color-mix(in srgb, var(--s) 22%, transparent); }
+.ef-c-act { width: 88px; text-align: right; }
+.ef-act { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; border: 1px solid var(--line-2); background: #fff; color: var(--text-2); transition: all .2s var(--ease); }
+.ef-act + .ef-act { margin-left: 4px; }
+.ef-act svg { width: 15px; height: 15px; }
+.ef-act:hover { background: var(--text); border-color: var(--text); color: #fff; }
+.ef-act-del:hover { background: #e11d48; border-color: #e11d48; }
+.ef-act:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+
+.ef-empty { padding: 40px 20px; text-align: center; color: var(--muted); }
+.ef-empty a { margin-left: 6px; font-weight: 700; color: var(--ink); text-decoration: underline; }
+.ef-more { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 16px; font-size: 13px; color: var(--muted); }
+.ef-more .btn { width: auto; padding: 10px 22px; }
+
+/* ---------- Barre de sélection (collante) ---------- */
+.ef-bar {
+  position: sticky; bottom: 18px; z-index: 40; display: flex; align-items: center; gap: 14px; width: fit-content; max-width: 100%; margin: 16px auto 0; padding: 8px 8px 8px 20px;
+  border-radius: 999px; background: #0f2118; color: #fff; box-shadow: 0 20px 40px -14px rgba(16, 48, 30, .7);
+  animation: ef-bar-in .35s var(--ease);
+}
+@keyframes ef-bar-in { from { transform: translateY(16px); opacity: 0; } }
+.ef-bar-n { font-size: 14px; white-space: nowrap; }
+.ef-bar-n b { font-family: var(--display); font-weight: 800; font-size: 20px; color: var(--lime); }
+.ef-bar-link { padding: 6px 4px; font-size: 13px; font-weight: 700; color: rgba(255, 255, 255, .8); text-decoration: underline; text-underline-offset: 3px; }
+.ef-bar-link:hover { color: #fff; }
+.ef-bar .btn-danger { display: inline-flex; align-items: center; gap: 8px; border-radius: 999px; padding: 10px 18px; }
+.ef-bar .btn-danger svg { width: 16px; height: 16px; }
+.ef-bar button:focus-visible { outline: 3px solid var(--lime); outline-offset: 2px; }
+
+/* ---------- Confirmation de suppression multiple ---------- */
+.cm-list { display: grid; gap: 6px; max-height: 220px; margin: 16px 0 0; padding: 0 4px 0 0; overflow-y: auto; list-style: none; text-align: left; }
+.cm-list li { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--line); font-weight: 600; color: var(--text); }
+.cm-list b { min-width: 28px; padding: 2px 6px; border-radius: 6px; background: var(--c, var(--text)); text-align: center; font-family: var(--display); font-weight: 800; font-size: 15px; color: #fff; }
+#confirm-multi .btn-danger { display: inline-flex; align-items: center; gap: 8px; }
+
+/* ---------- Tablette ---------- */
+@media (max-width: 1100px) {
+  .ef-row { grid-template-columns: 1fr 1fr; }
+  .ef-field-q { grid-column: 1 / -1; }
+  .ef-row > .ef-field:nth-child(2) { grid-column: 1 / -1; }
+}
+
+/* ---------- Mobile : chaque ligne devient une carte ---------- */
+@media (max-width: 760px) {
+  .ef-filters { padding: 14px; }
+  .ef-row { grid-template-columns: 1fr; gap: 12px; }
+  .ef-seg { display: flex; }
+  .ef-seg label { flex: 1; }
+  .ef-seg span { justify-content: center; width: 100%; padding: 0 6px; }
+  .ef-count { flex-basis: 100%; }
+  .ef-sort { flex: 1; }
+  .ef-sort select { flex: 1; min-width: 0; }
+
+  .ef-table-wrap { overflow: visible; background: none; border: 0; box-shadow: none; }
+  .ef-table, .ef-table tbody { display: block; }
+  .ef-table thead { display: block; }
+  .ef-table thead tr { display: flex; align-items: center; margin-bottom: 10px; }
+  .ef-table thead th { display: none; }
+  .ef-table thead th.ef-c-check { position: static; display: flex; align-items: center; gap: 10px; width: auto; height: auto; padding: 8px 12px !important; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+  .ef-table thead th.ef-c-check::after { content: "Tout sélectionner"; font-size: 12px; letter-spacing: .5px; color: var(--text-2); }
+  .ef-table col { display: none; }
+
+  .ef-table tbody tr {
+    display: grid; grid-template-columns: auto repeat(3, minmax(0, 1fr)) auto; align-items: center; gap: 10px 12px; margin-bottom: 10px; padding: 12px 14px;
+    border-radius: 16px; background: #fff; border: 1px solid var(--line); box-shadow: 0 10px 24px -18px rgba(16, 48, 30, .5);
+  }
+  .ef-table:not(.ef-gestion) tbody tr { grid-template-columns: 0 repeat(3, minmax(0, 1fr)) auto; column-gap: 0; }
+  .ef-table:not(.ef-gestion) tbody td[data-label] { padding-right: 12px; }
+  .ef-table tbody tr:hover td, .ef-tr.is-selected td { background: none; }
+  .ef-tr.is-selected { background: rgba(212, 255, 58, .22) !important; border-color: #84cc16 !important; }
+  .ef-tr.is-selected td:first-child { box-shadow: none; }
+  .ef-table td { display: block; padding: 0; border: 0; white-space: normal; min-width: 0; }
+  .ef-table .ef-c-check { grid-column: 1; grid-row: 1; width: auto; }
+  .ef-table .ef-c-joueur { grid-column: 2 / 5; grid-row: 1; }
+  .ef-table .ef-c-info { grid-column: 5; grid-row: 1; width: auto; }
+  .ef-table .ef-c-num { display: none; } /* le numéro est déjà sur le maillot */
+  .ef-table td[data-label="Statut"] { grid-column: 2 / 5; display: flex; align-items: center; gap: 10px; }
+  .ef-table td[data-label="Statut"]::before { margin-bottom: 0; }
+  .ef-table td[data-label="Âge"], .ef-table td[data-label="Pied fort"] { grid-column: 2; }
+  .ef-table td[data-label="Taille"] { grid-column: 3; }
+  .ef-table td[data-label="Poids"] { grid-column: 4; }
+  .ef-table td[data-label="Nationalité"] { grid-column: 3 / 5; }
+  .ef-table td[data-label] { font-size: 13px; color: var(--text); overflow-wrap: anywhere; }
+  .ef-table td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 2px; font-size: 9.5px; font-weight: 800; letter-spacing: .4px; text-transform: uppercase; color: var(--muted); overflow-wrap: normal; white-space: nowrap; }
+  .ef-table .ef-c-act { grid-column: 1 / -1; width: auto; padding-top: 8px; border-top: 1px dashed var(--line-2); }
+  .ef-name strong { font-size: 15px; }
+  .ef-st { padding: 3px 8px; font-size: 12px; white-space: nowrap; }
+  .ef-bar { width: 100%; justify-content: space-between; gap: 6px; padding-left: 16px; bottom: 84px; }
+  .ef-bar-n { font-size: 12.5px; white-space: normal; }
+  .ef-bar-link { font-size: 12px; }
+  .ef-bar .btn-danger { padding: 10px 12px; }
+  .ef-bar .btn-danger span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ef-bar { animation: none; }
+  .ef-tr.is-flash td { animation: none; background: rgba(212, 255, 58, .45); }
+}

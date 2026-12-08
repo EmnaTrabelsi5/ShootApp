@@ -1,0 +1,168 @@
+{% extends "competitionApp/base_matchs.html" %}
+{% load static footlab %}
+
+{% block titre %}Import de statistiques{% endblock %}
+
+{% block contenu %}
+{% with match=import_stats.match %}
+<div style="max-width: 980px; margin: 0 auto 20px; display: flex; gap: 10px; flex-wrap: wrap;">
+  <a href="{% url 'competitionApp:match_detail' match.pk %}?onglet=statistiques" class="btn btn-ghost" style="font-size: 13.5px;">
+    {% icon "arrow-left" %}<span>Retour au match</span>
+  </a>
+  <a href="{% url 'competitionApp:donnees' %}" class="btn btn-ghost" style="font-size: 13.5px;">{% icon "clipboard" %}<span>Journal des imports</span></a>
+</div>
+
+<div class="import-page">
+  <header class="import-entete">
+    <p class="eyebrow">Import des statistiques · {{ match.competition.nom }}</p>
+    <h1>{{ match.equipe_domicile.nom }} – {{ match.equipe_exterieur.nom }}</h1>
+    <p class="import-fichier-info">
+      {{ import_stats.get_source_display }} · {{ import_stats.get_mode_display }} · <code>{{ import_stats.nom_fichier }}</code>
+      {% if import_stats.donnees.infos.libelle %}<br>StatsBomb : {{ import_stats.donnees.infos.libelle }}{% endif %}
+    </p>
+    {% if import_stats.est_brouillon %}
+      {% if correspondances_completes %}
+        {% include "competitionApp/_etapes_import.html" with etape=3 %}
+      {% else %}
+        {% include "competitionApp/_etapes_import.html" with etape=2 %}
+      {% endif %}
+    {% else %}
+      <span class="status-badge import-statut-{{ import_stats.statut|lower }}">{{ import_stats.get_statut_display }}</span>
+      <span class="form-help">
+        par {{ import_stats.auteur|default:"utilisateur supprimé" }}
+        · créé le {{ import_stats.date_creation|date:"d/m/Y H:i" }}
+        {% if import_stats.date_application %}· appliqué le {{ import_stats.date_application|date:"d/m/Y H:i" }}{% endif %}
+        {% if import_stats.date_annulation %}· annulé le {{ import_stats.date_annulation|date:"d/m/Y H:i" }}{% endif %}
+      </span>
+    {% endif %}
+  </header>
+
+  {# ---------- Étape 2 : correspondance des équipes ---------- #}
+  {% if import_stats.est_brouillon %}
+  <section class="classement-card" aria-label="Correspondance des équipes">
+    <div class="timeline-head">
+      <h2 class="timeline-title">{% icon "users" %}<span>Correspondance des équipes</span></h2>
+      {% if correspondances_completes %}<span class="import-ok">{% icon "check" %} Complète</span>{% endif %}
+    </div>
+    <p class="form-help">Associez chaque équipe du fichier à une équipe du match.</p>
+    <form method="post" class="import-correspondance">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="correspondance">
+      {% if form_correspondance.non_field_errors %}
+        <div class="form-alert" role="alert">{% icon "alert" %}<div>{% for e in form_correspondance.non_field_errors %}{{ e }}{% endfor %}</div></div>
+      {% endif %}
+      {% for champ in form_correspondance %}
+        <div class="import-correspondance-ligne">
+          <label for="{{ champ.id_for_label }}">{{ champ.label }}</label>
+          <div class="comp-select-wrap">{{ champ }}</div>
+          {% for error in champ.errors %}<span class="form-error">{% icon "alert" %} {{ error }}</span>{% endfor %}
+        </div>
+      {% endfor %}
+      <button type="submit" class="btn btn-ghost">{% icon "check" %}<span>Enregistrer la correspondance</span></button>
+    </form>
+  </section>
+  {% endif %}
+
+  {# ---------- Les statistiques du fichier ---------- #}
+  <section class="classement-card" aria-label="Statistiques du fichier">
+    <div class="timeline-head">
+      <h2 class="timeline-title">{% icon "activity" %}<span>Statistiques {% if import_stats.est_brouillon %}lues dans le fichier{% else %}importées{% endif %}</span></h2>
+    </div>
+    <div class="import-tableau-wrap">
+      <table class="classement-table import-tableau">
+        <thead>
+          <tr>
+            <th scope="col">Équipe du fichier</th>
+            <th scope="col">Équipe du match</th>
+            <th scope="col">Poss.</th><th scope="col">Tirs</th><th scope="col">Cadrés</th>
+            <th scope="col">Passes</th><th scope="col">Réussies</th><th scope="col">Corners</th>
+            <th scope="col">Fautes</th><th scope="col">Buts</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for ligne in lignes %}
+          <tr>
+            <td>{{ ligne.nom_fichier }}</td>
+            <td>{% if ligne.equipe %}<strong>{{ ligne.equipe.nom }}</strong>{% else %}<span class="import-manque">à choisir</span>{% endif %}</td>
+            <td>{{ ligne.stats.possession }} %</td><td>{{ ligne.stats.tirs }}</td><td>{{ ligne.stats.tirs_cadres }}</td>
+            <td>{{ ligne.stats.passes }}</td><td>{{ ligne.stats.passes_reussies }}</td><td>{{ ligne.stats.corners }}</td>
+            <td>{{ ligne.stats.fautes }}</td><td>{{ ligne.buts|default_if_none:"—" }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if import_stats.source == "STATSBOMB" %}<p class="import-mention">{{ mention_statsbomb }}</p>{% endif %}
+  </section>
+
+  {# ---------- Étape 3 : contrôles et différences ---------- #}
+  {% if import_stats.est_brouillon %}
+  <section class="classement-card" aria-label="Contrôles qualité">
+    <div class="timeline-head">
+      <h2 class="timeline-title">{% icon "shield" %}<span>Contrôles qualité</span></h2>
+    </div>
+    {% if controle.erreurs %}
+      <ul class="import-liste import-erreurs">
+        {% for e in controle.erreurs %}<li>{% icon "x" %}<span>{{ e }}</span></li>{% endfor %}
+      </ul>
+    {% endif %}
+    {% if controle.avertissements %}
+      <ul class="import-liste import-avertissements">
+        {% for a in controle.avertissements %}<li>{% icon "alert" %}<span>{{ a }}</span></li>{% endfor %}
+      </ul>
+    {% endif %}
+    {% if not controle.erreurs and not controle.avertissements %}
+      <p class="import-ok">{% icon "check" %} Aucun problème détecté.</p>
+    {% endif %}
+
+    {% if controle.differences %}
+      <h3 class="import-sous-titre">Valeurs remplacées</h3>
+      <table class="classement-table import-tableau">
+        <thead><tr><th scope="col">Équipe</th><th scope="col">Statistique</th><th scope="col">Actuel</th><th scope="col"></th><th scope="col">Fichier</th></tr></thead>
+        <tbody>
+          {% for d in controle.differences %}
+          <tr><td>{{ d.equipe }}</td><td>{{ d.libelle }}</td><td>{{ d.actuel }}</td><td aria-hidden="true">→</td><td><strong>{{ d.nouveau }}</strong></td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% endif %}
+
+    <div class="form-actions">
+      <form method="post" action="{% url 'competitionApp:import_abandon' import_stats.pk %}">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-ghost">{% icon "trash" %}<span>Abandonner</span></button>
+      </form>
+      {% if not controle.erreurs %}
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="confirmer">
+        <button type="submit" class="btn btn-primary"><span class="btn-ic">{% icon "check" %}</span><span>Confirmer l'import</span></button>
+      </form>
+      {% endif %}
+    </div>
+  </section>
+
+  {% else %}
+  {# ---------- Import traité : avertissements gardés + annulation ---------- #}
+  <section class="classement-card" aria-label="Suivi de l'import">
+    {% if import_stats.avertissements %}
+      <ul class="import-liste import-avertissements">
+        {% for a in import_stats.avertissements %}<li>{% icon "alert" %}<span>{{ a }}</span></li>{% endfor %}
+      </ul>
+    {% endif %}
+    {% if import_stats.est_applique %}
+      <p class="form-help">{% if import_stats.avant %}Annuler remet les statistiques précédentes.{% else %}Annuler supprime ces statistiques.{% endif %}</p>
+      {% if peut_annuler %}
+        <form method="post" action="{% url 'competitionApp:import_annuler' import_stats.pk %}">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-ghost">{% icon "x" %}<span>Annuler cet import</span></button>
+        </form>
+      {% else %}
+        <p class="form-help">Seul le dernier import d'un match non validé peut être annulé (auteur ou Admin).</p>
+      {% endif %}
+    {% endif %}
+  </section>
+  {% endif %}
+</div>
+{% endwith %}
+{% endblock %}

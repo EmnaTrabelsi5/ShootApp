@@ -2,7 +2,20 @@
 {# =================== LES CASIERS (page Joueurs : sur place, sinon page /joueurs/casiers/) =================== #}
 {# Variables : joueurs, groupes (code, titre, css, joueurs), saison, sur_place #}
 <section class="vr-scene lk-scene" id="casiers-scene" aria-labelledby="lk-title"{% if sur_place %} hidden{% endif %}>
-  <div class="vr-room" aria-hidden="true"><span class="vr-led lk-led"></span><span class="vr-bench"></span></div>
+  {# Décor du vestiaire (CSS/SVG) : murs en U, plafond avec néons et horloge #}
+  <div class="lk-room" aria-hidden="true">
+    <span class="lk-wall lk-wall-l"></span><span class="lk-wall lk-wall-r"></span>
+    <span class="lk-ceiling"><i class="lk-neon"></i><i class="lk-neon"></i><i class="lk-neon"></i><i class="lk-neon"></i></span>
+    <svg class="lk-clock" id="lk-clock" viewBox="0 0 64 64">
+      <line class="lk-clock-wire" x1="32" y1="-40" x2="32" y2="4"/>
+      <circle cx="32" cy="32" r="29" class="lk-clock-rim"/>
+      <circle cx="32" cy="32" r="25" class="lk-clock-face"/>
+      <g class="lk-clock-ticks">{% for a in "0123456789ab" %}<line x1="32" y1="9.5" x2="32" y2="13" transform="rotate({% widthratio forloop.counter0 1 30 %} 32 32)"/>{% endfor %}</g>
+      <line class="lk-clock-h" x1="32" y1="32" x2="32" y2="19"/>
+      <line class="lk-clock-m" x1="32" y1="32" x2="32" y2="12"/>
+      <circle cx="32" cy="32" r="2.2" class="lk-clock-pin"/>
+    </svg>
+  </div>
 
   <header class="vr-top">
     {% if not sur_place %}<a class="lk-back" href="{% url 'joueurs:liste' %}"><span aria-hidden="true">←</span> La tringle</a>{% endif %}
@@ -20,6 +33,10 @@
   </header>
 
   {% if joueurs %}
+  {# Une seule rangée : elle défile (glisser, molette, flèches ← →, boutons) #}
+  <div class="lk-stage">
+  <button type="button" class="lk-nav lk-nav-prev" id="lk-prev" aria-label="Casier précédent" aria-controls="lk-row"><span aria-hidden="true">‹</span></button>
+  <div class="lk-viewport" id="lk-viewport" role="region" aria-roledescription="rangée de casiers" aria-label="Rangée de casiers : glisse ou utilise les flèches gauche et droite">
   <div class="lk-row" id="lk-row">
     {% for code, titre, css, js in groupes %}{% if js %}
     <div class="lk-group pos-{{ css }}" data-poste="{{ code }}">
@@ -51,7 +68,16 @@
     </div>
     {% endif %}{% endfor %}
   </div>
-  <p class="vr-hint">Survole une porte · clique pour ouvrir le casier</p>
+  </div>
+  <button type="button" class="lk-nav lk-nav-next" id="lk-next" aria-label="Casier suivant" aria-controls="lk-row"><span aria-hidden="true">›</span></button>
+  </div>
+
+  {# Le sol : banc en bois devant les casiers, parquet clair #}
+  <div class="lk-ground">
+    <div class="lk-bench" aria-hidden="true"><span class="lk-bench-seat"></span><span class="lk-bench-leg"></span><span class="lk-bench-leg"></span><span class="lk-bench-leg"></span><span class="lk-bench-leg"></span></div>
+    <p class="lk-count" id="lk-count" aria-live="polite"></p>
+    <p class="vr-hint">Glisse la rangée · molette ou flèches ← → · clique une porte pour l'ouvrir</p>
+  </div>
   {% else %}
   <p class="vr-empty">Aucun casier pour l'instant.</p>
   {% endif %}

@@ -5,7 +5,7 @@
 {% block nav_entraineur %}active{% endblock %}
 
 {% block extra_css %}
-  <link rel="stylesheet" href="{% static 'css/entraineurs.css' %}?v=1.1">
+  <link rel="stylesheet" href="{% static 'css/entraineurs.css' %}?v=3.2">
 {% endblock %}
 
 {% block content %}
@@ -33,6 +33,52 @@
       <span class="coach-badge-status free" style="font-size: 13px; padding: 6px 14px; margin-bottom: 18px;">
         Entraîneur sans équipe
       </span>
+    {% endif %}
+
+    <div class="profile-score-card">
+      <div class="profile-score-head">
+        <span class="coach-rank-badge {{ evaluation.rang_css }}">{{ evaluation.rang }}</span>
+        <b class="profile-score-num">{{ evaluation.score }}<small>/100</small></b>
+      </div>
+      <div class="coach-score-bar" aria-hidden="true">
+        <span style="width: {{ evaluation.score }}%;"></span>
+      </div>
+      <div class="profile-score-meta">
+        <span>{{ perf.taux_victoire }}% victoires</span>
+        <span>{{ perf.seances_planifiees_total }} séance{{ perf.seances_planifiees_total|pluralize }}</span>
+      </div>
+    </div>
+
+    {% if entraineur.staff_de %}
+      <p class="coach-staff-of">{% icon "users" 14 %} Staff de <a href="{% url 'entraineur:detail' entraineur.staff_de.pk %}">{{ entraineur.staff_de.prenom }} {{ entraineur.staff_de.nom }}</a>{% if entraineur.staff_de.equipe %} · {{ entraineur.staff_de.equipe.nom }}{% endif %}</p>
+    {% elif entraineur.est_libre %}
+      <p class="coach-staff-of is-free">{% icon "user-check" 14 %} Profil libre · n'appartient à aucun club</p>
+    {% endif %}
+
+    {% if peut_recruter %}
+      <form method="post" action="{% url 'entraineur:recruter' entraineur.pk %}" class="coach-recruit">
+        {% csrf_token %}
+        <button type="submit" class="coach-assign-btn">{% icon "plus" 16 %} Recruter dans mon staff</button>
+      </form>
+    {% endif %}
+    {% if peut_retirer %}
+      <form method="post" action="{% url 'entraineur:retirer_du_staff' entraineur.pk %}" class="coach-recruit">
+        {% csrf_token %}
+        <button type="submit" class="coach-release-btn">Retirer du staff</button>
+      </form>
+    {% endif %}
+
+    {% if peut_affecter and affectation_form %}
+    <form class="coach-assign" id="affectation" method="post" action="{% url 'entraineur:affecter_equipe' entraineur.pk %}">
+      {% csrf_token %}
+      <span class="coach-assign-label">{% icon "flag" 14 %} Affectation d'équipe</span>
+      <div class="coach-assign-row">
+        <label class="sr-only" for="{{ affectation_form.equipe.id_for_label }}">Équipe</label>
+        {{ affectation_form.equipe }}
+        <button type="submit" class="coach-assign-btn">Affecter</button>
+      </div>
+      <small>Une équipe n'a qu'un entraîneur : l'entraîneur actuel de l'équipe choisie sera libéré.</small>
+    </form>
     {% endif %}
 
     <dl class="coach-profile-meta-list">
@@ -92,6 +138,8 @@
 
   {# ---------- COLONNE DROITE : DÉTAILS MÉTIER & SÉANCES ---------- #}
   <main class="coach-profile-main">
+    {% include "entraineurApp/_evolution.html" with pdf_id="bilan-pdf-detail" %}
+
     <section class="coach-box">
       <h2 class="coach-box-title">
         {% icon "clipboard" %} <span>Affectation &amp; Compétences</span>
@@ -152,9 +200,12 @@
     </section>
   </main>
 </div>
+
+{% include "entraineurApp/_bilan_pdf.html" with coach=entraineur pdf_id="bilan-pdf-detail" %}
 {% endblock %}
 
 {% block extra_js %}
+{% include "entraineurApp/_bilan_pdf_js.html" %}
 <script>
   document.addEventListener("DOMContentLoaded", () => {
     if (window.gsap) {

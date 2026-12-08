@@ -156,20 +156,12 @@
 <section class="classement-card" aria-label="Statistiques du match">
   <div class="timeline-head">
     <h3 class="timeline-title">{% icon "activity" %}<span>Statistiques du match</span></h3>
-    <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
-      {% if comparaison_match %}
-      <div class="segment" id="vue-stats" data-garder-position role="group" aria-label="Affichage des statistiques">
-        <a href="?onglet=statistiques" class="{% if vue_stats == 'match' %}is-active{% endif %}">Ce match</a>
-        <a href="?onglet=statistiques&amp;vue=moyenne" class="{% if vue_stats == 'moyenne' %}is-active{% endif %}">Écart à leur moyenne</a>
-      </div>
-      {% endif %}
-      {% if peut_gerer and match.accepte_statistiques %}
-        <a class="btn btn-ghost" href="{% url 'competitionApp:match_statistiques' match.pk %}" style="font-size: 13px;">
-          {% icon "pencil" %}
-          <span>{% if comparaison_match %}Modifier les statistiques{% else %}Saisir les statistiques{% endif %}</span>
-        </a>
-      {% endif %}
+    {% if comparaison_match %}
+    <div class="segment" id="vue-stats" data-garder-position role="group" aria-label="Affichage des statistiques">
+      <a href="?onglet=statistiques" class="{% if vue_stats == 'match' %}is-active{% endif %}">Ce match</a>
+      <a href="?onglet=statistiques&amp;vue=moyenne" class="{% if vue_stats == 'moyenne' %}is-active{% endif %}">Écart à leur moyenne</a>
     </div>
+    {% endif %}
   </div>
 
   {% if comparaison_match and vue_stats == "match" %}
@@ -218,9 +210,23 @@
     </div>
     <p class="form-help" style="margin-top: 10px;"><span class="ecart-mieux">vert</span> = mieux que d'habitude · <span class="ecart-moins">rouge</span> = moins bien (pour les fautes, moins c'est mieux).</p>
   {% elif match.accepte_statistiques %}
-    <p style="color: var(--muted); font-size: 14px;">Les statistiques de ce match n'ont pas encore été saisies.</p>
+    <div class="stats-vide">
+      <p>Les statistiques de ce match n'ont pas encore été importées.</p>
+      {% if peut_gerer %}
+        <a class="btn btn-primary" href="{% url 'competitionApp:import_choix' match.pk %}">{% icon "clipboard" %}<span>Importer les statistiques</span></a>
+      {% endif %}
+    </div>
   {% else %}
-    <p style="color: var(--muted); font-size: 14px;">Les statistiques se saisissent quand le match est « Terminé », avant la validation du résultat.</p>
+    <p style="color: var(--muted); font-size: 14px;">Les statistiques s'importent quand le match est « Terminé », avant la validation du résultat.</p>
+  {% endif %}
+
+  {% if peut_gerer and match.accepte_statistiques %}
+  <div class="stats-pied">
+    {% if comparaison_match %}
+      <a href="{% url 'competitionApp:import_choix' match.pk %}">{% icon "clipboard" %}<span>Réimporter les statistiques</span></a>
+    {% endif %}
+    <a href="{% url 'competitionApp:match_performances' match.pk %}">{% icon "users" %}<span>Performances des joueurs</span></a>
+  </div>
   {% endif %}
 </section>
 

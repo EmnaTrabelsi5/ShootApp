@@ -111,6 +111,50 @@ class StatistiqueMatchForm(forms.ModelForm):
         widgets = {nom: forms.NumberInput(attrs={"min": 0}) for nom in fields}
 
 
+class PerformanceMatchForm(forms.Form):
+    titulaire = forms.BooleanField(label="Titulaire", required=False)
+    minutes_jouees = forms.IntegerField(
+        label="Minutes jouées",
+        min_value=0,
+        max_value=120,
+        widget=forms.NumberInput(attrs={"min": 0, "max": 120}),
+    )
+    buts = forms.IntegerField(label="Buts", min_value=0, widget=forms.NumberInput(attrs={"min": 0}))
+    passes_decisives = forms.IntegerField(
+        label="Passes décisives",
+        min_value=0,
+        widget=forms.NumberInput(attrs={"min": 0}),
+    )
+    tirs = forms.IntegerField(label="Tirs", min_value=0, widget=forms.NumberInput(attrs={"min": 0}))
+    cartons_jaunes = forms.IntegerField(
+        label="Cartons jaunes",
+        min_value=0,
+        widget=forms.NumberInput(attrs={"min": 0}),
+    )
+    cartons_rouges = forms.IntegerField(
+        label="Cartons rouges",
+        min_value=0,
+        widget=forms.NumberInput(attrs={"min": 0}),
+    )
+
+    def clean(self):
+        cleaned_data = super().clean()
+        minutes = cleaned_data.get("minutes_jouees", 0)
+        if minutes == 0 and any(
+            cleaned_data.get(field, 0)
+            for field in (
+                "titulaire",
+                "buts",
+                "passes_decisives",
+                "tirs",
+                "cartons_jaunes",
+                "cartons_rouges",
+            )
+        ):
+            self.add_error("minutes_jouees", "Un joueur avec des statistiques doit avoir joué des minutes.")
+        return cleaned_data
+
+
 class ComparateurForm(forms.Form):
     """Critères du comparateur (formulaire envoyé en GET : l'URL peut être partagée)."""
 
@@ -138,3 +182,84 @@ class ComparateurForm(forms.Form):
         if date_debut and date_fin and date_fin < date_debut:
             self.add_error("date_fin", "La date de fin doit être après la date de début.")
         return cleaned_data
+
+
+# ---------------------------------------------------------------------------
+# Import des statistiques
+# ---------------------------------------------------------------------------
+
+class ImportFichierForm(forms.Form):
+    """Envoi d'un fichier depuis le PC : CSV simple ou JSON d'événements StatsBomb."""
+
+    fichier = forms.FileField(
+        label="Fichier",
+        help_text="CSV (modèle à télécharger) ou fichier d'événements StatsBomb (.json), 10 Mo maximum.",
+        widget=forms.ClearableFileInput(attrs={"accept": ".csv,.json"}),
+    )
+
+
+class ImportStatsBombForm(forms.Form):
+    """Choix d'un match StatsBomb. Les choix viennent de la liste téléchargée :
+    on ne peut envoyer qu'un identifiant présent dans cette liste."""
+
+    match_id = forms.ChoiceField(label="Match StatsBomb")
+
+    def __init__(self, *args, matchs=(), **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["match_id"].choices = [(str(m["match_id"]), m["libelle"]) for m in matchs]
+
+
+class CorrespondanceForm(forms.Form):
+    """Une liste déroulante par équipe du fichier, avec les deux équipes du match."""
+
+    def __init__(self, *args, import_stats, **kwargs):
+        super().__init__(*args, **kwargs)
+        match = import_stats.match
+        choix = [("", "— choisir —"),
+                 (str(match.equipe_domicile_id), f"{match.equipe_domicile} (domicile)"),
+                 (str(match.equipe_exterieur_id), f"{match.equipe_exterieur} (extérieur)")]
+        self.noms = []
+        for index, equipe in enumerate(import_stats.equipes_du_fichier()):
+            nom = equipe["nom"]
+            self.noms.append(nom)
+            self.fields[f"equipe_{index}"] = forms.ChoiceField(
+                label=f"« {nom} » dans le fichier correspond à",
+                choices=choix,
+                initial=str(import_stats.correspondances.get(nom, "")),
+                widget=forms.Select(attrs={"class": "comp-select"}),
+            )
+
+    def clean(self):
+        donnees = super().clean()
+        choisies = [donnees.get(f"equipe_{i}") for i in range(len(self.noms))]
+        if all(choisies) and len(set(choisies)) != len(choisies):
+            raise forms.ValidationError("Chaque équipe du fichier doit correspondre à une équipe différente.")
+        return donnees
+
+    def correspondances(self):
+        return {nom: int(self.cleaned_data[f"equipe_{i}"]) for i, nom in enumerate(self.noms)}
+
+
+class ExportForm(forms.Form):
+    """Filtres de l'export CSV (envoyé en GET)."""
+
+    competition = forms.ModelChoiceField(
+        queryset=Competition.objects.all(), required=False,
+        empty_label="Toutes les compétitions", label="Compétition",
+    )
+    saison = forms.TypedChoiceField(coerce=int, required=False, empty_value=None, label="Saison")
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        from django.utils import timezone
+
+        from .calendrier import libelle_saison, saison_de
+
+        # Saisons où il existe au moins un match validé (date en heure locale de Tunis)
+        dates = Match.objects.filter(valide_par__isnull=False).values_list("date_heure", flat=True)
+        saisons = sorted({saison_de(timezone.localtime(d).date()) for d in dates}, reverse=True)
+        self.fields["saison"].choices = [("", "Toutes les saisons")] + [
+            (annee, libelle_saison(annee)) for annee in saisons
+        ]
+        for champ in self.fields.values():
+            champ.widget.attrs["class"] = "comp-select"

@@ -1,0 +1,70 @@
+{% load static %}{# Rapport A4 caché, capturé par html2canvas puis converti par jsPDF. Attend : coach, perf, evaluation, evolution, adjoints_progression, pdf_id. #}
+<div class="bilan-pdf" id="{{ pdf_id }}" data-fichier="bilan-{{ coach.prenom|slugify }}-{{ coach.nom|slugify }}.pdf" hidden aria-hidden="true">
+  <header class="bilan-pdf-head">
+    <img src="{% static 'img/yalla-logo.svg' %}" alt="YALLA">
+    <div>
+      <strong>YALLA</strong>
+      <span>Bilan de performance entraîneur</span>
+    </div>
+    <time>{% now "d/m/Y" %}</time>
+  </header>
+
+  <section class="bilan-pdf-id">
+    <div>
+      <h1>{{ coach.prenom }} {{ coach.nom }}</h1>
+      <p>{{ coach.get_type_display|default:"Entraîneur" }}{% if coach.equipe %} · {{ coach.equipe.nom }}{% else %} · Sans équipe{% endif %}{% if coach.specialite %} · {{ coach.get_specialite_display }}{% endif %}</p>
+      <p class="bilan-pdf-mail">{{ coach.email }}</p>
+    </div>
+    <div class="bilan-pdf-score">
+      <span>{{ evaluation.rang }}</span>
+      <b>{{ evaluation.score }}<small>/100</small></b>
+    </div>
+  </section>
+
+  <section class="bilan-pdf-kpis">
+    <div><small>Matchs</small><b>{{ perf.matchs_joues }}</b></div>
+    <div><small>Bilan</small><b>{{ perf.victoires }}V · {{ perf.nuls }}N · {{ perf.defaites }}D</b></div>
+    <div><small>Taux de victoire</small><b>{{ perf.taux_victoire }}%</b></div>
+    <div><small>Buts</small><b>{{ perf.buts_pour }} / {{ perf.buts_contre }}</b></div>
+    <div><small>Séances</small><b>{{ perf.seances_planifiees_total }}</b></div>
+  </section>
+
+  <h2>Domicile / Extérieur</h2>
+  <table class="bilan-pdf-table">
+    <thead><tr><th></th><th>Matchs</th><th>V</th><th>N</th><th>D</th><th>Buts pour</th><th>Buts contre</th><th>Taux V.</th></tr></thead>
+    <tbody>
+      {% with b=evolution.domicile %}<tr><td><strong>Domicile</strong></td><td>{{ b.matchs }}</td><td>{{ b.victoires }}</td><td>{{ b.nuls }}</td><td>{{ b.defaites }}</td><td>{{ b.buts_pour }}</td><td>{{ b.buts_contre }}</td><td>{{ b.taux_victoire }}%</td></tr>{% endwith %}
+      {% with b=evolution.exterieur %}<tr><td><strong>Extérieur</strong></td><td>{{ b.matchs }}</td><td>{{ b.victoires }}</td><td>{{ b.nuls }}</td><td>{{ b.defaites }}</td><td>{{ b.buts_pour }}</td><td>{{ b.buts_contre }}</td><td>{{ b.taux_victoire }}%</td></tr>{% endwith %}
+    </tbody>
+  </table>
+
+  <h2>Évolution mensuelle</h2>
+  {% if evolution.a_des_donnees %}
+    <div class="bilan-pdf-chart">{% include "entraineurApp/_courbe_evolution.html" %}</div>
+    <p class="bilan-pdf-legend"><i class="is-score"></i> Score /100 &nbsp;&nbsp; <i class="is-taux"></i> Taux de victoire %</p>
+  {% else %}
+    <p class="bilan-pdf-muted">Aucune donnée mensuelle disponible.</p>
+  {% endif %}
+
+  <h2>Progression des adjoints</h2>
+  {% if adjoints_progression %}
+    <table class="bilan-pdf-table">
+      <thead><tr><th>Membre du staff</th><th>Rôle</th><th>Rang</th><th>Score</th><th>Séances</th></tr></thead>
+      <tbody>
+        {% for item in adjoints_progression %}
+          <tr>
+            <td><strong>{{ item.coach.prenom }} {{ item.coach.nom }}</strong></td>
+            <td>{{ item.coach.get_type_display|default:"Staff" }}</td>
+            <td>{{ item.eval.rang }}</td>
+            <td>{{ item.eval.score }}/100</td>
+            <td>{{ item.perf.seances_coach_planifiees }} planifiée{{ item.perf.seances_coach_planifiees|pluralize }} · {{ item.perf.seances_coach_terminees }} terminée{{ item.perf.seances_coach_terminees|pluralize }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p class="bilan-pdf-muted">Aucun adjoint rattaché.</p>
+  {% endif %}
+
+  <footer class="bilan-pdf-foot">YALLA · Training &amp; Performance — document généré le {% now "d/m/Y à H:i" %}</footer>
+</div>

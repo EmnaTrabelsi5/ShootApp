@@ -8,12 +8,16 @@
 {% block nav_seances_current %} aria-current="page"{% endblock %}
 
 {% block extra_css %}
-  <link rel="stylesheet" href="{% static 'training/css/seances.css' %}?v=4">
-  <link rel="stylesheet" href="{% static 'training/css/seances-shootapp.css' %}?v=4">
+  <link rel="stylesheet" href="{% static 'training/css/seances.css' %}?v=9">
+  <link rel="stylesheet" href="{% static 'training/css/seances-shootapp.css' %}?v=10">
+  <link rel="stylesheet" href="{% static 'training/css/details.css' %}?v=6">
+  <link rel="stylesheet" href="{% static 'training/css/filtres.css' %}?v=13">
   <script src="{% static 'training/js/lucide.min.js' %}"></script>
   <script type="importmap">
   {"imports": {"three": "{% static 'training/js/vendor/three/three.module.min.js' %}",
-               "three/addons/": "{% static 'training/js/vendor/three/' %}"}}
+               "three/addons/": "{% static 'training/js/vendor/three/' %}",
+               "three/addons/loaders/": "{% static 'vendor/three-addons/loaders/' %}",
+               "three/addons/utils/": "{% static 'vendor/three-addons/utils/' %}"}}
   </script>
 {% endblock %}
 
@@ -27,33 +31,35 @@
       <h1 class="hero-title">Planning<br><span class="hero-title-2">&amp; Séances</span></h1>
       <p class="hero-sub">Micro-cycle préparatoire : suivi de charge, convocations et tactique de match.</p>
       <div class="hero-actions">
-        <button type="button" class="btn btn-primary" data-planifier><span class="btn-ic">{% icon "plus" %}</span><span>Planifier un entraînement</span></button>
+        {% if peut_planifier %}<button type="button" class="btn btn-primary" data-planifier><span class="btn-ic">{% icon "plus" %}</span><span>Planifier un entraînement</span></button>{% endif %}
       </div>
     </div>
   </section>
 
-  <!-- Barre d'outils : semaine + filtres -->
+  <!-- Barre d'outils : période + vue + filtres -->
   <section class="card se-toolbar">
       <div class="head-tools">
         <div class="week-nav-wrap">
           <div class="week-nav">
-            <a class="wk-btn" href="?semaine={{ semaine_prec }}{% if objectif_actif %}&objectif={{ objectif_actif }}{% endif %}"><i data-lucide="chevron-left"></i></a>
-            <span>{{ libelle_semaine }}</span>
-            <a class="wk-btn" href="?semaine={{ semaine_suiv }}{% if objectif_actif %}&objectif={{ objectif_actif }}{% endif %}"><i data-lucide="chevron-right"></i></a>
+            <a class="wk-btn" data-nav href="{{ nav.prec }}{% if objectif_actif %}&objectif={{ objectif_actif }}{% endif %}" title="Période précédente"><i data-lucide="chevron-left"></i></a>
+            <span>{{ libelle_periode }}</span>
+            <a class="wk-btn" data-nav href="{{ nav.suiv }}{% if objectif_actif %}&objectif={{ objectif_actif }}{% endif %}" title="Période suivante"><i data-lucide="chevron-right"></i></a>
           </div>
-          <a class="btn-today" href="{% url 'seances:planning' %}">AUJOURD'HUI</a>
+          <a class="btn-today" data-nav href="{% url 'seances:planning' %}{% if vue != 'semaine' %}?vue={{ vue }}{% endif %}">AUJOURD'HUI</a>
         </div>
-        <div class="segmented">
-          <button type="button" class="active">Semaine</button>
-          <button type="button">Mois</button>
-          <button type="button">Année</button>
+        <div class="segmented" role="tablist">
+          <a role="tab" data-nav href="{{ vues.semaine }}" class="{% if vue == 'semaine' %}active{% endif %}" aria-selected="{% if vue == 'semaine' %}true{% else %}false{% endif %}">Semaine</a>
+          <a role="tab" data-nav href="{{ vues.mois }}" class="{% if vue == 'mois' %}active{% endif %}" aria-selected="{% if vue == 'mois' %}true{% else %}false{% endif %}">Mois</a>
+          <a role="tab" data-nav href="{{ vues.annee }}" class="{% if vue == 'annee' %}active{% endif %}" aria-selected="{% if vue == 'annee' %}true{% else %}false{% endif %}">Année</a>
         </div>
-        <div class="filters">
+        <div class="filters" id="se-filtres" data-actif="{{ objectif_actif }}" data-periode="{{ periode_label }}">
           <span class="filters-label">FILTRES :</span>
-          {% for val, label in filtres_objectif %}
-          <a class="chip chip-groupe o-{{ val|default:'tous'|lower }}{% if val == objectif_actif %} active{% endif %}"
-             href="?semaine={{ lundi_iso }}{% if val %}&objectif={{ val }}{% endif %}"><span class="chip-dot"></span>{{ label }}</a>
+          <a class="chip chip-groupe o-tous" data-objectif="" href="{{ periode_url }}"><b class="chip-nb">{{ repartition.nb }}</b>Tous les objectifs</a>
+          {% for o in repartition.objectifs %}
+          <a class="chip chip-groupe o-{{ o.code|lower }}{% if not o.nb %} chip-zero{% endif %}" data-objectif="{{ o.code }}" data-label="{{ o.label }}" data-nb="{{ o.nb }}"
+             href="{{ periode_url }}&objectif={{ o.code }}" title="{{ o.nb }} séance{{ o.nb|pluralize }} · {{ o.duree }}"><b class="chip-nb">{{ o.nb }}</b>{{ o.label }}</a>
           {% endfor %}
+          <p class="filtre-info" id="filtre-info" hidden></p>
         </div>
       </div>
   </section>
@@ -61,24 +67,24 @@
     <!-- KPI -->
     <section class="kpis">
       <div class="kpi kpi-green">
-        <div class="kpi-top"><span>TEMPS DE TERRAIN</span><span class="kpi-ic green"><i data-lucide="timer"></i></span></div>
+        <div class="kpi-top"><span>TEMPS DE TERRAIN</span><img class="kpi-sticker" src="{% static 'training/img/stickers/sifflet.svg' %}" alt=""></div>
         <div class="kpi-bottom"><span class="kpi-val">{{ kpi.terrain }}</span><span class="kpi-tag green"><i data-lucide="trending-up"></i>{{ kpi.terrain_delta }}</span></div>
-        <div class="kpi-bar"><span style="width:{{ kpi.terrain_pct }}%"></span></div>
+        <div class="kpi-viz viz-terrain" style="--p:{{ kpi.terrain_pct }}%"><img src="{% static 'training/img/stickers/ballon.svg' %}" alt=""></div>
         <div class="kpi-note"><span>Objectif {{ kpi.objectif }}</span><span>{{ kpi.terrain_pct }} %</span></div>
       </div>
       <div class="kpi kpi-blue">
-        <div class="kpi-top"><span>DISPONIBILITÉ EFFECTIF</span><span class="kpi-ic blue"><i data-lucide="users"></i></span></div>
+        <div class="kpi-top"><span>DISPONIBILITÉ EFFECTIF</span><img class="kpi-sticker" src="{% static 'training/img/stickers/maillot.svg' %}" alt=""></div>
         <div class="kpi-bottom"><span class="kpi-val">{{ kpi.dispo_pct }}%</span><span class="kpi-tag blue">{{ kpi.dispo }}/{{ kpi.effectif }} dispo</span></div>
-        <div class="kpi-bar"><span style="width:{{ kpi.dispo_pct }}%"></span></div>
+        <div class="kpi-viz viz-maillots" style="--p:{{ kpi.dispo_pct }}%; --n:{{ kpi.effectif|default:1 }}"></div>
         <div class="kpi-note"><span>{{ kpi.absents }} absent{{ kpi.absents|pluralize }}</span><span>Seuil 90 %</span></div>
       </div>
       <div class="kpi kpi-orange">
-        <div class="kpi-top"><span>INDICE RPE MOYEN</span><span class="kpi-ic orange"><i data-lucide="gauge"></i></span></div>
+        <div class="kpi-top"><span>INDICE RPE MOYEN</span><img class="kpi-sticker" src="{% static 'training/img/stickers/crampon.svg' %}" alt=""></div>
         <div class="kpi-bottom"><span class="kpi-val">{{ kpi.rpe }}<small>/10</small></span><span class="kpi-tag orange"><span class="chip-dot"></span>{{ kpi.charge }}</span></div>
-        <div class="kpi-bar"><span style="width:{{ kpi.rpe_pct }}%"></span></div>
+        <div class="kpi-viz viz-effort" style="--p:{{ kpi.rpe_pct }}%"><span></span></div>
         <div class="kpi-note"><span>Zone cible 6–7</span><span>S-1 : {{ kpi.rpe_prec }}</span></div>
       </div>
-      <div class="kpi kpi-dark kpi-match">
+      <div class="kpi kpi-dark kpi-match{% if not match %} km-sans-match{% endif %}">
         <img class="sticker st-goal" src="{% static 'training/img/stickers/goal.svg' %}" alt="">
         <div class="km-top">
           <span class="km-label"><span class="dot-green"></span>PROCHAIN MATCH</span>
@@ -103,83 +109,134 @@
         </div>
         {% else %}
         <div class="km-vide">Aucun match programmé</div>
+        <div class="km-scene" aria-hidden="true">
+          <svg class="km-but" viewBox="0 0 76 60">
+            <g class="km-filet"><path d="M6 4H42L70 57H6M6 17H49M6 30H56M6 43H63M18 4V57M30 4V57M42 4V57M54 27V57"/></g>
+            <path class="km-poteau" d="M42 4H6V57"/>
+          </svg>
+          <span class="km-ballon"><img src="{% static 'training/img/stickers/ballon.svg' %}" alt=""></span>
+          <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+        </div>
         {% endif %}
       </div>
     </section>
 
-    <!-- Calendrier hebdomadaire -->
-    <section class="week">
-      <img class="sticker st-plot" src="{% static 'training/img/stickers/plot.svg' %}" alt="">
-      {% for j in semaine %}
-      <div class="day day-{{ j.type }}{% if 'AUJOURD' in j.jour %} day-today{% endif %}">
-        <div class="day-head">
-          <span class="day-name">{% if j.type == 'match' %}<span class="dot-yellow"></span>{% endif %}{{ j.jour }}</span>
-          <span class="day-date">{{ j.date }}</span>
+    {% if vue == 'mois' %}
+    <!-- Calendrier mensuel : un maillot par séance ; le détail du jour choisi s'affiche à côté -->
+    <section class="card cal-mois" data-calendrier>
+      <div class="cm-grille">
+        {% for j in calendrier.jours %}<span class="cm-nom">{{ j }}</span>{% endfor %}
+        {% for ligne in calendrier.semaines %}{% for d in ligne %}
+        {% if d.dans_mois %}
+        <button type="button" class="cm-jour{% if d.aujourdhui %} cm-auj{% endif %}{% if d.passe %} cm-passe{% endif %}" data-jour="{{ d.iso }}" aria-pressed="false"
+                aria-label="{{ d.date|date:"l j F" }}, {{ d.evenements|length }} séance{{ d.evenements|length|pluralize }}{% if d.match %}, match{% endif %}">
+          <span class="cm-num">{{ d.num }}</span>
+          <span class="cm-maillots">
+            {% if d.match %}<img src="{% static 'training/img/stickers/ballon.svg' %}" alt="">{% endif %}
+            {% for e in d.evenements %}<i class="o-{{ e.objectif|lower }}" data-objectifs="{{ e.objectif }}"></i>{% endfor %}
+          </span>
+        </button>
+        {% else %}<span></span>{% endif %}
+        {% endfor %}{% endfor %}
+      </div>
+      <div class="cm-details" aria-live="polite">
+        {% for ligne in calendrier.semaines %}{% for d in ligne %}{% if d.dans_mois %}
+        <div class="cm-detail" data-jour-detail="{{ d.iso }}" hidden>
+          <h3>{{ d.date|date:"l j F"|capfirst }}{% if d.aujourdhui %}<em>Aujourd'hui</em>{% endif %}</h3>
+          {% if d.match %}<div class="cm-match"><i data-lucide="trophy"></i><span>{{ d.match.heure }} {{ d.match.adversaire }}</span></div>{% endif %}
+          {% for e in d.evenements %}
+          <div class="cm-ev o-{{ e.objectif|lower }}" data-details="{{ e.pk }}" data-objectifs="{{ e.objectif }}" role="button" tabindex="0" title="Voir les détails de la séance">
+            <b>{{ e.horaire }}</b>
+            <span><strong>{{ e.titre }}</strong><small>{{ e.objectif_label }}{% if e.terrain %} · {{ e.terrain }}{% endif %}{% if e.joueurs %} · {{ e.joueurs }} joueur{{ e.joueurs|pluralize }}{% endif %}</small></span>
+            <i data-lucide="chevron-right"></i>
+          </div>
+          {% empty %}{% if not d.match %}<p class="cm-vide">Rien de prévu ce jour-là.</p>{% endif %}
+          {% endfor %}
+          {% if peut_planifier and not d.passe and not d.match %}<a class="cm-plus" href="#" data-planifier data-date="{{ d.iso }}"><i data-lucide="plus"></i>Ajouter une séance</a>{% endif %}
         </div>
+        {% endif %}{% endfor %}{% endfor %}
+      </div>
+    </section>
 
-        {% if j.type == 'repos' %}
-          <div class="slot slot-repos">
-            <i data-lucide="leaf"></i>
-            <strong>{{ j.titre }}</strong>
-            <span>{{ j.description|truncatechars:40 }}</span>
-            <em>Récupération</em>
-          </div>
-          <div class="day-foot">
-            <a class="btn-edit" href="{{ j.url_modif }}" data-modifier="{{ j.pk }}"><i data-lucide="pencil"></i>Modifier</a>
-            <a class="btn-trash" href="{{ j.url_suppr }}" title="Supprimer" data-supprimer="{{ j.pk }}" data-titre="{{ j.titre }}"><i data-lucide="trash-2"></i></a>
-          </div>
+    {% elif vue == 'annee' %}
+    <!-- Année : un résumé par mois, un clic ouvre le mois -->
+    <section class="card cal-annee" data-calendrier>
+      {% for m in calendrier.mois %}
+      <a class="ca-mois{% if m.courant %} ca-courant{% endif %}{% if not m.nb and not m.matchs %} ca-vide{% endif %}" data-nav data-objectifs="{{ m.objectifs }}" href="?vue=mois&mois={{ m.cle }}" title="Ouvrir {{ m.nom }}">
+        <strong>{{ m.nom }}</strong>
+        {% if m.nb %}
+        <span class="ca-nb"><b>{{ m.nb }}</b> séance{{ m.nb|pluralize }}</span>
+        <span class="ca-barre">{% for o in m.repartition %}<i class="o-{{ o.code|lower }}" data-objectifs="{{ o.code }}" style="flex:{{ o.nb }}" title="{{ o.label }} : {{ o.nb }}"></i>{% endfor %}</span>
+        <small>{{ m.duree }}{% if m.matchs %} · {{ m.matchs }} match{{ m.matchs|pluralize }}{% endif %}</small>
+        {% elif m.matchs %}<small>{{ m.matchs }} match{{ m.matchs|pluralize }}</small>
+        {% else %}<small>Aucune séance</small>{% endif %}
+      </a>
+      {% endfor %}
+    </section>
+
+    {% else %}
+    <!-- Calendrier hebdomadaire -->
+    <section class="week" data-calendrier>
+      {% for j in semaine %}
+      <div class="day{% if j.aujourdhui %} day-today{% endif %}{% if j.objectif %} o-{{ j.objectif|lower }}{% endif %}" data-objectifs="{{ j.objectifs_jour|default:'' }}">
+        <div class="day-head"><span>{{ j.jour }}</span><b>{{ j.date }}</b></div>
+
+        {% if j.type == 'libre' and j.passe %}
+          <p class="slot slot-vide">Aucune séance</p>
 
         {% elif j.type == 'libre' %}
-          <a class="slot slot-libre" href="{{ j.url_ajout }}" data-planifier data-date="{{ j.iso }}">
-            <i data-lucide="circle-plus"></i>
-            <strong>AJOUTER</strong>
-            <span>+ Créneau</span>
-          </a>
-          <div class="day-foot"><a class="btn-ghost" href="{{ j.url_ajout_repos }}">+ REPOS</a></div>
+          {% if peut_planifier %}<a class="slot slot-vide" href="{{ j.url_ajout }}" data-planifier data-date="{{ j.iso }}"><i data-lucide="circle-plus"></i>Ajouter</a>{% else %}<p class="slot slot-vide">Aucune séance</p>{% endif %}
 
         {% elif j.type == 'match' %}
-          <div class="slot slot-match">
-            <div class="slot-top"><span class="time"><i data-lucide="clock"></i>{{ j.horaire }}</span><span class="tag tag-yellow">{{ j.tag }}</span></div>
-            {% if j.logo %}<img class="slot-logo" src="{{ j.logo }}" alt="Logo {{ j.titre }}">{% endif %}
-            <strong>{{ j.titre }}</strong>
-            <p>{{ j.description }}</p>
-            <div class="slot-foot"><span>{{ j.lieu }}</span></div>
+          <div class="slot" title="Géré par le module Match">
+            {% if j.logo %}<img class="slot-icone" src="{{ j.logo }}" alt="">{% else %}<canvas class="slot-icone" data-mat-thumb="match" aria-hidden="true"></canvas>{% endif %}
+            <div class="slot-txt">
+              <span class="slot-heure">{{ j.horaire }}</span>
+              <strong>{{ j.titre }}</strong>
+              <em>Match</em>
+              <small>{{ j.lieu }}</small>
+            </div>
           </div>
-          <div class="day-foot match-foot" title="Géré par le module Match"><span>{{ j.competition }}</span><i data-lucide="trophy"></i></div>
 
         {% else %}
-          <div class="slot slot-seance">
-            <div class="slot-top"><span class="time"><i data-lucide="clock"></i>{{ j.horaire }}</span><span class="tag tag-{{ j.tag_couleur }}">{{ j.tag }}</span></div>
-            <span class="grp-badge o-{{ j.objectif|lower }}"><i class="g-dot"></i>{{ j.objectif_label }}</span>
-            <strong>{{ j.titre }}</strong>
-            <p>{{ j.description }}</p>
-            <div class="slot-foot"><span>{{ j.joueurs }}</span><span class="tag tag-{{ j.lieu_couleur }}">{{ j.lieu }}</span></div>
-            {% if j.exercices %}<button type="button" class="btn-3d" data-voir3d="{{ j.exercices|join:',' }}"><i data-lucide="box"></i>Voir en 3D<b>{{ j.exercices|length }}</b></button>{% endif %}
-            {% if j.autres %}<span class="plus-seances">+{{ j.autres }} autre{{ j.autres|pluralize }}</span>{% endif %}
+          <div class="slot slot-clic" data-details="{{ j.pk }}" role="button" tabindex="0" title="Voir les détails de la séance">
+            <canvas class="slot-icone" data-mat-thumb="{{ j.objectif|lower|default:'technique' }}" aria-hidden="true"></canvas>
+            <div class="slot-txt">
+              {% if j.type != 'repos' %}<span class="slot-heure">{{ j.horaire }}</span>{% endif %}
+              <strong>{{ j.titre }}</strong>
+              {% if j.type != 'repos' %}<em>{{ j.objectif_label }}</em>
+              <small>{{ j.lieu }} · {{ j.joueurs }}</small>{% endif %}
+              {% if j.autres %}<small>+ {{ j.autres }} autre{{ j.autres|pluralize }} séance{{ j.autres|pluralize }}</small>{% endif %}
+            </div>
           </div>
           <div class="day-foot">
-            <a class="btn-edit" href="{{ j.url_modif }}" data-modifier="{{ j.pk }}"><i data-lucide="pencil"></i>Modifier</a>
-            <a class="btn-trash" href="{{ j.url_suppr }}" title="Supprimer" data-supprimer="{{ j.pk }}" data-titre="{{ j.titre }}"><i data-lucide="trash-2"></i></a>
+            {% if j.exercices %}<button type="button" class="btn-3d" data-voir3d="{{ j.exercices|join:',' }}" title="Voir les exercices en 3D"><i data-lucide="box"></i>3D</button>{% endif %}
+            {% if j.pk in ids_modifiables %}<a href="{{ j.url_modif }}" title="Modifier" aria-label="Modifier" data-modifier="{{ j.pk }}"><i data-lucide="pencil"></i></a>
+            <a href="{{ j.url_suppr }}" title="Supprimer" aria-label="Supprimer" data-supprimer="{{ j.pk }}" data-titre="{{ j.titre }}"><i data-lucide="trash-2"></i></a>{% endif %}
           </div>
         {% endif %}
       </div>
       {% endfor %}
     </section>
+    {% endif %}
 
     <!-- Bas de page : tactique + ateliers -->
     <section class="bottom">
       <div class="card tactic">
         <div class="tactic-head">
-          <h2><i data-lucide="shirt"></i>TABLEAU TACTIQUE • ANIMATION &amp; PRESSING</h2>
-          {% if seance_tableau %}<span class="tac-seance" title="Joueurs convoqués à la prochaine séance"><i data-lucide="users"></i>{{ seance_tableau.titre }} · {{ seance_tableau.date|date:"D j M" }}</span>{% endif %}
+          <div class="tac-titre">
+            <h2>Tableau tactique</h2>
+            {% if seance_tableau %}<span class="tac-seance" title="Joueurs convoqués à la prochaine séance"><i data-lucide="users"></i>{{ seance_tableau.titre }} · {{ seance_tableau.date|date:"D j M" }}</span>{% endif %}
+          </div>
           <span class="tac-save" id="tac-save"></span>
           <div class="t3d-switch" role="group" aria-label="Affichage du tableau">
             <button type="button" class="active" data-vue="2d" aria-pressed="true">2D</button>
             <button type="button" data-vue="3d" aria-pressed="false"><i data-lucide="box"></i>Vue 3D</button>
           </div>
-          <span class="pill-dispo" id="tac-dispo" title="Détecté automatiquement selon la position des joueurs"><span class="chip-dot"></span>DISPOSITIF <b id="tac-formation">4-3-3</b></span>
+          <span class="pill-dispo" id="tac-dispo" title="Détecté automatiquement selon la position des joueurs">Dispositif <b id="tac-formation">4-3-3</b></span>
         </div>
 
+        <div class="tac-pub" aria-hidden="true"><span>{% for _ in "12345678901234567890" %}<b>YALLA</b><img src="{% static 'training/img/stickers/ballon.svg' %}" alt="">{% endfor %}</span></div>
         <div class="pitch" id="pitch" data-url="{% url 'seances:tableau' %}">
           <div class="line-mid"></div>
           <div class="circle-mid"></div>
@@ -206,24 +263,21 @@
         <div class="tactic-foot">
           {% if seance_tableau %}<span class="tac-banc"><b>Remplaçants :</b> {% for j in banc %}{{ j.prenom|slice:":1" }}. {{ j.nom }}{% if not forloop.last %}, {% endif %}{% empty %}aucun{% endfor %}</span>
           {% else %}<span><b>Exercice :</b> Rondo Déviation 4v4+3 avec transition rapide</span>{% endif %}
+          <span class="tac-legende"><i class="convoque"></i>Convoqué<i></i>Poste libre</span>
           <span class="tac-hint" id="tac-hint-2d"><i data-lucide="hand"></i>Glisse les joueurs et les repères avec la souris</span>
           <span class="tac-hint" id="tac-hint-3d" hidden><i data-lucide="rotate-3d"></i>Fais glisser pour tourner, molette pour zoomer. Les joueurs se placent en 2D.</span>
           <button type="button" class="tac-reset" id="tac-reset"><i data-lucide="rotate-ccw"></i>RÉINITIALISER</button>
         </div>
       </div>
 
-      <div class="card ateliers">
-        <img class="sticker st-crampon" src="{% static 'training/img/stickers/crampon.svg' %}" alt="">
-        <div class="at-head">
-          <h2>MATÉRIEL • PROCHAINE SÉANCE</h2>
-          {% if seance_materiel %}<span class="pill-total">{{ seance_materiel.date|date:"d/m" }}{% if seance_materiel.heure_debut %} • {{ seance_materiel.heure_debut|time:"H:i" }}{% endif %}</span>{% endif %}
-        </div>
+      <div class="card materiel">
+        <h2>Matériel</h2>
+        {% if seance_materiel %}<p class="mat-seance">{{ seance_materiel.titre }} · {{ seance_materiel.date|date:"D j M" }}{% if seance_materiel.heure_debut %} à {{ seance_materiel.heure_debut|time:"H:i" }}{% endif %}</p>{% endif %}
         {% if materiel_items %}
-        <p class="mat-for"><i data-lucide="clipboard-list"></i>{{ seance_materiel.titre }}</p>
         <div class="mat-board">
           {% for m in materiel_items %}
-          <div class="mat-item" title="{{ m.nom }}">
-            <canvas data-mat-thumb="{{ m.id }}"></canvas>
+          <div class="mat-item">
+            <canvas data-mat-thumb="{{ m.id }}" aria-hidden="true"></canvas>
             <b>{{ m.quantite }}</b>
             <span>{{ m.nom }}</span>
           </div>
@@ -232,8 +286,6 @@
         {% else %}
         <div class="mat-empty"><i data-lucide="package-open"></i>Aucun matériel choisi pour la prochaine séance.<br>Ajoute-le dans <b>Planifier un entraînement</b>.</div>
         {% endif %}
-
-        <div class="at-foot">YALLA • MODULE ENTRAÎNEMENT</div>
       </div>
     </section>
 
@@ -365,7 +417,7 @@
         <button type="button" class="btn-cancel" id="wz-prec" hidden><i data-lucide="arrow-left"></i>Précédent</button>
         <span class="wz-count" id="wz-count">Étape 1 / 6</span>
         <button type="button" class="btn-plan" id="wz-suiv"><span>SUIVANT</span><i data-lucide="arrow-right"></i></button>
-        <button type="submit" class="btn-plan" id="wz-save" hidden><i data-lucide="check"></i><span class="submit-txt">ENREGISTRER LA SÉANCE</span></button>
+        <button type="submit" class="btn-plan" id="wz-save" hidden><i data-lucide="check"></i><span>ENREGISTRER</span></button>
       </div>
     </form>
   </div>
@@ -424,12 +476,29 @@
   </div>
 </div>
 
+<!-- ===================== DÉTAILS D'UNE SÉANCE ===================== -->
+<div class="modal-overlay" id="modal-details" hidden>
+  <div class="modal modal-details" role="dialog" aria-modal="true" aria-labelledby="sd-titre">
+    <div class="modal-head">
+      <div>
+        <p class="sd-kicker" id="sd-kicker"></p>
+        <h3 id="sd-titre"><span class="marker"></span></h3>
+        <p id="sd-date"></p>
+      </div>
+      <button type="button" class="modal-close" data-fermer aria-label="Fermer"><i data-lucide="x"></i></button>
+    </div>
+    <div class="sd-body" id="sd-body">
+      <div class="sd-loading">Chargement…</div>
+    </div>
+  </div>
+</div>
+
 <!-- ===================== CONFIRMATION SUPPRESSION ===================== -->
 <div class="modal-overlay" id="modal-suppr" hidden>
   <div class="modal modal-confirm" role="alertdialog" aria-modal="true">
     <div class="confirm-ic"><i data-lucide="trash-2"></i></div>
-    <h3>Supprimer cette séance ?</h3>
-    <p><b class="confirm-titre"></b> sera supprimée du calendrier, avec ses ateliers. Cette action est définitive.</p>
+    <h3>Supprimer « <span class="confirm-titre"></span> » ?</h3>
+    <p>Cette action est définitive.</p>
     <div class="modal-foot">
       <button type="button" class="btn-cancel" data-fermer>Annuler</button>
       <button type="button" class="btn-danger" id="btn-confirm-suppr">Supprimer</button>
@@ -506,11 +575,14 @@
 <script>lucide.createIcons();</script>
 <script src="{% static 'training/js/joueurs.js' %}?v=39"></script>
 <script src="{% static 'training/js/exercices.js' %}?v=39"></script>
-<script src="{% static 'training/js/validation.js' %}?v=39"></script>
-<script src="{% static 'training/js/wizard.js' %}?v=39"></script>
-<script src="{% static 'training/js/planifier.js' %}?v=39"></script>
+<script src="{% static 'training/js/validation.js' %}?v=40"></script>
+<script src="{% static 'training/js/wizard.js' %}?v=40"></script>
+<script src="{% static 'training/js/planifier.js' %}?v=45"></script>
+<script src="{% static 'training/js/details.js' %}?v=5"></script>
+<script src="{% static 'training/js/filtres.js' %}?v=5"></script>
+{% if vue == 'mois' %}<script src="{% static 'training/js/calendrier.js' %}?v=1"></script>{% endif %}
 <script src="{% static 'training/js/tableau.js' %}?v=39"></script>
-<script type="module" src="{% static 'training/js/exercices3d.js' %}?v=39"></script>
-<script type="module" src="{% static 'training/js/materiel3d.js' %}?v=39"></script>
-<script type="module" src="{% static 'training/js/tableau3d.js' %}?v=2"></script>
+<script type="module" src="{% static 'training/js/exercices3d.js' %}?v=43"></script>
+<script type="module" src="{% static 'training/js/materiel3d.js' %}?v=41"></script>
+<script type="module" src="{% static 'training/js/tableau3d.js' %}?v=7"></script>
 {% endblock %}

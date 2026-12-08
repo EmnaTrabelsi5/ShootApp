@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 140" role="img" aria-label="Écusson FC Köln">
+  <defs><clipPath id="b"><path d="M60 6 L108 20 L108 62 C108 96 86 118 60 132 C34 118 12 96 12 62 L12 20 Z"/></clipPath></defs>
+  <g clip-path="url(#b)">
+    <rect width="120" height="140" fill="#ED1C24"/>
+    <rect x="24" y="0" width="12" height="140" fill="#FFFFFF"/><rect x="54" y="0" width="12" height="140" fill="#FFFFFF"/><rect x="84" y="0" width="12" height="140" fill="#FFFFFF"/>
+  </g>
+  <path d="M60 6 L108 20 L108 62 C108 96 86 118 60 132 C34 118 12 96 12 62 L12 20 Z" fill="none" stroke="#111111" stroke-opacity=".25" stroke-width="4"/>
+  <rect x="22" y="50" width="76" height="34" rx="8" fill="#ED1C24" stroke="#FFFFFF" stroke-width="3"/>
+  <text x="60" y="75" text-anchor="middle" font-family="Barlow Condensed, Arial Narrow, Arial, sans-serif"
+        font-weight="800" font-size="26" letter-spacing="1" fill="#FFFFFF">KOL</text>
+</svg>
