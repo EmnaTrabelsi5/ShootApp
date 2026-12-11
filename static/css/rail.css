@@ -1,0 +1,22 @@
+/* Rail de navigation : tous les liens tiennent dans la hauteur de l'écran
+   (jusqu'à 11 liens pour l'admin). Les tailles suivent la hauteur de la fenêtre (vh)
+   et, en dernier recours, la liste défile au lieu de couper les derniers liens. */
+@media (min-width: 861px) {
+  .rail { padding: clamp(10px, 2vh, 18px) 0; }
+  .rail-logo img { width: clamp(34px, 6vh, 46px); height: clamp(34px, 6vh, 46px); }
+  .rail-nav {
+    flex: 1 1 auto; min-height: 0;
+    margin-top: clamp(10px, 3vh, 34px);
+    gap: clamp(0px, .8vh, 8px);
+    overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain;
+    scrollbar-width: none; padding-bottom: 6px;
+  }
+  .rail-nav::-webkit-scrollbar { display: none; }
+  .rail-link {
+    flex: 0 0 auto;
+    padding: clamp(5px, 1.1vh, 11px) 0 clamp(4px, .9vh, 9px);
+    gap: clamp(2px, .45vh, 5px);
+    font-size: clamp(9.5px, 1.5vh, 10.5px);
+  }
+  .rail-link svg { width: clamp(17px, 2.6vh, 21px); height: clamp(17px, 2.6vh, 21px); }
+}
