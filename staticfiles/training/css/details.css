@@ -1,0 +1,88 @@
+/* YALLA • Popup « Détails de la séance » */
+
+.seances .modal-details { width: 720px; }
+.seances .modal-details .modal-head p#sd-date { text-transform: capitalize; }
+.seances .sd-kicker { display: flex; gap: 6px; align-items: center; margin: 0 0 8px !important; }
+.seances .sd-type {
+  font-size: 10px; font-weight: 800; letter-spacing: .3px; text-transform: uppercase;
+  padding: 3px 7px; border-radius: 5px; background: #eef1f5; color: var(--ink-2);
+}
+.seances .sd-type.t-repos, .seances .sd-type.t-decrassage { background: var(--green-soft); color: var(--green); }
+
+.seances .sd-body { padding: 12px 24px 24px; display: grid; gap: 14px; }
+.seances .sd-loading { padding: 30px 0; text-align: center; color: var(--muted); font-weight: 600; }
+.seances .sd-erreur { color: var(--red); }
+
+.seances .sd-infos { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+.seances .sd-infos > div {
+  display: grid; gap: 2px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: #fafcfb;
+}
+.seances .sd-infos svg { width: 16px; height: 16px; color: var(--green); }
+.seances .sd-infos span { font-size: 10px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .3px; }
+.seances .sd-infos b { font-size: 13.5px; color: var(--ink); }
+.seances .sd-infos small { font-size: 10px; color: var(--muted); }
+
+.seances .sd-block h4 {
+  display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 900;
+  letter-spacing: .4px; text-transform: uppercase; color: var(--ink); margin-bottom: 8px;
+}
+.seances .sd-block h4 svg { width: 15px; height: 15px; color: var(--green); }
+.seances .sd-count {
+  font-style: normal; margin-left: auto; font-size: 10.5px; font-weight: 800;
+  background: var(--green-soft); color: var(--green); padding: 2px 8px; border-radius: 99px;
+}
+.seances .sd-desc { font-size: 13px; color: var(--ink-2); line-height: 1.55; }
+.seances .sd-vide { font-size: 12.5px; color: var(--muted); font-style: italic; }
+
+.seances .sd-joueurs { list-style: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 0; margin: 0; }
+.seances .sd-joueurs li {
+  display: flex; align-items: center; gap: 8px; padding: 6px 8px;
+  border: 1px solid var(--line); border-radius: 9px; min-width: 0;
+}
+.seances .sd-joueurs img, .seances .sd-ini {
+  width: 30px; height: 30px; border-radius: 50%; object-fit: cover; flex-shrink: 0;
+  display: grid; place-items: center; background: var(--green-soft); color: var(--green); font-size: 11px; font-weight: 800;
+}
+.seances .sd-j-nom { display: grid; min-width: 0; }
+.seances .sd-j-nom b, .seances .sd-j-nom em { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.seances .sd-j-nom b { font-size: 12px; color: var(--ink); }
+.seances .sd-j-nom em { font-style: normal; font-size: 10.5px; color: var(--muted); }
+.seances .sd-joueurs li.st-blesse { border-color: #f5c2c2; background: #fdf3f3; }
+.seances .sd-joueurs li.st-dispense { border-color: #f6d9a8; background: #fff9ef; }
+
+.seances .sd-liste { list-style: none; display: grid; gap: 6px; padding: 0; margin: 0; }
+.seances .sd-liste li { display: grid; gap: 2px; padding: 8px 10px; border-left: 3px solid var(--green); background: #fafcfb; border-radius: 6px; }
+.seances .sd-liste b { font-size: 12.5px; color: var(--ink); }
+.seances .sd-liste span { font-size: 11.5px; color: var(--muted); }
+.seances .sd-3d { margin-top: 8px; }
+
+.seances .sd-materiel { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; padding: 0; margin: 0; }
+.seances .sd-materiel li {
+  display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--ink-2);
+  border: 1px solid var(--line); border-radius: 99px; padding: 4px 10px 4px 4px;
+}
+.seances .sd-materiel b {
+  min-width: 22px; height: 22px; border-radius: 99px; display: grid; place-items: center;
+  background: var(--green); color: #fff; font-size: 11px; padding: 0 5px;
+}
+
+.seances .sd-autres { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 11.5px; color: var(--muted); font-weight: 700; }
+.seances .sd-autres button {
+  border: 1px solid var(--line); border-radius: 99px; padding: 4px 10px; font-size: 11.5px; font-weight: 700;
+  background: #fff; color: var(--ink-2); cursor: pointer;
+}
+.seances .sd-autres button.active { background: var(--green); border-color: var(--green); color: #fff; }
+
+.seances .sd-foot { margin: 18px 24px 0; padding-bottom: 20px; }
+.seances .sd-foot .btn-plan, .seances .sd-foot .btn-danger { display: inline-flex; align-items: center; gap: 6px; }
+.seances .sd-foot svg { width: 15px; height: 15px; }
+.seances .sd-foot .btn-danger { margin-right: auto; order: -1; }
+
+@media (max-width: 720px) {
+  .seances .sd-infos { grid-template-columns: repeat(2, 1fr); }
+  .seances .sd-joueurs { grid-template-columns: 1fr; }
+}
+
+/* Jour passé sans séance : pas d'ajout possible */
+
+/* Forme prédite (modèle ML « forme basse demain ») */

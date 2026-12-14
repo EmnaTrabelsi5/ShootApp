@@ -1,0 +1,130 @@
+/* YALLA • Filtres par objectif : compteur sur chaque pastille + effet sur le calendrier */
+.seances .chip.chip-groupe { cursor: pointer; }
+.seances .chip.chip-groupe.chip-zero:not(.active) { opacity: .65; }
+.seances .filtre-info {
+  flex-basis: 100%; margin: 2px 0 0; padding: 8px 12px; border-radius: 10px;
+  background: #fff8e6; color: #92400e; font-size: 12.5px; font-weight: 600;
+}
+
+.seances [data-calendrier].filtre-actif .hors-filtre { opacity: .3; filter: grayscale(.9); }
+
+/* ---------- Vue Semaine : sept colonnes blanches, un objet 3D par objectif (materiel3d.js) ---------- */
+.seances .week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); padding: 18px 6px 12px; }
+.seances .day { display: flex; flex-direction: column; min-width: 0; padding: 0 8px; transition: opacity .25s ease, filter .25s ease; }
+.seances .day + .day { border-left: 1px solid var(--line); }
+.seances .day-head { display: grid; justify-items: center; gap: 4px; padding-bottom: 10px; }
+.seances .day-head span { font-size: 11px; font-weight: 800; letter-spacing: 1px; color: var(--muted); }
+.seances .day-head b { font-family: "Barlow Condensed", "Inter", sans-serif; font-size: 23px; font-weight: 800; line-height: 30px; color: var(--ink); }
+.seances .day-today .day-head b { background: var(--green); color: #fff; border-radius: 999px; padding: 0 14px; }
+
+.seances .slot { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 14px 6px; border-radius: 14px; text-align: center; transition: background .15s ease; }
+.seances .slot-clic { cursor: pointer; }
+.seances .slot-clic:hover { background: var(--gs, var(--green-soft)); }
+.seances .slot-clic:focus-visible, .seances .day-foot > :focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+.seances .slot .slot-icone { width: 120px; height: 90px; flex: none; object-fit: contain; }
+.seances .slot-txt { display: grid; gap: 5px; min-width: 0; }
+.seances .slot-heure { font-size: 12.5px; font-weight: 600; color: var(--ink-2); white-space: nowrap; }
+.seances .slot strong { font-size: 14.5px; font-weight: 800; line-height: 1.25; color: var(--ink); text-wrap: balance; }
+.seances .slot em { font-style: normal; font-size: 12.5px; font-weight: 700; color: var(--g, #a16207); }
+.seances .slot small { font-size: 12px; text-wrap: balance; color: var(--muted); }
+.seances .slot-vide { margin: 0; justify-content: center; gap: 6px; font-size: 13px; color: var(--muted); text-decoration: none; }
+.seances a.slot-vide { font-weight: 700; color: var(--green); }
+.seances a.slot-vide:hover { background: var(--green-soft); }
+.seances .slot-vide svg { width: 24px; height: 24px; }
+
+.seances .day-foot { display: flex; justify-content: center; gap: 2px; padding-top: 6px; }
+.seances .day-foot > * { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: 34px; height: 34px; border-radius: 10px; color: var(--muted); transition: background .15s ease, color .15s ease; }
+.seances .day-foot > :hover { background: var(--green-soft); color: var(--green); }
+.seances .day-foot > [data-supprimer]:hover { background: #fdecec; color: var(--red); }
+.seances .day-foot svg { width: 16px; height: 16px; }
+.seances .day-foot .btn-3d { width: auto; margin: 0; padding: 0 10px; background: none; box-shadow: none; color: var(--green); font-size: 13px; font-weight: 800; }
+.seances .day-foot .btn-3d:hover { background: var(--green-soft); transform: none; }
+
+@media (max-width: 1100px) {                    /* une ligne par jour */
+  .seances .week { grid-template-columns: minmax(0, 1fr); padding: 4px 14px; }
+  .seances .day { flex-flow: row wrap; align-items: center; padding: 10px 0; }
+  .seances .day + .day { border-left: 0; border-top: 1px solid var(--line); }
+  .seances .day-head { width: 72px; padding: 0; }
+  .seances .day-head b { font-size: 20px; }
+  .seances .day-today .day-head b { padding: 0 9px; }
+  .seances .slot { flex: 1 1 0; min-width: 0; flex-direction: row; padding: 8px 10px; text-align: left; }
+  .seances .slot-vide { justify-content: flex-start; }
+  .seances .slot .slot-icone { width: 76px; height: 57px; }
+  .seances .slot-txt { gap: 2px; }
+}
+@media (max-width: 600px) { .seances .day-foot { flex-basis: 100%; justify-content: flex-end; padding: 0; } }
+
+/* ---------- Popup : un repos n'a qu'un titre, une date et une description ---------- */
+.seances .est-repos :is(.wz-steps li:nth-child(n+3), [data-field="objectif"], [data-field="terrain"], [data-field="rpe"], .field-hours),
+.seances .une-page :is(.wz-steps, .wz-progress, .wz-title, .wz-count), .seances .type-pill[hidden] { display: none; }
+.seances .est-repos [data-field="date"] { grid-column: 1 / -1; }
+.seances .est-repos .wz-step { min-height: 0; }
+
+/* ---------- Vue Mois : calendrier compact + détail du jour choisi ---------- */
+.seances .cal-mois { padding: 18px; display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 22px; }
+.seances .cm-grille { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; align-content: start; }
+.seances .cm-nom { text-align: center; font-size: 11px; font-weight: 800; letter-spacing: 1px; color: var(--muted); padding-bottom: 4px; }
+.seances .cm-jour {
+  height: 62px; padding: 6px 4px; border-radius: 12px; display: grid; justify-items: center; align-content: center; gap: 4px;
+  cursor: pointer; background: none; border: 2px solid transparent; transition: background .15s ease, border-color .15s ease;
+}
+.seances .cm-jour:hover { background: var(--green-soft); }
+.seances .cm-jour:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+.seances .cm-num { font-size: 15px; font-weight: 800; line-height: 22px; color: var(--ink); }
+.seances .cm-passe .cm-num { color: var(--muted); font-weight: 600; }
+.seances .cm-passe .cm-maillots { opacity: .5; }
+.seances .cm-auj .cm-num { background: var(--green); color: #fff; border-radius: 999px; padding: 0 9px; }
+.seances .cm-jour[aria-pressed="true"] { background: #fff9db; border-color: var(--yellow); }
+.seances .cm-maillots { display: flex; justify-content: center; gap: 2px; height: 17px; }
+.seances .cm-maillots img { width: 17px; height: 17px; }
+.seances .cm-maillots i { width: 17px; height: 17px; background: var(--g); -webkit-mask: var(--maillot) 0 0 / 100% 100%; mask: var(--maillot) 0 0 / 100% 100%; }
+
+.seances .cm-details { border-left: 1px dashed var(--line); padding-left: 22px; }
+.seances .cm-detail:not([hidden]) { display: grid; gap: 10px; animation: cm-entree .25s ease; }
+@keyframes cm-entree { from { opacity: 0; translate: 10px 0; } }
+.seances .cm-detail h3 { display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 800; color: var(--ink); }
+.seances .cm-detail h3 em { font-style: normal; font-size: 11px; font-weight: 800; background: var(--yellow); color: var(--navy); border-radius: 6px; padding: 3px 8px; rotate: -3deg; }
+.seances .cm-ev {
+  display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 12px; cursor: pointer;
+  background: var(--gs); border-left: 4px solid var(--g); transition: translate .15s ease, opacity .25s ease, filter .25s ease;
+}
+.seances .cm-ev:hover { translate: 3px 0; }
+.seances .cm-ev:focus-visible { outline: 2px solid var(--g); outline-offset: 2px; }
+.seances .cm-ev b { font-weight: 800; font-size: 14px; color: var(--g); }
+.seances .cm-ev span { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.seances .cm-ev strong { font-size: 14px; color: var(--ink); }
+.seances .cm-ev small { font-size: 12px; color: var(--ink-2); }
+.seances .cm-ev svg { width: 16px; height: 16px; color: var(--g); flex: none; }
+.seances .cm-match { display: flex; align-items: center; gap: 8px; padding: 12px; border-radius: 12px; font-size: 14px; font-weight: 700; background: #fef9c3; color: #854d0e; }
+.seances .cm-match svg { width: 16px; height: 16px; flex: none; }
+.seances .cm-vide { margin: 0; font-size: 13.5px; color: var(--muted); }
+.seances .cm-plus {
+  display: flex; align-items: center; justify-content: center; gap: 8px; padding: 11px; border-radius: 12px; text-decoration: none;
+  border: 1.5px dashed var(--green); color: var(--green); font-size: 13px; font-weight: 800; transition: background .15s ease;
+}
+.seances .cm-plus:hover { background: var(--green-soft); }
+.seances .cm-plus svg { width: 16px; height: 16px; }
+@media (max-width: 1000px) {
+  .seances .cal-mois { grid-template-columns: minmax(0, 1fr); padding: 14px; }
+  .seances .cm-grille { gap: 2px; }
+  .seances .cm-details { border-left: 0; border-top: 1px dashed var(--line); padding: 16px 0 0; }
+}
+
+/* ---------- Vue Année : un résumé par mois ---------- */
+.seances .cal-annee { padding: 14px; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.seances .ca-mois {
+  padding: 12px 14px; border-radius: 12px; display: flex; flex-direction: column; gap: 6px; text-decoration: none;
+  border: 2px solid transparent; transition: background .15s ease, translate .15s ease, opacity .25s ease, filter .25s ease;
+}
+.seances .ca-mois:hover { background: var(--green-soft); translate: 0 -2px; }
+.seances .ca-mois:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+.seances .ca-mois strong { font-size: 14px; font-weight: 800; color: var(--ink); }
+.seances .ca-mois small { font-size: 12px; color: var(--muted); }
+.seances .ca-nb { font-size: 12.5px; font-weight: 600; color: var(--ink-2); }
+.seances .ca-nb b { font-family: "Barlow Condensed", "Inter", sans-serif; font-size: 30px; font-weight: 800; line-height: 1; color: var(--ink); }
+.seances .ca-barre { display: flex; gap: 2px; height: 7px; border-radius: 99px; overflow: hidden; }
+.seances .ca-barre i { background: var(--g); transition: opacity .25s ease, filter .25s ease; }
+.seances .ca-courant { background: #fff9db; border-color: var(--yellow); }
+.seances .ca-vide strong { color: var(--muted); font-weight: 600; }
+@media (max-width: 1000px) { .seances .cal-annee { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 600px)  { .seances .cal-annee { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
