@@ -3,10 +3,12 @@ Voix des appels (synthèse vocale). Le texte mélange la derja (lettres arabes) 
 
 Moteurs (MOTEUR_TTS) :
     • « heygen »    : HeyGen via OpenRouter (modèle gratuit), voix VOIX_HEYGEN (par défaut « nadine »).
+    • « fish »      : Fish Audio S3 Pro via OpenRouter (modèle gratuit), voix VOIX_FISH (vide = voix par défaut).
+                      Le texte entier (derja + français) part en une seule demande : le modèle est multilingue.
     • « microsoft » : edge-tts, sans clé. Le texte est découpé : les morceaux arabes sont lus par la voix
                       tunisienne ar-TN-ReemNeural, les morceaux français par la voix française fr-FR-DeniseNeural.
 
-Si HeyGen échoue (quota, réseau), la voix Microsoft prend le relais.
+Si la voix choisie échoue (quota, réseau), la suivante prend le relais : Fish Audio, puis HeyGen, puis Microsoft.
 """
 import asyncio
 import hashlib
@@ -36,12 +38,20 @@ def _ffmpeg(*args, entree=None):
 
 
 # --------------------------------------------------------------------------- moteur HeyGen
-def _openrouter(corps):
+def _openrouter(corps, moteur):
+    """Demande la voix à OpenRouter ; si la clé échoue (crédit épuisé, quota…), essaie la clé de secours."""
     from urllib.request import Request, urlopen
-    req = Request(OPENROUTER_TTS, data=json.dumps(corps).encode(), method="POST", headers={
-        "Authorization": f"Bearer {config.openrouter_cle()}", "Content-Type": "application/json"})
-    with urlopen(req, timeout=90) as r:
-        return r.read()
+    erreur = None
+    for n, cle in enumerate(config.openrouter_cles(moteur)):
+        req = Request(OPENROUTER_TTS, data=json.dumps(corps).encode(), method="POST", headers={
+            "Authorization": f"Bearer {cle}", "Content-Type": "application/json"})
+        try:
+            with urlopen(req, timeout=90) as r:
+                return r.read()
+        except Exception as e:
+            erreur = e
+            log.warning("Voix %s, clé n° %d refusée (%s) : clé suivante", moteur, n + 1, e)
+    raise erreur or RuntimeError(f"aucune clé OpenRouter pour {moteur}")
 
 
 def passages(texte):
@@ -65,7 +75,7 @@ def _passage(langue_et_texte):
         # langue toujours précisée : laissé seul, HeyGen la devine et refuse parfois la derja (erreur 400)
         fournisseur = {"only": ["heygen"], "options": {"heygen": {"language": langue}}}
         f.write_bytes(_openrouter({"model": config.modele_heygen(), "input": passage, "voice": config.voix_heygen(),
-                                   "response_format": "pcm", "provider": fournisseur}))
+                                   "response_format": "pcm", "provider": fournisseur}, "heygen"))
     return f.read_bytes()
 
 
@@ -75,6 +85,19 @@ def _heygen(texte, chemin):
         sons = list(groupe.map(_passage, passages(texte)))
     son = b"".join(x + bytes(2 * 44100 // 4) for x in sons)     # 0,25 s de pause entre deux passages
     _ffmpeg("-f", "s16le", "-ar", "44100", "-ac", "1", "-i", "-", str(chemin), entree=son)
+
+
+# --------------------------------------------------------------------------- moteur Fish Audio
+def _fish(texte, chemin):
+    """Tout l'appel en une seule demande, en mp3 (le pcm de Fish n'a pas de fréquence documentée)."""
+    corps = {"model": config.modele_fish(), "input": texte, "response_format": "mp3",
+             "provider": {"only": ["fish-audio"]}}
+    if config.voix_fish():
+        corps["voice"] = config.voix_fish()
+    son = _openrouter(corps, "fish")
+    if not son or son[:1] == b"{":                              # erreur renvoyée en JSON
+        raise RuntimeError(son[:300].decode(errors="replace"))
+    Path(chemin).write_bytes(son)
 
 
 # --------------------------------------------------------------------------- moteur Microsoft (deux voix)
@@ -116,23 +139,25 @@ async def _microsoft(texte, chemin):
 
 # --------------------------------------------------------------------------- point d'entrée
 async def synthese(texte):
-    """Texte → fichier mp3 (mis en cache : la même phrase n'est générée qu'une fois)."""
-    moteur = config.moteur_tts()
-    cle = f"{config.voix_heygen()}|{config.voix()}|{config.voix_francaise()}|{config.vitesse_voix()}|{texte}"
-    chemin = dossier_audio() / f"{moteur}_{hashlib.sha1(cle.encode()).hexdigest()[:16]}.mp3"
-    if chemin.exists() and chemin.stat().st_size:
-        return chemin
-    if moteur == "heygen":
+    """Texte → fichier mp3 (mis en cache : la même phrase n'est générée qu'une fois).
+
+    Le moteur choisi passe en premier ; s'il échoue, les autres voix OpenRouter (dans l'ordre fish puis heygen),
+    puis la voix Microsoft en dernier secours."""
+    cle = f"{config.voix_heygen()}|{config.modele_fish()}|{config.voix_fish()}|{config.voix()}|{config.voix_francaise()}|{config.vitesse_voix()}|{texte}"
+    nom = hashlib.sha1(cle.encode()).hexdigest()[:16]
+    for moteur in config.ordre_moteurs():
+        chemin = dossier_audio() / f"{moteur}_{nom}.mp3"
+        if chemin.exists() and chemin.stat().st_size:
+            return chemin
+        if moteur == "microsoft":
+            await _microsoft(texte, chemin)
+            return chemin
         try:
-            await asyncio.to_thread(_heygen, texte, chemin)
+            await asyncio.to_thread(_heygen if moteur == "heygen" else _fish, texte, chemin)
             return chemin
         except Exception as e:
-            log.warning("HeyGen indisponible (%s) : voix Microsoft", e)
-            chemin = chemin.with_name(chemin.name.replace("heygen_", "microsoft_", 1))
-            if chemin.exists() and chemin.stat().st_size:
-                return chemin
-    await _microsoft(texte, chemin)
-    return chemin
+            chemin.unlink(missing_ok=True)
+            log.warning("Voix %s indisponible (%s) : voix suivante", moteur, e)
 
 
 def duree_audio(chemin):
