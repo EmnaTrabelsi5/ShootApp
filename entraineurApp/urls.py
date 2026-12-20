@@ -20,5 +20,7 @@ urlpatterns = [
     path("<int:pk>/affecter-equipe/", views.affecter_equipe, name="affecter_equipe"),
     path("<int:pk>/recruter/", views.recruter, name="recruter"),
     path("<int:pk>/retirer-du-staff/", views.retirer_du_staff, name="retirer_du_staff"),
+    path("comparer/", views.comparer, name="comparer"),
+    path("<int:pk>/bilan-ia/generer/", views.generer_bilan_ia, name="generer_bilan_ia"),
     path("seances/<int:pk>/apercu-rappel/", views.apercu_rappel_seance, name="apercu_rappel"),
 ]

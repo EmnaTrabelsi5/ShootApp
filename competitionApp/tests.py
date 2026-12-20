@@ -1,5 +1,7 @@
 import io
 import json
+import shutil
+import tempfile
 import urllib.error
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -19,15 +21,20 @@ from equipeApp.models import Equipe
 from joueurApp.models import Joueur, Performance
 from utilisateurApp.models import Utilisateur
 
-from . import controles, importation, sources
+from entraineurApp.ia_bilan import ErreurIA
+from entraineurApp.models import Composition, Entraineur
+
+from . import adversaire, analyse, coach_ia, controles, dessins, importation, rapport_ia, sources
 from .calendrier import libelle_saison, lundi_de, saison_de
 from .classement import calculer_classement
 from .models import (
     Competition,
+    ConversationTactique,
     CorrespondanceEquipe,
     EvenementMatch,
     ImportStatistiques,
     Match,
+    RapportAnalyseIA,
     SourceDonnees,
     StatistiqueMatch,
 )
@@ -39,14 +46,32 @@ def date_heure(annee, mois, jour, heure=17):
     return timezone.make_aware(datetime(annee, mois, jour, heure, 0))
 
 
+def isoler_copies_statsbomb(test):
+    """Pendant un test, les copies locales StatsBomb vont dans un dossier temporaire vide."""
+    dossier = Path(tempfile.mkdtemp(prefix="yalla-statsbomb-test-"))
+    test.addCleanup(shutil.rmtree, dossier, ignore_errors=True)
+    remplacement = mock.patch.object(sources, "DOSSIER_LOCAL", dossier)
+    remplacement.start()
+    test.addCleanup(remplacement.stop)
+    return dossier
+
+
 class DonneesDeTest(TestCase):
     """Données communes à tous les tests (créées avant chaque test)."""
 
     def setUp(self):
+        isoler_copies_statsbomb(self)
         # Aucun test ne contacte vraiment StatsBomb : sans faux résultat prévu, « hors ligne »
         hors_ligne = mock.patch.object(sources, "telecharger", side_effect=sources.ErreurSource("hors ligne (test)"))
         hors_ligne.start()
         self.addCleanup(hors_ligne.stop)
+        # Ni Gemini
+        sans_ia = mock.patch.object(rapport_ia, "appeler_gemini", side_effect=ErreurIA("IA coupée (test)"))
+        self.gemini = sans_ia.start()
+        self.addCleanup(sans_ia.stop)
+        sans_coach = mock.patch.object(coach_ia, "appeler_gemini", side_effect=ErreurIA("IA coupée (test)"))
+        self.gemini_coach = sans_coach.start()
+        self.addCleanup(sans_coach.stop)
         cache.clear()
         self.est = Equipe.objects.create(nom="Espérance ST", ville="Tunis")
         self.ca = Equipe.objects.create(nom="Club Africain", ville="Tunis")
@@ -1115,6 +1140,27 @@ class SourcesImportTest(SimpleTestCase):
 
     def setUp(self):
         cache.clear()
+        self.dossier = isoler_copies_statsbomb(self)
+
+    def test_copie_locale_evite_un_second_telechargement(self):
+        with mock.patch.object(sources, "telecharger", return_value=b'[{"id": "a"}]') as telecharger:
+            premier = sources.evenements_statsbomb(15946)
+            second = sources.evenements_statsbomb(15946)
+            sources.compositions_statsbomb(15946)
+            self.assertEqual(sources.compositions_statsbomb(15946), [{"id": "a"}])
+        self.assertEqual(telecharger.call_count, 2)      # un pour les événements, un pour les compositions
+        self.assertEqual(premier, second)
+        self.assertTrue((self.dossier / "events" / "15946.json.gz").exists())
+
+    def test_copie_abimee_ou_reponse_incorrecte(self):
+        copie = self.dossier / "events" / "15946.json.gz"
+        with mock.patch.object(sources, "telecharger", return_value=b"pas du json"):
+            sources.evenements_statsbomb(15946)
+        self.assertFalse(copie.exists())                 # une réponse incorrecte n'est pas gardée
+        copie.parent.mkdir(parents=True)
+        copie.write_bytes(b"abime")
+        with mock.patch.object(sources, "telecharger", return_value=b"[]"):
+            self.assertEqual(sources.evenements_statsbomb(15946)["contenu"], b"[]")
 
     def test_fichier_envoye(self):
         fichier = SimpleUploadedFile("stats.csv", importation.modele_csv().encode())
@@ -1442,7 +1488,6 @@ class CompleterMatchsCommandeTest(DonneesDeTest):
         self.assertEqual(self.match.statut, Match.Statut.PROGRAMME)
 
 
-import tempfile
 from django.test import override_settings
 
 MEDIA_TEST = tempfile.mkdtemp(prefix="yalla-media-test-")
@@ -1470,7 +1515,39 @@ class PreparerStatsBombCommandeTest(DonneesDeTest):
         from django.core.management import call_command
         with mock.patch.object(sources, "telecharger_json", return_value=self.brutes), \
                 mock.patch.object(sources, "competitions_statsbomb", return_value=self.competitions):
-            call_command("preparer_statsbomb", *args, stdout=io.StringIO())
+            call_command("preparer_statsbomb", "--competition", "9", "--saison", "27", *args, stdout=io.StringIO())
+
+    def test_premier_league_par_defaut_remplace_la_bundesliga(self):
+        from django.core.management import call_command
+        from competitionApp.ecussons import code_equipe
+        self.lancer()
+        joueur = Joueur.objects.create_user(email="statsbomb.1.1@devai.tn", password=None, nom="Wirtz", prenom="F",
+                                            equipe=Equipe.objects.get(nom="Bayer Leverkusen"))
+        brutes = [
+            {"match_id": 11, "match_date": "2015-08-08", "kick_off": "16:00:00.000",
+             "home_team": {"home_team_name": "Manchester United"}, "away_team": {"away_team_name": "Manchester City"},
+             "home_score": 1, "away_score": 0, "stadium": {"name": "Old Trafford "}},
+        ]
+        competitions = [{"competition_id": 2, "season_id": 27, "valeur": "2:27",
+                         "libelle": "Premier League · 2015/2016", "pays": "England"}]
+        with mock.patch.object(sources, "telecharger_json", return_value=brutes) as telecharger_json, \
+                mock.patch.object(sources, "competitions_statsbomb", return_value=competitions):
+            call_command("preparer_statsbomb", "--vider", stdout=io.StringIO())
+        telecharger_json.assert_called_once_with("matches/2/27.json")
+        competition = Competition.objects.get(description__contains="statsbomb:2:27")
+        self.assertEqual((competition.nom, competition.type), ("Premier League 2015/2016 · rejouée", "Championnat"))
+        self.assertEqual(competition.matchs.get().lieu, "Old Trafford")       # espace en trop retiré
+        self.assertEqual(competition.matchs.get().reference_statsbomb, 11)
+        club = Equipe.objects.get(nom="Manchester United")
+        self.assertEqual((club.ville, club.pays, club.niveau), ("Manchester", "Angleterre", "Premier League"))
+        self.assertNotEqual(code_equipe("Manchester United"), code_equipe("Manchester City"))
+        # La Bundesliga, ses clubs et ses joueurs ont disparu ; les autres données sont toujours là
+        self.assertFalse(Competition.objects.filter(description__contains="statsbomb:9:27").exists())
+        self.assertFalse(Equipe.objects.filter(nom="Bayer Leverkusen").exists())
+        self.assertFalse(Joueur.objects.filter(pk=joueur.pk).exists())
+        self.assertTrue(Competition.objects.filter(pk=self.ligue.pk).exists())
+        self.assertTrue(Match.objects.filter(pk=self.match.pk).exists())
+        self.assertEqual(Equipe.objects.filter(pk__in=[self.est.pk, self.ca.pk, self.ess.pk]).count(), 3)
 
     def test_bundesliga_rejouee_avec_vrais_clubs_et_scores(self):
         from competitionApp.calendrier import saison_de
@@ -1677,3 +1754,880 @@ class EvenementsStatsBombCommandeTest(DonneesDeTest):
         call_command("preparer_statsbomb", "--supprimer", stdout=io.StringIO())
         self.assertFalse(Joueur.objects.filter(email__startswith="statsbomb.").exists())
         self.assertFalse(Competition.objects.filter(pk=self.competition.pk).exists())
+
+
+# ---------------------------------------------------------------------------
+# Analyse d'un match (analyse.py)
+# ---------------------------------------------------------------------------
+
+def ev(type_, equipe, joueur=None, minute=10, periode=1, position=(60, 40), **details):
+    """Fabrique un événement StatsBomb. `joueur` est un numéro ; son nom est « J<numéro> »."""
+    e = {"type": {"name": type_}, "team": {"name": equipe}, "period": periode, "minute": minute, "second": 0,
+         "location": list(position), **details}
+    if joueur:
+        e["player"] = {"id": joueur, "name": f"J{joueur}"}
+    return e
+
+
+def passe(equipe, de, vers, minute=10, position=(60, 40), reussie=True, **plus):
+    details = {"recipient": {"id": vers}, **plus}
+    if not reussie:
+        details["outcome"] = {"name": "Incomplete"}
+    return ev("Pass", equipe, de, minute, position=position, **{"pass": details})
+
+
+def tir(equipe, joueur, resultat="Goal", xg=0.5, minute=20, periode=1, position=(110, 30), type_tir="Open Play"):
+    return ev("Shot", equipe, joueur, minute, periode, position,
+              shot={"statsbomb_xg": xg, "outcome": {"name": resultat}, "type": {"name": type_tir}})
+
+
+def fiche_joueur(numero, poste="Center Midfield", debut="00:00", fin=None, periodes=(1, None)):
+    return {"player_id": numero, "player_name": f"J{numero}", "player_nickname": None, "jersey_number": numero,
+            "positions": [{"position": poste, "from": debut, "to": fin, "from_period": periodes[0],
+                           "to_period": periodes[1],
+                           "start_reason": "Starting XI" if debut == "00:00" else "Substitution - On"}]}
+
+
+def onze(equipe, numeros):
+    return ev("Starting XI", equipe, minute=0, tactics={"lineup": [{"player": {"id": n}} for n in numeros]})
+
+
+def analyser(evenements, joueurs_a, joueurs_b):
+    """Analyse du match inventé A (domicile) contre B (extérieur)."""
+    evenements = [{**e, "index": i} for i, e in enumerate(evenements, 1)]
+    return analyse.calculer_analyse(
+        evenements, [{"team_name": "A", "lineup": joueurs_a}, {"team_name": "B", "lineup": joueurs_b}], "A", "B")
+
+
+class CalculsAnalyseTest(SimpleTestCase):
+    """Les calculs, sur un petit match inventé dont on connaît les résultats."""
+
+    def test_tirs_xg_et_sens_du_jeu(self):
+        resultat = analyser([
+            tir("A", 1, "Goal", 0.6, position=(110, 30)),
+            tir("A", 1, "Off T", 0.1, minute=46),
+            tir("B", 2, "Saved", 0.25, position=(110, 30)),
+            tir("B", 2, "Goal", 0.76, periode=5, minute=120),      # séance de tirs au but : exclue
+        ], [fiche_joueur(1)], [fiche_joueur(2)])
+        self.assertEqual(len(resultat["tirs"]), 3)
+        domicile, hors_cadre, exterieur = resultat["tirs"]
+        # Le domicile garde sa position ; l'extérieur est retourné (il attaque vers la gauche)
+        self.assertEqual((domicile["x_commun"], domicile["y_commun"]), (110, 30))
+        self.assertEqual((exterieur["x"], exterieur["y"]), (110, 30))
+        self.assertEqual((exterieur["x_commun"], exterieur["y_commun"]), (10, 50))
+        self.assertEqual((hors_cadre["minute"], hors_cadre["resultat"]), ("45+2", "Non cadré"))
+        a, b = resultat["domicile"]["indicateurs"], resultat["exterieur"]["indicateurs"]
+        self.assertEqual((a["buts"], a["tirs"], a["tirs_cadres"], a["xg"]), (1, 2, 1, 0.7))
+        self.assertEqual((b["buts"], b["tirs"], b["xg"]), (0, 1, 0.25))
+        self.assertEqual(a["plus_grosse_occasion"]["xg"], 0.6)
+
+    def test_penalty_et_but_contre_son_camp(self):
+        resultat = analyser([
+            tir("A", 1, "Goal", 0.76, type_tir="Penalty"),
+            ev("Own Goal Against", "B", 2, minute=30),
+            ev("Own Goal For", "A", minute=30),
+        ], [fiche_joueur(1)], [fiche_joueur(2, "Left Back")])
+        self.assertTrue(resultat["tirs"][0]["penalty"])
+        self.assertEqual(resultat["domicile"]["indicateurs"]["buts"], 2)
+        self.assertEqual(resultat["domicile"]["indicateurs"]["tirs"], 1)
+        defenseur = resultat["exterieur"]["joueurs"][0]
+        actions = {d["action"]: d["nombre"] for d in defenseur["detail"]}
+        self.assertEqual(actions, {"but contre son camp": 1, "but encaissé (défenseur)": 2})
+
+    def test_heatmap_en_pourcentages(self):
+        resultat = analyser([
+            passe("A", 1, 3, position=(5, 5)), passe("A", 1, 3, position=(5, 5)),
+            passe("A", 1, 3, position=(65, 45)), passe("A", 1, 3, position=(120, 80)),   # coin du terrain
+            ev("Pressure", "A", 1, position=(100, 40)),                                  # sans ballon : ignoré
+        ], [fiche_joueur(1), fiche_joueur(3)], [])
+        carte = resultat["domicile"]["heatmap"]
+        self.assertEqual((len(carte["cases"]), len(carte["cases"][0])), (8, 12))
+        self.assertEqual((carte["cases"][0][0], carte["cases"][4][6], carte["cases"][7][11]), (50, 25, 25))
+        self.assertEqual(sum(map(sum, carte["cases"])), 100)
+        self.assertEqual(carte["tiers"], {"défensif": 50, "milieu": 25, "offensif": 25})
+        self.assertEqual(carte["tiers_principal"], "défensif")
+        self.assertIsNone(resultat["exterieur"]["heatmap"]["tiers_principal"])           # aucune action
+
+    def test_reseau_jusqu_au_premier_remplacement(self):
+        evenements = [
+            onze("A", [1, 2, 3]),
+            passe("A", 1, 2, position=(20, 40)), passe("A", 2, 1, position=(50, 20)),
+            passe("A", 1, 2, position=(40, 40)),
+            passe("A", 1, 3, position=(30, 40)), passe("A", 3, 1, position=(70, 60)),    # 2 passes : pas de lien
+            passe("A", 1, 3, position=(30, 40), reussie=False),
+            ev("Substitution", "B", 8, minute=30),                                       # l'autre équipe : ignoré
+            ev("Substitution", "A", 3, minute=59, periode=2),
+            passe("A", 1, 3, minute=70), passe("A", 1, 3, minute=71),                    # après : ignorées
+        ]
+        fiches = [fiche_joueur(n) for n in (1, 2, 3)]
+        reseau = analyser(evenements, fiches, [])["domicile"]["reseau"]
+        self.assertEqual(reseau["jusqu_a"], "60")
+        self.assertEqual(reseau["liens"], [{"de": 1, "vers": 2, "nombre": 3}])
+        joueur = reseau["joueurs"][0]
+        self.assertEqual((joueur["nom"], joueur["x"], joueur["y"], joueur["passes"]), ("J1", 30, 40, 5))
+        self.assertEqual(reseau["joueur_central"]["nom"], "J1")
+        # Sans remplacement de l'équipe, tout le match compte
+        complet = analyser([e for e in evenements if e["type"]["name"] != "Substitution"], fiches, [])
+        self.assertIsNone(complet["domicile"]["reseau"]["jusqu_a"])
+        self.assertEqual(len(complet["domicile"]["reseau"]["liens"]), 2)
+
+    def test_reseau_continue_apres_un_remplacement_precoce(self):
+        evenements = [
+            onze("A", [1, 2]),
+            passe("A", 1, 2), passe("A", 2, 1),
+            ev("Substitution", "A", 2, minute=17, substitution={"replacement": {"id": 5}}),
+            passe("A", 1, 5, minute=20), passe("A", 5, 1, minute=25),        # 5 prend la place de 2
+            ev("Substitution", "A", 1, minute=40, substitution={"replacement": {"id": 6}}),
+            passe("A", 5, 6, minute=42),
+        ]
+        reseau = analyser(evenements, [fiche_joueur(n) for n in (1, 2, 5, 6)], [])["domicile"]["reseau"]
+        self.assertEqual(reseau["jusqu_a"], "41")
+        self.assertEqual(reseau["liens"], [{"de": 1, "vers": 2, "nombre": 4}])
+        self.assertEqual([(j["nom"], j["remplacant"]) for j in reseau["joueurs"]], [("J1", None), ("J2", "J5")])
+
+    def test_note_et_son_detail(self):
+        resultat = analyser([
+            tir("A", 1, "Goal"), tir("A", 1, "Saved"),
+            passe("A", 2, 1, goal_assist=True),
+            ev("Foul Committed", "A", 2, foul_committed={"card": {"name": "Yellow Card"}}),
+            ev("Goal Keeper", "B", 9, goalkeeper={"type": {"name": "Shot Saved"}}),
+            passe("A", 1, 2, minute=90),
+        ], [fiche_joueur(1), fiche_joueur(2), fiche_joueur(4, debut="80:00", periodes=(2, None))],
+            [fiche_joueur(9, "Goalkeeper")])
+        buteur, passeur, entre_tard = resultat["domicile"]["joueurs"]
+        self.assertEqual(buteur["note"], 7.2)               # 6 + 1 (but) + 0,2 (tir cadré)
+        self.assertIn({"action": "but", "nombre": 1, "points": 1.0}, buteur["detail"])
+        self.assertEqual(passeur["note"], 6.4)              # 6 + 0,7 (passe décisive) - 0,05 (faute) - 0,3 (jaune)
+        self.assertEqual((entre_tard["minutes"], entre_tard["note"]), (11, None))          # moins de 15 minutes
+        gardien = resultat["exterieur"]["joueurs"][0]
+        self.assertEqual(gardien["note"], 6)                # 6 + 0,25 (arrêt) - 0,25 (but encaissé)
+        self.assertEqual(resultat["joueur_cle"]["nom"], "J1")
+
+    def test_note_entre_3_et_10(self):
+        resultat = analyser([tir("A", 1) for _ in range(9)] + [ev("Error", "B", 2) for _ in range(9)],
+                            [fiche_joueur(1)], [fiche_joueur(2)])
+        self.assertEqual(resultat["domicile"]["joueurs"][0]["note"], 10)
+        self.assertEqual(resultat["exterieur"]["joueurs"][0]["note"], 3)
+
+    def test_but_encaisse_seulement_si_present(self):
+        sorti = fiche_joueur(2, "Left Back", fin="45:00", periodes=(1, 2))     # remplacé à la mi-temps
+        entre = fiche_joueur(3, "Left Back", debut="45:00", periodes=(2, None))
+        resultat = analyser([tir("A", 1, minute=46, periode=1), tir("A", 1, minute=60, periode=2),
+                             tir("A", 1, minute=70, periode=2)], [fiche_joueur(1)], [sorti, entre])
+        encaisses = {j["nom"]: j["detail"][0]["nombre"] for j in resultat["exterieur"]["joueurs"]}
+        self.assertEqual(encaisses, {"J2": 1, "J3": 2})
+
+
+class AvecMatchStatsBomb(DonneesDeTest):
+    """Base des tests ci-dessous : le match Espérance – Club Africain, terminé et relié à StatsBomb."""
+
+    def setUp(self):
+        super().setUp()
+        for nom, equipe in [("A", self.est), ("B", self.ca)]:
+            CorrespondanceEquipe.objects.create(source=SourceDonnees.STATSBOMB, nom_externe=nom, equipe=equipe)
+        self.match.statut = Match.Statut.TERMINE
+        self.match.score_domicile, self.match.score_exterieur = 1, 0
+        self.match.reference_statsbomb = 77
+        self.match.save()
+        self.fichiers = {
+            "events/77.json": [tir("A", 1), passe("B", 2, 2)],
+            "lineups/77.json": [{"team_name": "A", "lineup": [fiche_joueur(1)]},
+                                {"team_name": "B", "lineup": [fiche_joueur(2)]}],
+            "matches/2/27.json": [{"match_id": 77, "match_date": "2015-11-22", "home_score": 1, "away_score": 0,
+                                   "home_team": {"home_team_name": "A"}, "away_team": {"away_team_name": "B"}}],
+        }
+
+    def en_ligne(self):
+        return mock.patch.object(sources, "telecharger",
+                                 side_effect=lambda chemin: json.dumps(self.fichiers[chemin]).encode())
+
+
+class AnalyserMatchTest(AvecMatchStatsBomb):
+    """analyser_match et resume_base, avec la base (jamais avec Internet)."""
+
+    def test_analyse_enregistree_puis_relue(self):
+        with self.en_ligne() as telecharger:
+            premiere = analyse.analyser_match(self.match)
+            self.assertEqual(telecharger.call_count, 2)
+        self.assertEqual(premiere["domicile"]["indicateurs"]["buts"], 1)
+        with mock.patch.object(analyse, "calculer_analyse") as calcul:      # hors ligne et sans recalcul
+            self.assertEqual(analyse.analyser_match(self.match), premiere)
+            calcul.assert_not_called()
+        with mock.patch.object(analyse, "VERSION_ANALYSE", 999):            # formule changée : recalcul
+            self.assertEqual(analyse.analyser_match(self.match)["version"], 999)
+
+    def test_sans_numero_on_cherche_par_nom_et_date(self):
+        self.match.reference_statsbomb = None
+        self.match.save()
+        self.ligue.description = "[statsbomb:2:27] [decalage:4018]"
+        self.ligue.save()
+        with self.en_ligne():
+            self.assertEqual(analyse.analyser_match(self.match)["tirs"][0]["joueur"], "J1")
+
+    def test_pas_d_analyse(self):
+        self.match.statut = Match.Statut.PROGRAMME                          # ne pas dévoiler le futur
+        with self.en_ligne():
+            self.assertIsNone(analyse.analyser_match(self.match))
+        self.match.statut = Match.Statut.TERMINE
+        self.match.reference_statsbomb = None                               # match tunisien
+        self.assertIsNone(analyse.analyser_match(self.match))
+
+    def test_fichier_d_autres_equipes_refuse(self):
+        self.fichiers["lineups/77.json"][0]["team_name"] = "Autre club"
+        with self.en_ligne():
+            self.assertIsNone(analyse.analyser_match(self.match))
+
+    def test_internet_coupe(self):
+        with self.assertRaises(sources.ErreurSource):
+            analyse.analyser_match(self.match)
+
+    def test_liste_des_matchs_disponible_hors_ligne(self):
+        with self.en_ligne():
+            en_ligne = sources.matchs_statsbomb(2, 27)
+        cache.clear()
+        self.assertEqual(sources.matchs_statsbomb(2, 27), en_ligne)         # copie locale
+
+    def test_resume_base_sans_statsbomb(self):
+        joueur = Joueur.objects.create_user(email="j@devai.tn", password=None, nom="Msakni", prenom="Y", equipe=self.est)
+        EvenementMatch.objects.create(match=self.match, equipe=self.est, joueur=joueur, type_evenement="BUT", minute=12)
+        Performance.objects.create(match=self.match, joueur=joueur, titulaire=True, minutes_jouees=90, buts=1)
+        StatistiqueMatch.objects.create(match=self.match, equipe=self.est, possession=55, tirs=10, tirs_cadres=4,
+                                        passes=400, passes_reussies=320, corners=5, fautes=9)
+        resume = analyse.resume_base(self.match)
+        self.assertEqual((resume["domicile"]["nom"], resume["domicile"]["score"]), ("Espérance ST", 1))
+        self.assertEqual(resume["domicile"]["indicateurs"]["possession"], 55)
+        self.assertIsNone(resume["exterieur"]["indicateurs"])
+        self.assertEqual((resume["evenements"][0]["type"], resume["evenements"][0]["joueur"]), ("But", "Y Msakni"))
+        self.assertEqual(resume["performances"][0]["buts"], 1)
+        json.dumps(resume)                                                  # envoyable à l'IA
+
+    def test_commande_rattacher(self):
+        from django.core.management import call_command
+        from competitionApp.management.commands.preparer_statsbomb import MARQUEUR
+        Match.objects.filter(pk=self.match.pk).update(reference_statsbomb=None, valide_par=self.staff)
+        self.ligue.description = f"{MARQUEUR} [statsbomb:2:27] [decalage:4018]"
+        self.ligue.save()
+        inconnu = Match.objects.create(competition=self.ligue, equipe_domicile=self.ca, equipe_exterieur=self.est,
+                                       date_heure=date_heure(2026, 12, 5))
+        sortie = io.StringIO()
+        with self.en_ligne():
+            call_command("preparer_statsbomb", "--rattacher", stdout=sortie)
+        self.match.refresh_from_db()
+        inconnu.refresh_from_db()
+        self.assertEqual(self.match.reference_statsbomb, 77)
+        self.assertTrue(self.match.est_valide)                              # rien d'autre n'a changé
+        self.assertIsNone(inconnu.reference_statsbomb)
+        self.assertIn("1 non trouvé", sortie.getvalue())
+
+    def test_commande_preparer_analyses(self):
+        from django.core.management import call_command
+        from django.core.management.base import CommandError
+        with self.assertRaises(CommandError):                               # hors ligne : erreur claire
+            call_command("preparer_analyses", stdout=io.StringIO())
+        sortie = io.StringIO()
+        self.fichiers["competitions.json"] = []
+        with self.en_ligne():
+            call_command("preparer_analyses", stdout=sortie)
+        self.assertIn("1 analyse(s) prête(s)", sortie.getvalue())
+        self.assertTrue(analyse.fichier_analyse(77).exists())
+
+
+class PhraseOccasionsTest(SimpleTestCase):
+
+    def test_phrase_selon_le_score_et_les_xg(self):
+        for score, xg, attendu in [
+            ((2, 1), (0.64, 2.06), "B a eu les meilleures occasions, mais A a gagné."),
+            ((2, 1), (2.1, 0.5), "A a eu les meilleures occasions et a gagné."),
+            ((0, 0), (2.1, 0.5), "A a eu les meilleures occasions, sans réussir à gagner."),
+            ((0, 1), (1.0, 1.1), "Les deux équipes ont eu des occasions équivalentes, mais B en a mieux profité."),
+            ((1, 1), (1.0, 1.1), "Les deux équipes ont eu des occasions équivalentes."),
+        ]:
+            self.assertEqual(dessins.phrase_occasions("A", "B", *score, *xg), attendu)
+
+
+class ReseauLisibleTest(SimpleTestCase):
+
+    def test_deux_joueurs_au_meme_endroit_sont_ecartes(self):
+        places = dessins.ecarter([{"x": 80, "y": 30}, {"x": 80, "y": 30}, {"x": 20, "y": 40}])
+        self.assertGreaterEqual(abs(places[0]["x"] - places[1]["x"]), 6.9)
+        self.assertEqual((places[2]["x"], places[2]["y"]), (20, 40))        # les autres ne bougent pas
+
+
+class OngletAnalyseTest(AvecMatchStatsBomb):
+    """L'onglet « Analyse » de la page du match."""
+
+    def ouvrir(self, **parametres):
+        with self.en_ligne():
+            return self.client.get(self.match.get_absolute_url(), {"onglet": "analyse", **parametres})
+
+    def test_visible_par_chaque_role(self):
+        for role in Utilisateur.Role.values:
+            utilisateur = Utilisateur.objects.create_user(
+                email=f"role-{role.lower()}@devai.tn", password="motdepasse123", nom="N", prenom="P", role=role)
+            self.client.force_login(utilisateur)
+            reponse = self.ouvrir()
+            self.assertEqual((role, reponse.status_code, reponse.context["onglet"]), (role, 200, "analyse"))
+            self.assertContains(reponse, "Carte des tirs")
+        self.client.logout()
+        self.assertEqual(self.ouvrir().status_code, 302)                    # il faut être connecté
+
+    def test_visuels_et_detail_des_notes(self):
+        self.client.force_login(self.utilisateur_joueur)
+        reponse = self.ouvrir()
+        self.assertContains(reponse, "<circle class=\"tir ", count=1)
+        self.assertContains(reponse, 'cx="110" cy="30"')
+        self.assertContains(reponse, "Espérance ST), 21' : But, xG 0,50")
+        self.assertContains(reponse, '<rect class="case"', count=96)
+        self.assertNotContains(reponse, 'fill-opacity="0,')                 # un SVG n'accepte pas la virgule
+        self.assertContains(reponse, "Le jeu de Espérance ST")
+        self.assertContains(reponse, '<b class="note-valeur">7,0</b>')
+        self.assertContains(reponse, "+1</b>")
+
+    def test_choix_de_l_equipe(self):
+        self.client.force_login(self.utilisateur_joueur)
+        self.assertContains(self.ouvrir(equipe="exterieur"), "Le jeu de Club Africain")
+        self.assertContains(self.ouvrir(equipe="nimporte"), "Le jeu de Espérance ST")
+
+    def test_pas_d_onglet_pour_un_match_a_venir(self):
+        Match.objects.filter(pk=self.match.pk).update(statut=Match.Statut.PROGRAMME)
+        self.client.force_login(self.utilisateur_joueur)
+        reponse = self.ouvrir()
+        self.assertEqual(reponse.context["onglet"], "evenements")
+        self.assertNotContains(reponse, "?onglet=analyse")
+        self.assertNotIn("dessins", reponse.context)
+
+    def test_match_sans_statsbomb(self):
+        Match.objects.filter(pk=self.match.pk).update(reference_statsbomb=None)
+        self.client.force_login(self.utilisateur_joueur)
+        self.assertContains(self.ouvrir(), "Visuels disponibles pour les matchs reliés à StatsBomb")
+
+    def test_statsbomb_injoignable(self):
+        self.client.force_login(self.utilisateur_joueur)
+        reponse = self.client.get(self.match.get_absolute_url(), {"onglet": "analyse"})     # hors ligne
+        self.assertContains(reponse, "momentanément injoignables")
+
+    def test_les_autres_onglets_ne_telechargent_rien(self):
+        self.client.force_login(self.utilisateur_joueur)
+        with self.en_ligne() as telecharger:
+            self.client.get(self.match.get_absolute_url(), {"onglet": "resume"})
+        telecharger.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
+# Rapport de l'analyste IA
+# ---------------------------------------------------------------------------
+
+class RemettreLesNomsTest(SimpleTestCase):
+
+    def test_codes_remplaces_et_elision(self):
+        noms = {"J1": "Andy King", "J12": "Riyad Mahrez"}
+        self.assertEqual(rapport_ia.remettre_les_noms("But de J1, passe de J12.", noms),
+                         "But d'Andy King, passe de Riyad Mahrez.")
+        self.assertEqual(rapport_ia.remettre_les_noms("J12 et J1 ; plus que J1", noms),
+                         "Riyad Mahrez et Andy King ; plus qu'Andy King")
+
+    def test_joueur_invente_refuse(self):
+        with self.assertRaises(ErreurIA):
+            rapport_ia.remettre_les_noms("J9 a marqué", {"J1": "Andy King"})
+
+
+class RapportIATest(AvecMatchStatsBomb):
+    """Gemini est toujours remplacé par une fausse réponse : aucun test n'appelle Internet."""
+
+    def setUp(self):
+        super().setUp()
+        self.url = reverse("competitionApp:rapport_generer", args=[self.match.pk])
+        self.client.force_login(self.staff)
+
+    def reponse_ia(self, **modifs):
+        """Une bonne réponse de Gemini pour le match de test (J1 a marqué à la 21e minute)."""
+        return json.dumps({
+            "titre": "L'Espérance gagne grâce à J1",
+            "resume": "Le but de J1 a suffi, avec 0.50 xG. Le Club Africain n'a pas tiré.",
+            "moments_cles": [{"minute": "21", "texte": "J1 marque."}],
+            "joueur_cle": {"joueur": "J1", "raison": "J1 a marqué le seul but."},
+            "recommandations": [{"equipe": "domicile", "texte": "Garder le ballon."},
+                                {"equipe": "exterieur", "texte": "Tirer plus souvent."},
+                                {"equipe": "exterieur", "texte": "Mieux défendre."}],
+            **modifs,
+        })
+
+    def generer(self, reponse=None, erreur=None):
+        self.gemini.side_effect = erreur
+        self.gemini.return_value = reponse
+        with self.en_ligne():
+            return self.client.post(self.url, follow=True)
+
+    def rapport(self):
+        return RapportAnalyseIA.objects.get(match=self.match)
+
+    def test_bonne_reponse_enregistree_et_affichee(self):
+        page = self.generer(self.reponse_ia())
+        rapport = self.rapport()
+        self.assertEqual((rapport.source, rapport.cree_par), ("gemini", self.staff))
+        nom = rapport.contenu["joueur_cle"]["nom"]
+        self.assertEqual(rapport.contenu["moments_cles"], [{"minute": "21", "texte": f"{nom} marque."}])
+        self.assertContains(page, "Tirer plus souvent.")
+        self.assertContains(page, "avec 0,50 xG. Le Club")            # nombres à la française
+        self.assertNotContains(page, "IA indisponible")
+        self.assertFalse(page.context["rapport_perime"])
+
+    def test_aucun_nom_de_joueur_envoye(self):
+        joueur = Joueur.objects.create(nom="Msakni", prenom="Youssef", equipe=self.est, numero_maillot=7)
+        EvenementMatch.objects.create(match=self.match, equipe=self.est, joueur=joueur, type_evenement="BUT", minute=21,
+                                      description="Passe décisive : Anice Badri")
+        EvenementMatch.objects.create(match=self.match, equipe=self.est, joueur=joueur, type_evenement="CJ", minute=30,
+                                      description="Dispute avec Khalil")
+        Performance.objects.create(joueur=joueur, match=self.match, minutes_jouees=90)
+        self.generer(self.reponse_ia())
+        envoye = self.gemini.call_args[0][0]
+        for nom in ("Msakni", "Youssef", "Badri", "Khalil"):
+            self.assertNotIn(nom, envoye)
+        self.assertIn("Espérance ST", envoye)
+
+    def test_mauvaises_reponses_donnent_le_rapport_de_secours(self):
+        une_seule_equipe = [{"equipe": "domicile", "texte": "x"}] * 3
+        mauvaises = {
+            "pas du JSON": "désolé",
+            "joueur inventé": self.reponse_ia(resume="J99 a tout changé."),
+            "minute inventée": self.reponse_ia(moments_cles=[{"minute": "88", "texte": "But."}]),
+            "autre joueur clé": self.reponse_ia(joueur_cle={"joueur": "J2", "raison": "Bon match."}),
+            "deux recommandations": self.reponse_ia(recommandations=une_seule_equipe[:2]),
+            "une équipe oubliée": self.reponse_ia(recommandations=une_seule_equipe),
+            "équipe mal formée": self.reponse_ia(recommandations=[{"equipe": ["domicile"], "texte": "x"}] * 3),
+            "titre absent": self.reponse_ia(titre=None),
+            "résumé trop long": self.reponse_ia(resume="a" * 5000),
+            "mauvaise forme": self.reponse_ia(moments_cles="aucun"),
+        }
+        for cas, reponse in mauvaises.items():
+            with self.subTest(cas):
+                page = self.generer(reponse)
+                self.assertEqual(self.rapport().source, "secours")
+                self.assertEqual(len(self.rapport().contenu["recommandations"]), 3)
+                self.assertContains(page, "Rapport automatique (IA indisponible)")
+
+    def test_panne_de_gemini(self):
+        for erreur in (ErreurIA("quota épuisé"), ConnectionResetError(), json.JSONDecodeError("x", "", 0)):
+            with self.subTest(type(erreur).__name__):
+                self.assertEqual(self.generer(erreur=erreur).status_code, 200)
+                self.assertEqual(self.rapport().source, "secours")
+
+    def test_une_panne_ne_remplace_pas_un_bon_rapport(self):
+        self.generer(self.reponse_ia())
+        page = self.generer(erreur=ErreurIA("quota épuisé"))
+        self.assertEqual(self.rapport().source, "gemini")
+        self.assertContains(page, "ancien rapport est conservé")
+
+    def test_regenerer_remplace_l_ancien(self):
+        self.generer(erreur=ErreurIA("panne"))
+        self.generer(self.reponse_ia(titre="Nouveau titre"))
+        self.assertEqual((self.rapport().source, self.rapport().contenu["titre"]), ("gemini", "Nouveau titre"))
+
+    def test_ouvrir_la_page_n_appelle_jamais_gemini(self):
+        self.generer(self.reponse_ia())
+        self.gemini.reset_mock()
+        with self.en_ligne():
+            self.client.get(self.match.get_absolute_url(), {"onglet": "analyse"})
+        self.gemini.assert_not_called()
+
+    def test_rapport_signale_si_les_chiffres_changent(self):
+        self.generer(self.reponse_ia())
+        Match.objects.filter(pk=self.match.pk).update(score_domicile=2)
+        with self.en_ligne():
+            page = self.client.get(self.match.get_absolute_url(), {"onglet": "analyse"})
+        self.assertTrue(page.context["rapport_perime"])
+        self.assertContains(page, "Les chiffres du match ont changé")
+
+    def test_droits(self):
+        self.generer(self.reponse_ia())
+        self.client.force_login(self.utilisateur_joueur)
+        with self.en_ligne():
+            page = self.client.get(self.match.get_absolute_url(), {"onglet": "analyse"})
+        self.assertContains(page, "Tirer plus souvent.")             # un joueur lit et écoute le rapport…
+        self.assertContains(page, "data-voix-lire")
+        self.assertNotContains(page, self.url)                       # … mais n'a pas le bouton
+        self.gemini.reset_mock()
+        self.assertEqual(self.client.post(self.url).status_code, 403)
+        self.gemini.assert_not_called()
+        self.client.force_login(self.staff)
+        self.assertEqual(self.client.get(self.url).status_code, 405)  # POST uniquement
+        self.client.logout()
+        self.assertEqual(self.client.post(self.url).status_code, 302)
+
+    def test_pas_de_rapport_pour_un_match_a_venir(self):
+        Match.objects.filter(pk=self.match.pk).update(statut=Match.Statut.PROGRAMME)
+        self.assertEqual(self.client.post(self.url).status_code, 404)
+
+    def test_match_sans_statsbomb(self):
+        Match.objects.filter(pk=self.match.pk).update(reference_statsbomb=None)
+        joueur = Joueur.objects.create(nom="Msakni", prenom="Youssef", equipe=self.est, numero_maillot=7)
+        EvenementMatch.objects.create(match=self.match, equipe=self.est, joueur=joueur, type_evenement="BUT", minute=12)
+        page = self.generer(erreur=ErreurIA("panne"))
+        contenu = self.rapport().contenu
+        self.assertEqual(contenu["joueur_cle"], {"nom": "Youssef Msakni", "raison": "1 but."})
+        self.assertEqual(contenu["moments_cles"], [{"minute": "12", "texte": "But : Youssef Msakni (Espérance ST)."}])
+        self.assertContains(page, "Visuels disponibles pour les matchs reliés à StatsBomb")
+
+    def test_match_sans_aucune_donnee(self):
+        Match.objects.filter(pk=self.match.pk).update(
+            reference_statsbomb=None, score_domicile=None, score_exterieur=None)
+        self.generer(erreur=ErreurIA("panne"))
+        contenu = self.rapport().contenu
+        self.assertIsNone(contenu["joueur_cle"])
+        self.assertEqual((contenu["moments_cles"], len(contenu["recommandations"])), ([], 3))
+
+    def test_statsbomb_injoignable(self):
+        self.client.post(self.url)                                    # hors ligne, sans copie locale
+        self.assertFalse(RapportAnalyseIA.objects.exists())
+        self.gemini.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
+# Coach tactique IA
+# ---------------------------------------------------------------------------
+
+class CoachIATest(DonneesDeTest):
+    """L'Espérance (14 joueurs) prépare son match contre le Club Africain. Gemini est toujours simulé."""
+
+    POSTES_442 = ["GB", "DG", "DC1", "DC2", "DD", "MG", "MC1", "MC2", "MD", "BU1", "BU2"]
+
+    def setUp(self):
+        super().setUp()
+        postes = ["GB"] + ["DEF"] * 4 + ["MIL"] * 4 + ["ATT"] * 2 + ["GB", "DEF", "ATT"]
+        self.joueurs = [Joueur.objects.create(email=f"est{n}@devai.tn", nom=f"Nomest{chr(65 + n)}", prenom="Ali", poste=poste,
+                                              equipe=self.est, numero_maillot=n + 1) for n, poste in enumerate(postes)]
+        self.adverse = Joueur.objects.create(email="ca9@devai.tn", nom="Khénissi", prenom="Taha", poste="ATT", equipe=self.ca, numero_maillot=9)
+        self.coach = self.entraineur("coach@devai.tn", self.est)
+        self.client.force_login(self.coach)
+        self.url = reverse("competitionApp:match_preparer", args=[self.match.pk])
+
+    def entraineur(self, email, equipe):
+        coach = Entraineur(email=email, nom="Coach", prenom="Un", role=Utilisateur.Role.ENTRAINEUR, equipe=equipe)
+        coach.set_password("motdepasse123")
+        coach.save()
+        return coach
+
+    def reponse_ia(self, **modifs):
+        """Une bonne réponse. Les codes suivent l'ordre de dossier.joueurs."""
+        dossier = coach_ia.Dossier(self.match, self.est)
+        codes = [dossier.codes[j.pk] for j in self.joueurs]
+        return json.dumps({
+            "reponse": f"Je fais confiance à {codes[9]}.", "dispositif": "4-4-2",
+            "titulaires": [{"joueur": c, "poste": p} for c, p in zip(codes, self.POSTES_442)],
+            "banc": codes[11:], "plan_de_jeu": ["Presser.", "Centrer.", "Rester compacts."],
+            "points_attention": ["Ils jouent vite."], **modifs,
+        })
+
+    def envoyer(self, action, *reponses, **champs):
+        self.gemini_coach.reset_mock()
+        self.gemini_coach.side_effect = list(reponses) or ErreurIA("panne")
+        return self.client.post(self.url, {"action": action, "equipe": self.est.pk, **champs}, follow=True)
+
+    def conversation(self):
+        return ConversationTactique.objects.first()
+
+    # --- Proposition ---
+
+    def test_bonne_proposition(self):
+        page = self.envoyer("proposer", self.reponse_ia())
+        conversation = self.conversation()
+        self.assertEqual((conversation.source, conversation.auteur_id), ("gemini", self.coach.pk))
+        self.assertEqual(conversation.proposition["titulaires"][0], {"joueur_id": self.joueurs[0].pk, "poste": "GB"})
+        self.assertContains(page, "Je fais confiance à Ali NomestJ.")
+        self.assertContains(page, '<g class="noeud"', count=11)
+        self.assertNotContains(page, "IA indisponible")
+
+    def test_mauvaises_propositions_refusees(self):
+        dossier = coach_ia.Dossier(self.match, self.est)
+        codes = [dossier.codes[j.pk] for j in self.joueurs]
+        bons = [{"joueur": c, "poste": p} for c, p in zip(codes, self.POSTES_442)]
+        adverse = dossier.codes_adverses["Taha Khénissi"]
+        mauvaises = {
+            "dix titulaires": {"titulaires": bons[:10]},
+            "joueur en double": {"titulaires": bons[:10] + [{"joueur": codes[0], "poste": "BU2"}]},
+            "joueur adverse": {"titulaires": bons[:10] + [{"joueur": adverse, "poste": "BU2"}]},
+            "joueur inventé": {"titulaires": bons[:10] + [{"joueur": "J99", "poste": "BU2"}]},
+            "poste inconnu": {"titulaires": bons[:10] + [{"joueur": codes[10], "poste": "XX"}]},
+            "attaquant dans le but": {"titulaires": [{"joueur": codes[13], "poste": "GB"}, *bons[1:]], "banc": []},
+            "gardien en attaque": {"titulaires": bons[:10] + [{"joueur": codes[11], "poste": "BU2"}], "banc": []},
+            "attaquant en défense": {"titulaires": [
+                bons[0], {"joueur": codes[9], "poste": "DG"}, *bons[2:9], {"joueur": codes[1], "poste": "BU1"}, bons[10]]},
+            "titulaire aussi sur le banc": {"banc": [codes[0]]},
+            "dispositif inconnu": {"dispositif": "1-1-8"},
+            "plan trop court": {"plan_de_jeu": ["Presser."]},
+            "mauvaise forme": {"titulaires": "tous"},
+            "nom inventé dans le texte": {"reponse": "J99 sera décisif."},
+        }
+        for cas, modifs in mauvaises.items():
+            with self.subTest(cas), self.assertRaises(ErreurIA):
+                coach_ia.lire_proposition(json.loads(self.reponse_ia(**modifs)), dossier)
+
+    def test_une_erreur_est_corrigee_au_deuxieme_essai(self):
+        self.envoyer("proposer", self.reponse_ia(dispositif="1-1-8"), self.reponse_ia())
+        self.assertEqual(self.conversation().source, "gemini")
+        self.assertIn("Le dispositif n'existe pas", self.gemini_coach.call_args[0][0])
+
+    def test_secours_si_l_ia_echoue(self):
+        for reponses in ([], ["pas du JSON", "toujours pas"]):
+            with self.subTest(reponses):
+                page = self.envoyer("proposer", *reponses)
+                conversation = self.conversation()
+                self.assertEqual(conversation.source, "secours")
+                dossier = coach_ia.Dossier(self.match, self.est)
+                self.assertEqual(coach_ia.verifier_equipe(conversation.proposition, dossier.disponibles), "")
+                self.assertContains(page, "Proposition automatique (IA indisponible)")
+
+    def test_blesses_et_suspendus_ecartes(self):
+        Joueur.objects.filter(pk=self.joueurs[1].pk).update(statut=Joueur.Statut.BLESSE)
+        precedent = Match.objects.create(
+            competition=self.ligue, equipe_domicile=self.ca, equipe_exterieur=self.est, statut=Match.Statut.TERMINE,
+            date_heure=date_heure(2026, 11, 15), score_domicile=0, score_exterieur=1)
+        EvenementMatch.objects.create(match=precedent, equipe=self.est, joueur=self.joueurs[9], type_evenement="CR", minute=80)
+        dossier = coach_ia.Dossier(self.match, self.est)
+        absents = {j["id"]: j["absence"] for j in dossier.joueurs if j["absence"]}
+        self.assertEqual(absents, {self.joueurs[1].pk: "Blessé",
+                                   self.joueurs[9].pk: "Suspendu (carton rouge au dernier match)"})
+        _, proposition = coach_ia.proposition_de_secours(dossier)
+        choisis = {t["joueur_id"] for t in proposition["titulaires"]} | set(proposition["banc"])
+        self.assertFalse(choisis & set(absents))
+        self.assertEqual([r["lettre"] for r in dossier.notre_fiche["forme"]], ["V"])
+        self.assertEqual([r["lettre"] for r in dossier.fiche_adversaire["forme"]], ["D"])
+
+    def test_pas_assez_de_joueurs(self):
+        Joueur.objects.filter(pk__in=[j.pk for j in self.joueurs[10:]]).delete()
+        page = self.envoyer("proposer", "jamais demandé")
+        self.gemini_coach.assert_not_called()
+        self.assertFalse(ConversationTactique.objects.exists())
+        self.assertContains(page, "il en faut 11")
+        Joueur.objects.filter(pk=self.joueurs[0].pk).delete()
+        for n in range(5):
+            Joueur.objects.create(email=f"plus{n}@devai.tn", nom=f"Plus{n}", prenom="A", poste="MIL", equipe=self.est, numero_maillot=50 + n)
+        self.assertIn("aucun gardien", coach_ia.Dossier(self.match, self.est).pourquoi_impossible())
+
+    def test_le_onze_calcule_respecte_les_roles(self):
+        dossier = coach_ia.Dossier(self.match, self.est)
+        dossier.par_id[self.joueurs[7].pk].update(forme=10, minutes=450)         # un milieu en très grande forme…
+        _, onze = coach_ia.choisir_onze(dossier.disponibles, "5-3-2")
+        milieu = next(t["poste"] for t in onze if t["joueur_id"] == self.joueurs[7].pk)
+        self.assertIn(milieu, ["MC1", "MDC", "MC2"])                             # … ne devient pas défenseur
+        self.assertEqual(coach_ia.hors_de_leur_role(onze, "5-3-2", dossier.disponibles), [])
+        self.assertEqual((coach_ia.cote_en_face("gauche"), coach_ia.cote_en_face(None)), ("droit", None))
+
+    # --- Noms et conversation ---
+
+    def test_aucun_nom_envoye(self):
+        self.envoyer("proposer", self.reponse_ia())
+        self.envoyer("message", self.reponse_ia(), question="Et si nomestb est blessé ? Ali NomestC et KHENISSI ?")
+        envoye = self.gemini_coach.call_args[0][0]
+        for nom in ("nomest", "khenissi", "khénissi", "taha"):
+            self.assertNotIn(nom, envoye.lower())
+        self.assertIn("Espérance ST", envoye)
+
+    def test_question_puis_reponse(self):
+        self.envoyer("proposer", self.reponse_ia())
+        page = self.envoyer("message", self.reponse_ia(reponse="D'accord, plus prudent."), question="Plus défensif ?")
+        self.assertEqual([m["auteur"] for m in self.conversation().messages], ["ia", "entraineur", "ia"])
+        self.assertContains(page, "D&#x27;accord, plus prudent.")
+        self.assertContains(page, "Encore 9 messages")
+
+    def test_panne_pendant_la_discussion(self):
+        self.envoyer("proposer", self.reponse_ia())
+        avant = self.conversation().proposition
+        page = self.envoyer("message", question="Plus défensif ?")
+        self.assertEqual((self.conversation().proposition, len(self.conversation().messages)), (avant, 1))
+        self.assertContains(page, "Plus défensif ?</textarea>")                 # la question n'est pas perdue
+
+    def test_limite_de_messages(self):
+        self.envoyer("proposer", self.reponse_ia())
+        conversation = self.conversation()
+        conversation.messages = [{"auteur": "entraineur", "texte": "?"}] * coach_ia.QUESTIONS_MAX
+        conversation.save()
+        page = self.envoyer("message", self.reponse_ia(), question="Encore une")
+        self.gemini_coach.assert_not_called()
+        self.assertContains(page, "Limite de messages atteinte")
+
+    def test_question_vide_ou_echappee(self):
+        self.envoyer("proposer", self.reponse_ia())
+        self.envoyer("message", self.reponse_ia(), question="   ")
+        self.gemini_coach.assert_not_called()
+        page = self.envoyer("message", self.reponse_ia(), question="<script>alert(1)</script>")
+        self.assertNotContains(page, "<script>alert(1)")
+
+    # --- Brouillon ---
+
+    def test_brouillon_cree_une_seule_fois(self):
+        self.envoyer("proposer", self.reponse_ia())
+        page = self.envoyer("brouillon")
+        composition = Composition.objects.get()
+        self.assertRedirects(page, reverse("entraineur:composition_editer", args=[composition.pk]))
+        self.assertEqual((composition.statut, composition.equipe, composition.match, composition.dispositif),
+                         ("BROUILLON", self.est, self.match, "4-4-2"))
+        self.assertEqual(composition.slots.filter(est_titulaire=True).count(), 11)
+        self.assertEqual(list(composition.slots.filter(est_titulaire=False).values_list("poste_code", flat=True)),
+                         ["BANC_1", "BANC_2", "BANC_3"])
+        self.envoyer("brouillon")
+        self.assertEqual(Composition.objects.count(), 1)
+
+    def test_pas_de_brouillon_si_un_joueur_s_est_blesse(self):
+        self.envoyer("proposer", self.reponse_ia())
+        Joueur.objects.filter(pk=self.joueurs[5].pk).update(statut=Joueur.Statut.BLESSE)
+        page = self.envoyer("brouillon")
+        self.assertFalse(Composition.objects.exists())
+        self.assertContains(page, "pas disponible")
+        Joueur.objects.filter(pk=self.joueurs[5].pk).delete()                   # la page ne plante pas
+        self.assertEqual(self.client.get(self.url).status_code, 200)
+
+    # --- Droits ---
+
+    def test_droits(self):
+        autre = self.entraineur("autre@devai.tn", self.ess)
+        sans_club = self.entraineur("sansclub@devai.tn", None)
+        for utilisateur in (self.staff, self.utilisateur_joueur, autre, sans_club):
+            self.client.force_login(utilisateur)
+            self.assertEqual((utilisateur.email, self.client.get(self.url).status_code), (utilisateur.email, 403))
+            self.assertEqual(self.client.post(self.url, {"action": "proposer"}).status_code, 403)
+            self.assertNotContains(self.client.get(self.match.get_absolute_url()), self.url)
+        self.gemini_coach.assert_not_called()
+        self.client.logout()
+        self.assertEqual(self.client.get(self.url).status_code, 302)
+
+    def test_un_entraineur_ne_prepare_que_son_equipe(self):
+        self.assertContains(self.client.get(self.match.get_absolute_url()), self.url)
+        reponse = self.client.get(self.url, {"equipe": self.ca.pk})
+        self.assertEqual(reponse.context["equipe"], self.est)
+        for role in (Utilisateur.Role.ADMIN, Utilisateur.Role.PRESIDENT):
+            self.client.force_login(Utilisateur.objects.create_user(
+                email=f"{role.lower()}@devai.tn", password="motdepasse123", nom="N", prenom="P", role=role))
+            self.assertEqual(self.client.get(self.url, {"equipe": self.ca.pk}).context["equipe"], self.ca)
+
+    def test_seulement_un_match_programme(self):
+        Match.objects.filter(pk=self.match.pk).update(statut=Match.Statut.TERMINE)
+        self.assertEqual(self.client.get(self.url).status_code, 404)
+        self.assertNotContains(self.client.get(self.match.get_absolute_url()), self.url)
+
+
+class FicheAdversaireTest(AvecMatchStatsBomb):
+    """bilan_equipe et effectif, à partir d'un match terminé relié à StatsBomb."""
+
+    def setUp(self):
+        super().setUp()
+        self.prochain = Match.objects.create(
+            competition=self.ligue, equipe_domicile=self.ca, equipe_exterieur=self.est, date_heure=date_heure(2026, 11, 27))
+
+    def test_fiche(self):
+        with self.en_ligne():
+            fiche = adversaire.bilan_equipe(self.est, self.prochain)
+            joueur = Joueur.objects.create(email="statsbomb.1.5@devai.tn", nom="Un", prenom="J", poste="ATT", equipe=self.est)
+            Performance.objects.create(joueur=joueur, match=self.match, minutes_jouees=90)
+            fiche_joueur_ = adversaire.effectif(self.est, self.prochain)[0]
+        self.assertEqual((fiche["xg_pour"], fiche["xg_contre"], fiche["buts_pour"]), (0.5, 0, 1))
+        self.assertEqual((fiche["dangereux"][0]["xg"], fiche["cotes"]["parts"]["axe"]), (0.5, 100))
+        self.assertEqual((fiche_joueur_["postes"], fiche_joueur_["forme"], fiche_joueur_["charge"]), (["MC"], 7.0, 90))
+        self.assertEqual(fiche_joueur_["poste"], "MIL")                         # le poste joué, pas celui de la fiche
+
+    def test_donnees_injoignables(self):
+        fiche = adversaire.bilan_equipe(self.est, self.prochain)                # hors ligne
+        self.assertEqual((fiche["nb_analyses"], fiche["xg_pour"], fiche["cotes"], len(fiche["forme"])), (0, None, None, 1))
+
+    def test_cote_d_attaque(self):
+        def analyse_avec(ligne):
+            cases = [[0] * 12 for _ in range(8)]
+            cases[ligne][10] = 5
+            return [({"domicile": {"heatmap": {"cases": cases}}}, "domicile")]
+        # L'équipe attaque vers la droite : les premières lignes (y = 0) sont son côté gauche
+        self.assertEqual(adversaire.cotes_d_attaque(analyse_avec(0))["prefere"], "gauche")
+        self.assertEqual(adversaire.cotes_d_attaque(analyse_avec(7))["prefere"], "droit")
+        self.assertIsNone(adversaire.cotes_d_attaque(analyse_avec(4))["prefere"])
+
+
+# ---------------------------------------------------------------------------
+# Droits d'accès : chaque page du module, avec chaque rôle
+# ---------------------------------------------------------------------------
+
+class DroitsAccesTest(DonneesDeTest):
+    """Qui peut ouvrir quoi ? Une page ajoutée dans urls.py sans être classée ici fait échouer le test."""
+
+    TOUS = {"joueur", "scout", "entraineur", "autre_entraineur", "president", "staff", "admin"}
+    GESTION = {"staff", "admin"}                                    # modifier les matchs et les données
+    PREPARATION = {"entraineur", "president", "admin"}              # l'entraîneur d'un des deux clubs
+    ADMIN = {"admin"}
+
+    def setUp(self):
+        super().setUp()
+        Role = Utilisateur.Role
+        self.comptes = {"joueur": self.utilisateur_joueur, "staff": self.staff}
+        for nom, role in (("scout", Role.SCOUT), ("president", Role.PRESIDENT), ("admin", Role.ADMIN)):
+            self.comptes[nom] = Utilisateur.objects.create_user(
+                email=f"{nom}@droits.test", password="motdepasse123", nom=nom, prenom="Test", role=role)
+        for nom, equipe in (("entraineur", self.est), ("autre_entraineur", self.ess)):
+            self.comptes[nom] = Entraineur.objects.create(
+                email=f"{nom}@droits.test", nom=nom, prenom="Test", role=Role.ENTRAINEUR, equipe=equipe)
+        joueur = Joueur.objects.create(email="j9@droits.test", nom="Neuf", prenom="Ali", poste="ATT", equipe=self.est)
+        but = EvenementMatch.objects.create(match=self.match, joueur=joueur, equipe=self.est, minute=5,
+                                            type_evenement=EvenementMatch.TypeEvenement.BUT)
+        import_ = ImportStatistiques.objects.create(
+            match=self.match, auteur=self.staff, source=SourceDonnees.CSV, mode=ImportStatistiques.Mode.FICHIER,
+            nom_fichier="stats.csv", empreinte="a" * 64,
+            donnees={"equipes": []})
+        # Certaines pages existent seulement pour un match joué, ou pour un match validé
+        joue, valide = [Match.objects.create(
+            competition=self.ligue, equipe_domicile=self.est, equipe_exterieur=self.ca, date_heure=date_heure(2026, 9, jour),
+            statut=Match.Statut.TERMINE, score_domicile=1, score_exterieur=0) for jour in (6, 13)]
+        Match.objects.filter(pk=valide.pk).update(valide_par=self.staff, date_validation=timezone.now())
+        m, c, e, i, j, v = self.match.pk, self.ligue.pk, but.pk, import_.pk, joue.pk, valide.pk
+        # nom de l'adresse -> (numéro, rôles autorisés)
+        self.pages = {
+            "match_list": (None, self.TOUS), "match_detail": (m, self.TOUS),
+            "competition_list": (None, self.TOUS), "competition_detail": (c, self.TOUS),
+            "comparateur": (None, self.TOUS), "donnees": (None, self.TOUS),
+            "modele_csv": (None, self.TOUS), "export_csv": (None, self.TOUS),
+            "match_create": (None, self.GESTION), "match_update": (m, self.GESTION), "match_delete": (m, self.GESTION),
+            "match_validation": (j, self.GESTION), "match_statistiques": (j, self.GESTION),
+            "match_performances": (j, self.GESTION), "rapport_generer": (j, self.GESTION),
+            "import_choix": (j, self.GESTION), "import_detail": (i, self.GESTION),
+            "import_abandon": (i, self.GESTION), "import_annuler": (i, self.GESTION),
+            "evenement_create": (m, self.GESTION), "evenement_update": (e, self.GESTION),
+            "evenement_delete": (e, self.GESTION),
+            "competition_create": (None, self.GESTION), "competition_update": (c, self.GESTION),
+            "competition_delete": (c, self.GESTION),
+            "match_preparer": (m, self.PREPARATION),
+            "match_annuler_validation": (v, self.ADMIN),
+        }
+
+    def adresse(self, nom):
+        numero = self.pages[nom][0]
+        return reverse(f"competitionApp:{nom}", args=[numero] if numero else [])
+
+    def test_toutes_les_pages_sont_classees(self):
+        from .urls import urlpatterns
+        self.assertEqual({u.name for u in urlpatterns}, set(self.pages))
+
+    def test_visiteur_non_connecte_renvoye_a_la_connexion(self):
+        for nom in self.pages:
+            for methode in (self.client.get, self.client.post):
+                with self.subTest(page=nom, methode=methode.__name__):
+                    reponse = methode(self.adresse(nom))
+                    self.assertEqual(reponse.status_code, 302)
+                    self.assertTrue(reponse.url.startswith(str(settings.LOGIN_URL) if str(settings.LOGIN_URL).startswith("/")
+                                                           else reverse(settings.LOGIN_URL)), reponse.url)
+
+    def test_chaque_role_ouvre_seulement_ses_pages(self):
+        for role, compte in self.comptes.items():
+            self.client.force_login(compte)
+            for nom, (_, autorises) in self.pages.items():
+                with self.subTest(role=role, page=nom):
+                    code = self.client.get(self.adresse(nom)).status_code
+                    if role in autorises:
+                        self.assertIn(code, (200, 302, 405))        # 405 : page qui répond seulement à un bouton
+                    else:
+                        self.assertEqual(code, 403)
+
+    def test_un_bouton_interdit_ne_change_rien(self):
+        """Envoyer directement le formulaire, sans passer par la page, est refusé aussi."""
+        for role, compte in self.comptes.items():
+            self.client.force_login(compte)
+            for nom, (_, autorises) in self.pages.items():
+                if role not in autorises:
+                    with self.subTest(role=role, page=nom):
+                        self.assertEqual(self.client.post(self.adresse(nom)).status_code, 403)
+        self.assertTrue(Match.objects.filter(pk=self.match.pk).exists())

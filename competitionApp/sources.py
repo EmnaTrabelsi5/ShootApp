@@ -5,21 +5,29 @@ Deux origines possibles, qui renvoient le même dictionnaire :
      "empreinte": <SHA-256>, "reference_externe": ...}
 
 1. Un fichier envoyé depuis le PC (CSV ou JSON d'événements StatsBomb).
-2. Les données ouvertes de StatsBomb, lues directement sur GitHub.
+2. Les données ouvertes de StatsBomb, lues directement sur GitHub. Les événements et les
+   compositions d'un match sont gardés en copie locale compressée (DOSSIER_LOCAL) : on ne
+   les télécharge qu'une fois, et ils restent disponibles sans Internet.
 
 Sécurité : l'utilisateur ne tape jamais d'adresse. Le serveur ne contacte QUE
 l'adresse ADRESSE_STATSBOMB, complétée par des numéros vérifiés (entiers).
 Sinon, on pourrait faire appeler n'importe quelle adresse au serveur (faille SSRF).
 """
+import gzip
 import hashlib
 import json
 import urllib.error
 import urllib.request
+import zlib
+from pathlib import Path
 
 TAILLE_MAX_FICHIER = 10 * 1024 * 1024        # 10 Mo pour un fichier envoyé
 TAILLE_MAX_TELECHARGEMENT = 15 * 1024 * 1024  # 15 Mo pour un fichier StatsBomb
 DELAI_RESEAU = 10                             # secondes avant d'abandonner
 DUREE_CACHE = 60 * 60                         # les listes StatsBomb sont gardées 1 heure
+
+# Copies locales des matchs StatsBomb (dossier ignoré par Git, peut être supprimé sans danger)
+DOSSIER_LOCAL = Path(__file__).resolve().parent / "donnees_statsbomb"
 
 # Dépôt des données ouvertes (StatsBomb appartient maintenant à Hudl)
 ADRESSE_STATSBOMB = "https://raw.githubusercontent.com/hudl/open-data/master/data/"
@@ -86,8 +94,61 @@ def telecharger(chemin):
     return contenu
 
 
+def ecrire_fichier(chemin, contenu):
+    """Enregistre un fichier local ; il n'apparaît qu'une fois complet. C'est un confort : en cas
+    d'échec (disque plein, dossier protégé…), l'application marche quand même."""
+    provisoire = chemin.with_suffix(".tmp")
+    try:
+        chemin.parent.mkdir(parents=True, exist_ok=True)
+        provisoire.write_bytes(contenu)
+        provisoire.replace(chemin)
+    except OSError:
+        pass
+
+
+def lire_copie(chemin):
+    """Copie locale d'un fichier StatsBomb, ou None (absente ou abîmée)."""
+    try:
+        return gzip.decompress((DOSSIER_LOCAL / f"{chemin}.gz").read_bytes())
+    except (OSError, EOFError, zlib.error):
+        return None
+
+
+def garder_copie(chemin, contenu):
+    """Garde une copie locale compressée, sauf si le contenu n'est pas un JSON valide."""
+    try:
+        json.loads(contenu.decode("utf-8"))
+    except ValueError:
+        return
+    ecrire_fichier(DOSSIER_LOCAL / f"{chemin}.gz", gzip.compress(contenu))
+
+
+def telecharger_avec_copie(chemin):
+    """Fichier d'un match (il ne change plus) : copie locale si elle existe, sinon téléchargement.
+    Comme pour `telecharger`, `chemin` est construit à partir d'un numéro entier."""
+    contenu = lire_copie(chemin)
+    if contenu is None:
+        contenu = telecharger(chemin)
+        garder_copie(chemin, contenu)
+    return contenu
+
+
+def telecharger_liste(chemin):
+    """Liste (compétitions, matchs) : StatsBomb peut la modifier, donc Internet d'abord ;
+    la copie locale sert seulement si StatsBomb ne répond pas."""
+    try:
+        contenu = telecharger(chemin)
+    except ErreurSource:
+        contenu = lire_copie(chemin)
+        if contenu is None:
+            raise
+        return contenu
+    garder_copie(chemin, contenu)
+    return contenu
+
+
 def telecharger_json(chemin, cle_cache=None):
-    """Télécharge et lit un JSON ; les listes (compétitions, matchs) sont mises en cache."""
+    """Télécharge et lit une liste JSON (compétitions, matchs), gardée en cache si `cle_cache`."""
     from django.core.cache import cache
 
     if cle_cache:
@@ -95,8 +156,8 @@ def telecharger_json(chemin, cle_cache=None):
         if en_cache is not None:
             return en_cache
     try:
-        donnees = json.loads(telecharger(chemin).decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError):
+        donnees = json.loads(telecharger_liste(chemin).decode("utf-8"))
+    except ValueError:
         raise ErreurSource("La réponse de StatsBomb n'est pas un JSON valide.")
     if cle_cache:
         cache.set(cle_cache, donnees, DUREE_CACHE)
@@ -147,9 +208,9 @@ def matchs_statsbomb(competition_id, season_id):
 
 
 def evenements_statsbomb(match_id):
-    """Télécharge le fichier d'événements d'un match (non mis en cache : ~3 Mo)."""
+    """Fichier d'événements d'un match (~3 Mo), gardé en copie locale."""
     match_id = entier(match_id, "Match")
-    contenu = telecharger(f"events/{match_id}.json")
+    contenu = telecharger_avec_copie(f"events/{match_id}.json")
     return {
         "source": "STATSBOMB",
         "contenu": contenu,
@@ -162,4 +223,7 @@ def evenements_statsbomb(match_id):
 def compositions_statsbomb(match_id):
     """Compositions d'un match (joueurs, numéros, postes, minutes d'entrée et de sortie)."""
     match_id = entier(match_id, "Match")
-    return telecharger_json(f"lineups/{match_id}.json")
+    try:
+        return json.loads(telecharger_avec_copie(f"lineups/{match_id}.json").decode("utf-8"))
+    except ValueError:
+        raise ErreurSource("La réponse de StatsBomb n'est pas un JSON valide.")

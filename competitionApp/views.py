@@ -1,5 +1,4 @@
-import re
-from datetime import date, timedelta
+from datetime import timedelta
 
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -20,11 +19,25 @@ from django.views.generic import (
 )
 from django.views.generic.edit import FormMixin
 
+from entraineurApp.ia_bilan import ErreurIA
 from equipeApp.models import Equipe
 from joueurApp.models import Joueur, Performance
 from utilisateurApp.models import Utilisateur
 from utilisateurApp.roles import est_admin
 
+from .analyse import analyser_match, reference_competition, trouver_match_statsbomb
+from .coach_ia import (
+    QUESTION_LONGUEUR,
+    QUESTIONS_MAX,
+    Dossier,
+    PreparationImpossible,
+    dessiner_equipe,
+    discuter,
+    equipes_preparables,
+    ouvrir_brouillon,
+    proposer,
+    verifier_equipe,
+)
 from .calendrier import bornes_saison, libelle_saison, lire_date, lire_saison, lundi_de, saison_de
 from .classement import LIBELLES_CRITERES, calculer_classement
 from .forms import (
@@ -41,15 +54,19 @@ from .forms import (
     ValidationResultatForm,
 )
 from . import exportation, importation, sources
+from .dessins import preparer_dessins
 from .models import (
     Competition,
+    ConversationTactique,
     CorrespondanceEquipe,
     EvenementMatch,
     ImportStatistiques,
     Match,
+    RapportAnalyseIA,
     SourceDonnees,
     StatistiqueMatch,
 )
+from .rapport_ia import generer_rapport, rapport_a_jour
 from .statistiques import (
     comparer_equipes,
     comparer_un_match,
@@ -319,15 +336,17 @@ class MatchListView(ConnexionRequiseMixin, ListView):
 
 
 class MatchDetailView(ConnexionRequiseMixin, DetailView):
-    """Détail d'un match en 3 onglets : Résumé, Statistiques, Événements.
+    """Détail d'un match en onglets : Résumé, Statistiques, Analyse (match terminé), Événements.
     L'onglet est dans l'URL (?onglet=statistiques) : aucun JavaScript nécessaire."""
 
     model = Match
     menu_actif = "matchs"
-    ONGLETS = ["resume", "statistiques", "evenements"]
+    ONGLETS = ["resume", "statistiques", "analyse", "evenements"]
 
     def onglet_choisi(self):
         onglet = self.request.GET.get("onglet")
+        if onglet == "analyse" and self.object.statut != Match.Statut.TERMINE:
+            onglet = None       # l'analyse n'existe qu'après le match
         if onglet in self.ONGLETS:
             return onglet
         # Par défaut : le résumé d'un match terminé, la saisie des événements sinon
@@ -340,6 +359,8 @@ class MatchDetailView(ConnexionRequiseMixin, DetailView):
         evenements = list(match.evenements.select_related("equipe", "joueur", "joueur_entrant"))
         context["evenements"] = evenements
         context["onglet"] = self.onglet_choisi()
+        context["peut_preparer"] = (
+            match.statut == Match.Statut.PROGRAMME and bool(equipes_preparables(self.request.user, match)))
 
         # Onglet Résumé
         context["frise"] = frise_du_match(match, evenements)
@@ -356,7 +377,119 @@ class MatchDetailView(ConnexionRequiseMixin, DetailView):
             if context["vue_stats"] == "moyenne":
                 context["ecarts"] = ecarts_a_la_moyenne(match)
                 context["saison_match"] = libelle_saison(saison_de(match.competition.date_debut))
+
+        # Onglet Analyse : calculé seulement si on l'ouvre (il peut télécharger un fichier)
+        if context["onglet"] == "analyse":
+            context["mention_statsbomb"] = sources.MENTION_STATSBOMB
+            cote = "exterieur" if self.request.GET.get("equipe") == "exterieur" else "domicile"
+            rapport = RapportAnalyseIA.objects.filter(match=match).first()
+            context["rapport"] = rapport
+            try:
+                analyse = analyser_match(match)
+                context["dessins"] = preparer_dessins(match, analyse, cote) if analyse else None
+                if rapport:
+                    context["rapport_perime"] = not rapport_a_jour(rapport, match, analyse)
+            except sources.ErreurSource as erreur:
+                context["erreur_analyse"] = str(erreur)
         return context
+
+
+class RapportGenererView(GestionRequiseMixin, View):
+    """Bouton « Générer / Régénérer le rapport » : la seule page qui appelle Gemini pour un match.
+    POST uniquement, réservé au Staff et à l'Admin (le quota gratuit est limité)."""
+
+    def post(self, request, pk):
+        match = get_object_or_404(Match, pk=pk, statut=Match.Statut.TERMINE)
+        try:
+            rapport, erreur = generer_rapport(match, request.user)
+        except sources.ErreurSource as err:
+            messages.error(request, f"Rapport non généré : les données du match sont injoignables. {err}")
+        else:
+            if not erreur:
+                messages.success(request, "Le rapport de l'analyste est prêt.")
+            elif rapport.source == RapportAnalyseIA.Source.GEMINI:
+                messages.warning(request, f"L'ancien rapport est conservé. {erreur}")
+            else:
+                messages.warning(request, f"Rapport écrit sans l'IA. {erreur}")
+        return redirect(f"{match.get_absolute_url()}?onglet=analyse#rapport")
+
+
+class PreparerMatchView(ConnexionRequiseMixin, UserPassesTestMixin, DetailView):
+    """Coach tactique IA pour un match programmé : fiche de l'adversaire, équipe proposée, discussion.
+    Réservé à l'entraîneur de l'une des deux équipes, au président et à l'admin."""
+
+    model = Match
+    template_name = "competitionApp/preparer_match.html"
+    menu_actif = "matchs"
+
+    def get_queryset(self):
+        return Match.objects.filter(statut=Match.Statut.PROGRAMME).select_related(
+            "competition", "equipe_domicile", "equipe_exterieur")
+
+    def test_func(self):
+        self.object = self.get_object()
+        self.equipes = equipes_preparables(self.request.user, self.object)
+        return bool(self.equipes)
+
+    def equipe_choisie(self):
+        """L'équipe demandée si l'utilisateur y a droit, sinon la première autorisée."""
+        demande = self.request.POST.get("equipe") or self.request.GET.get("equipe")
+        return next((e for e in self.equipes if str(e.pk) == demande), self.equipes[0])
+
+    def derniere_conversation(self, equipe):
+        """Chacun voit seulement ses propres conversations."""
+        return ConversationTactique.objects.filter(
+            match=self.object, equipe=equipe, auteur=self.request.user).select_related("composition").first()
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        equipe = self.equipe_choisie()
+        dossier = Dossier(self.object, equipe)
+        conversation = self.derniere_conversation(equipe)
+        context.update(equipe=equipe, equipes=self.equipes, dossier=dossier, conversation=conversation,
+                       impossible=dossier.pourquoi_impossible(), mention_statsbomb=sources.MENTION_STATSBOMB)
+        if conversation:
+            context["dessin"] = dessiner_equipe(conversation.proposition, dossier)
+            context["plus_valable"] = verifier_equipe(conversation.proposition, dossier.disponibles)
+            context["questions_restantes"] = QUESTIONS_MAX - conversation.nb_questions
+            context["question_longueur"] = QUESTION_LONGUEUR
+            context["question"] = self.request.session.pop("question_coach", "")
+        return context
+
+    def post(self, request, *args, **kwargs):
+        equipe = self.equipe_choisie()
+        dossier, conversation = Dossier(self.object, equipe), self.derniere_conversation(equipe)
+        action, ancre = request.POST.get("action"), "proposition"
+        try:
+            if action == "proposer":
+                _, erreur = proposer(dossier, request.user)
+                if erreur:
+                    messages.warning(request, f"Proposition faite sans l'IA. {erreur}")
+            elif action == "brouillon" and conversation:
+                composition = ouvrir_brouillon(conversation, dossier, request.user)
+                messages.success(request, "Brouillon ouvert : vérifiez l'équipe avant de la valider.")
+                return redirect("entraineur:composition_editer", pk=composition.pk)
+            elif action == "message" and conversation:
+                ancre = "discussion"
+                self.envoyer_question(dossier, conversation)
+        except PreparationImpossible as err:
+            messages.error(request, str(err))
+        return redirect(f"{request.path}?equipe={equipe.pk}#{ancre}")
+
+    def envoyer_question(self, dossier, conversation):
+        question = self.request.POST.get("question", "").strip()[:QUESTION_LONGUEUR]
+        if not question:
+            messages.error(self.request, "Écrivez d'abord votre question.")
+        elif conversation.nb_questions >= QUESTIONS_MAX:
+            messages.error(self.request, "Limite de messages atteinte pour cette conversation.")
+        elif dossier.pourquoi_impossible():
+            messages.error(self.request, dossier.pourquoi_impossible())
+        else:
+            try:
+                discuter(dossier, conversation, question)
+            except ErreurIA as err:
+                self.request.session["question_coach"] = question       # pour ne pas la retaper
+                messages.warning(self.request, f"Le coach IA n'a pas pu répondre. {err}")
 
 
 class MatchCreateView(GestionRequiseMixin, CreateView):
@@ -780,37 +913,13 @@ class ImportChoixView(GestionRequiseMixin, DetailView):
         # Seul un match « Terminé » et non validé accepte des statistiques (sinon 404)
         return Match.objects.filter(statut=Match.Statut.TERMINE, valide_par__isnull=True)
 
-    def reference_statsbomb(self):
-        """Compétition rejouée (commande preparer_statsbomb) : « [statsbomb:9:281] » -> (9, 281)."""
-        trouve = re.search(r"statsbomb:(\d+):(\d+)", self.object.competition.description or "")
-        return (int(trouve.group(1)), int(trouve.group(2))) if trouve else None
-
     def competition_choisie(self):
         """« 55:282 » -> (55, 282) ; sinon la compétition StatsBomb d'origine du match, ou None."""
         valeur = self.request.GET.get("competition") or self.request.POST.get("competition") or ""
         morceaux = valeur.split(":")
         if len(morceaux) == 2 and all(m.isdigit() for m in morceaux):
             return int(morceaux[0]), int(morceaux[1])
-        return self.reference_statsbomb()
-
-    def match_correspondant(self, matchs):
-        """Pour un match rejoué : le match StatsBomb aux mêmes équipes, à la date (décalée) la plus proche."""
-        match = self.object
-        noms = dict(CorrespondanceEquipe.objects.filter(
-            source=SourceDonnees.STATSBOMB, equipe_id__in=[match.equipe_domicile_id, match.equipe_exterieur_id]
-        ).values_list("equipe_id", "nom_externe"))
-        dom, ext = noms.get(match.equipe_domicile_id), noms.get(match.equipe_exterieur_id)
-        trouve = re.search(r"decalage:(-?\d+)", match.competition.description or "")
-        jour = timezone.localtime(match.date_heure).date() - timedelta(days=int(trouve.group(1)) if trouve else 0)
-
-        def ecart(m):
-            try:
-                return abs((date.fromisoformat(m["date"]) - jour).days)
-            except ValueError:
-                return 10 ** 6
-        candidats = [m for m in matchs if m["domicile"] == dom and m["exterieur"] == ext]
-        meilleur = min(candidats, key=ecart, default=None)
-        return str(meilleur["match_id"]) if meilleur else None
+        return reference_competition(self.object.competition)
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -823,7 +932,10 @@ class ImportChoixView(GestionRequiseMixin, DetailView):
             if choisie:
                 context["competition_choisie"] = f"{choisie[0]}:{choisie[1]}"
                 matchs = sources.matchs_statsbomb(*choisie)
-                initial = {"match_id": self.match_correspondant(matchs)} if choisie == self.reference_statsbomb() else {}
+                initial = {}
+                if choisie == reference_competition(self.object.competition):   # match rejoué : déjà choisi
+                    trouve = trouver_match_statsbomb(self.object, matchs)
+                    initial = {"match_id": str(trouve["match_id"]) if trouve else None}
                 context["match_trouve"] = bool(initial.get("match_id"))
                 context.setdefault("form_statsbomb", ImportStatsBombForm(matchs=matchs, initial=initial))
         except sources.ErreurSource as erreur:

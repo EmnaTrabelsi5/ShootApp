@@ -5,7 +5,7 @@
 {% block nav_entraineur %}active{% endblock %}
 
 {% block extra_css %}
-  <link rel="stylesheet" href="{% static 'css/entraineurs.css' %}?v=3.2">
+  <link rel="stylesheet" href="{% static 'css/entraineurs.css' %}?v=3.4">
 {% endblock %}
 
 {% block content %}
@@ -120,6 +120,13 @@
       </div>
     </dl>
 
+    <a href="{% url 'entraineur:comparer' %}?a={{ entraineur.pk }}" class="btn btn-ghost cmp-lien-fiche">
+      {% icon "activity" %} <span>Comparer avec un autre coach</span>
+    </a>
+    <a href="{% url 'entraineur:composition_liste' %}" class="btn btn-ghost cmp-lien-fiche">
+      {% icon "layout" %} <span>Compositions</span>
+    </a>
+
     {% if peut_modifier or peut_supprimer %}
     <div style="display: flex; gap: 10px; width: 100%; margin-top: 24px;">
       {% if peut_modifier %}
@@ -139,6 +146,8 @@
   {# ---------- COLONNE DROITE : DÉTAILS MÉTIER & SÉANCES ---------- #}
   <main class="coach-profile-main">
     {% include "entraineurApp/_evolution.html" with pdf_id="bilan-pdf-detail" %}
+
+    {% include "entraineurApp/_bilan_ia.html" %}
 
     <section class="coach-box">
       <h2 class="coach-box-title">

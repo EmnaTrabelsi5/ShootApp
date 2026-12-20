@@ -1,12 +1,13 @@
 """
 Ajoute les VRAIES données StatsBomb aux matchs déjà joués d'une compétition rejouée
-(commande preparer_statsbomb, par ex. Bundesliga 2023/2024).
+(commande preparer_statsbomb, par ex. Premier League 2015/2016).
 
     python manage.py evenements_statsbomb               -> complète les matchs passés
     python manage.py evenements_statsbomb --garder 2    -> les 2 derniers restent sans statistiques, non validés
     python manage.py evenements_statsbomb --simulation  -> affiche ce qui serait fait, sans rien enregistrer
 
-Pour chaque match passé et non validé (une connexion Internet est nécessaire) :
+Pour chaque match passé et non validé (Internet est nécessaire au premier passage ; les fichiers
+des matchs sont ensuite gardés dans competitionApp/donnees_statsbomb/) :
   1. vrai score (si le match était encore « Programmé ») et statut « Terminé » ;
   2. vrais joueurs des deux clubs, d'après la composition StatsBomb (nom, numéro, poste, nationalité) ;
      ce sont des fiches sans mot de passe : personne ne peut se connecter avec ;
@@ -19,45 +20,26 @@ Les N derniers matchs gardent leurs événements mais restent sans statistiques 
 ils servent à montrer l'import StatsBomb puis la validation.
 """
 import json
-import re
-from datetime import date, timedelta
+from datetime import timedelta
 
 from django.core.management.base import CommandError
 from django.db import transaction
 from django.utils import timezone
 
 from competitionApp import importation, sources
+from competitionApp.analyse import (
+    FIN_PERIODE, TIRS_AU_BUT, en_minutes, minute_affichee, reference_competition, trouver_match_statsbomb,
+)
 from competitionApp.management.commands.preparer_statsbomb import MARQUEUR
 from competitionApp.management.commands.remplir_bd import Command as RemplirBd
-from competitionApp.models import CorrespondanceEquipe, EvenementMatch, Match, SourceDonnees, StatistiqueMatch
+from competitionApp.models import EvenementMatch, Match, StatistiqueMatch
 from joueurApp.models import Joueur, Performance
 
 TYPE = EvenementMatch.TypeEvenement
 DUREE_MATCH = timedelta(hours=2)
-MOTIF_STATSBOMB = re.compile(r"statsbomb:(\d+):(\d+)")
 PREFIXE_EMAIL = "statsbomb."          # statsbomb.<id joueur>.<id équipe>@devai.tn
 DOMAINE_EMAIL = "@devai.tn"
-FIN_PERIODE = {1: 45, 2: 90, 3: 105, 4: 120}
-TIRS_AU_BUT = 5
 CARTONS = {"Yellow Card": "jaune", "Second Yellow": "deuxieme", "Red Card": "rouge"}
-
-
-def minute_affichee(evenement):
-    """StatsBomb compte les minutes écoulées (45 = 45:xx en 1re période, soit « 45+1 »)."""
-    periode = evenement.get("period") or 1
-    valeur = int(evenement.get("minute") or 0) + 1
-    fin = FIN_PERIODE.get(periode, 120)
-    if valeur > fin:
-        return fin, min(valeur - fin, 30)
-    return valeur, 0
-
-
-def en_minutes(horloge):
-    """« 67:12 » -> 67."""
-    try:
-        return int(str(horloge).split(":")[0])
-    except (TypeError, ValueError):
-        return 0
 
 
 def poste_de(position):
@@ -109,8 +91,6 @@ class Command(RemplirBd):
 
         self.staff = self.compte_validation()
         self.listes, self.nb_evenements, self.nb_joueurs, valides = {}, 0, 0, 0
-        self.noms = {c.equipe_id: c.nom_externe
-                     for c in CorrespondanceEquipe.objects.filter(source=SourceDonnees.STATSBOMB)}
         for match in matchs:
             try:
                 with transaction.atomic():
@@ -127,17 +107,11 @@ class Command(RemplirBd):
 
     # ------------------------------------------------------------------
     def match_statsbomb(self, match):
-        """Le match StatsBomb correspondant : mêmes équipes, date décalée la plus proche."""
-        trouve = MOTIF_STATSBOMB.search(match.competition.description or "")
-        cle = (int(trouve.group(1)), int(trouve.group(2)))
+        """Le match StatsBomb correspondant (la liste d'une compétition n'est lue qu'une fois)."""
+        cle = reference_competition(match.competition)
         if cle not in self.listes:
             self.listes[cle] = sources.matchs_statsbomb(*cle)
-        decalage = re.search(r"decalage:(-?\d+)", match.competition.description or "")
-        decalage = timedelta(days=int(decalage.group(1))) if decalage else timedelta(0)
-        dom, ext = self.noms.get(match.equipe_domicile_id), self.noms.get(match.equipe_exterieur_id)
-        jour = timezone.localtime(match.date_heure).date()
-        candidats = [m for m in self.listes[cle] if m["domicile"] == dom and m["exterieur"] == ext]
-        return min(candidats, key=lambda m: abs((date.fromisoformat(m["date"]) + decalage - jour).days), default=None)
+        return trouver_match_statsbomb(match, self.listes[cle])
 
     def completer(self, match, valider):
         reel = self.match_statsbomb(match)

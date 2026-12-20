@@ -1,10 +1,13 @@
+from datetime import timedelta
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
-from django.views.decorators.http import require_http_methods
+from django.utils import timezone
+from django.views.decorators.http import require_http_methods, require_POST
 
 from utilisateurApp.permissions import (
     gestion_entraineurs_required,
@@ -12,7 +15,9 @@ from utilisateurApp.permissions import (
 )
 from utilisateurApp.roles import peut_gerer_entraineurs, peut_voir_liste_entraineurs
 from .forms import AffectationEquipeForm, EntraineurForm
-from .models import Composition, Entraineur, JoueurComposition
+from .comparateur import generer_comparaison, remettre_les_noms, tableau_comparatif
+from .ia_bilan import generer_bilan, ia_configuree
+from .models import BilanIA, ComparaisonIA, Entraineur
 from .stats import (
     adjoints_et_equipe_visibles,
     calculer_evolution_entraineur,
@@ -42,6 +47,14 @@ def _peut_gerer_cet_adjoint(user, coach):
     if coach.type == Entraineur.TypeEntraineur.PRINCIPAL:
         return False
     return adjoints_et_equipe_visibles(principal).filter(pk=coach.pk).exists()
+
+
+def _peut_voir_ce_coach(user, coach):
+    """Direction : tous les coachs. Entraîneur : sa fiche, ses adjoints et le staff de son équipe."""
+    if peut_gerer_entraineurs(user):
+        return True
+    coach_connecte = Entraineur.objects.select_related("equipe").filter(pk=user.pk).first()
+    return adjoints_et_equipe_visibles(coach_connecte).filter(pk=coach.pk).exists()
 
 
 @lecture_entraineurs_required
@@ -139,14 +152,12 @@ def detail(request, pk):
     """
     coach = get_object_or_404(Entraineur.objects.select_related("equipe"), pk=pk)
 
-    if not peut_gerer_entraineurs(request.user):
-        coach_connecte = Entraineur.objects.select_related("equipe").filter(pk=request.user.pk).first()
-        if not adjoints_et_equipe_visibles(coach_connecte).filter(pk=coach.pk).exists():
-            messages.error(
-                request,
-                "Vous ne pouvez consulter que votre fiche, vos adjoints et le staff de votre équipe."
-            )
-            return redirect("entraineur:liste")
+    if not _peut_voir_ce_coach(request.user, coach):
+        messages.error(
+            request,
+            "Vous ne pouvez consulter que votre fiche, vos adjoints et le staff de votre équipe."
+        )
+        return redirect("entraineur:liste")
 
     seances = coach.entrainements.all()[:6]
     perf = calculer_performance_entraineur(coach)
@@ -179,8 +190,54 @@ def detail(request, pk):
             peut_gerer_entraineurs(request.user) or coach.staff_de_id == request.user.pk
         ),
         "affectation_form": AffectationEquipeForm(coach=coach) if peut_gerer_entraineurs(request.user) else None,
+        # Bilan rédigé par IA : le dernier généré pour ce coach
+        "bilan_ia": coach.bilans_ia.select_related("cree_par").first(),
+        "nb_bilans_ia": coach.bilans_ia.count(),
+        "ia_configuree": ia_configuree(),
     }
     return render(request, "entraineurApp/detail.html", context)
+
+
+# ---------------------------------------------------------------------------
+# Bilan du coach rédigé par IA (API Gemini)
+# ---------------------------------------------------------------------------
+
+DELAI_ENTRE_DEUX_BILANS = timedelta(seconds=30)   # évite de vider le quota de l'API par double-clic
+
+
+@lecture_entraineurs_required
+@require_POST
+def generer_bilan_ia(request, pk):
+    """Envoie les statistiques du coach à l'IA et enregistre le bilan obtenu."""
+    coach = get_object_or_404(Entraineur.objects.select_related("equipe"), pk=pk)
+    if not _peut_voir_ce_coach(request.user, coach):
+        messages.error(request, "Vous ne pouvez pas générer le bilan de cet entraîneur.")
+        return redirect("entraineur:liste")
+
+    retour = reverse("entraineur:detail", args=[coach.pk]) + "#bilan-ia"
+
+    dernier = coach.bilans_ia.first()
+    if dernier and timezone.now() - dernier.cree_le < DELAI_ENTRE_DEUX_BILANS:
+        messages.info(request, "Un bilan vient d'être généré. Patientez quelques secondes avant d'en demander un autre.")
+        return redirect(retour)
+
+    perf = calculer_performance_entraineur(coach)
+    evaluation = calculer_score_et_rang(perf)
+    evolution = calculer_evolution_entraineur(coach)
+    contenu, source, erreur = generer_bilan(coach, perf, evaluation, evolution)
+
+    BilanIA.objects.create(
+        entraineur=coach,
+        contenu=contenu,
+        source=source,
+        score_au_moment=evaluation["score"],
+        cree_par=request.user,
+    )
+    if source == BilanIA.Source.GEMINI:
+        messages.success(request, "Bilan IA généré avec succès.")
+    else:
+        messages.warning(request, f"IA indisponible ({erreur}) : bilan calculé automatiquement à la place.")
+    return redirect(retour)
 
 
 @login_required
@@ -410,170 +467,6 @@ def supprimer_entraineur(request, pk):
 
 
 @lecture_entraineurs_required
-def composition_liste(request):
-    """Liste des compositions tactiques (Mode FIFA)."""
-    coach = Entraineur.objects.select_related("equipe").filter(pk=request.user.pk).first()
-    if peut_gerer_entraineurs(request.user):
-        compositions = Composition.objects.select_related("equipe", "entraineur").prefetch_related("joueurs_compo").all()
-    elif coach and coach.equipe:
-        compositions = Composition.objects.select_related("equipe", "entraineur").prefetch_related("joueurs_compo").filter(
-            equipe=coach.equipe
-        )
-    elif coach:
-        compositions = Composition.objects.select_related("equipe", "entraineur").prefetch_related("joueurs_compo").filter(
-            entraineur=coach
-        )
-    else:
-        compositions = Composition.objects.none()
-
-    return render(request, "entraineurApp/composition_liste.html", {
-        "compositions": compositions,
-    })
-
-
-@lecture_entraineurs_required
-def composition_editer(request, pk=None):
-    """Créer ou modifier une composition en mode FIFA (glisser-déposer)."""
-    import json
-    from equipeApp.models import Equipe
-    from joueurApp.models import Joueur
-
-    compo = get_object_or_404(Composition, pk=pk) if pk else None
-    coach = Entraineur.objects.select_related("equipe").filter(pk=request.user.pk).first()
-    est_direction = peut_gerer_entraineurs(request.user)
-
-    if compo and not est_direction and coach and coach.equipe and compo.equipe_id != coach.equipe_id:
-        messages.error(request, "Vous ne pouvez modifier que les compositions de votre propre équipe.")
-        return redirect("entraineur:composition_liste")
-
-    if est_direction:
-        equipes = Equipe.objects.all().order_by("nom")
-    elif coach and coach.equipe:
-        equipes = Equipe.objects.filter(pk=coach.equipe_id)
-    else:
-        equipes = Equipe.objects.none()
-
-    if compo and compo.equipe:
-        equipe_active = compo.equipe
-    elif coach and coach.equipe:
-        equipe_active = coach.equipe
-    else:
-        equipe_active = equipes.first()
-
-    joueurs_qs = Joueur.objects.select_related("equipe").all().order_by("numero_maillot", "nom")
-    if equipe_active:
-        joueurs_equipe = joueurs_qs.filter(equipe=equipe_active)
-        if joueurs_equipe.exists():
-            joueurs_qs = joueurs_equipe
-
-    if request.method == "POST":
-        nom = (request.POST.get("nom") or "").strip() or "Feuille de match"
-        dispositif = request.POST.get("dispositif") or Composition.Dispositif.D433
-        if dispositif not in dict(Composition.Dispositif.choices):
-            dispositif = Composition.Dispositif.D433
-        equipe_id = request.POST.get("equipe")
-        if est_direction:
-            equipe_obj = Equipe.objects.filter(pk=equipe_id).first() if equipe_id else equipe_active
-        else:
-            equipe_obj = coach.equipe if coach else None
-        if not equipe_obj:
-            messages.error(request, "Aucune équipe affectée à votre profil pour enregistrer une composition.")
-            return redirect("entraineur:composition_liste")
-
-        notes = (request.POST.get("notes_tactiques") or "").strip()
-        if compo is None:
-            compo = Composition.objects.create(
-                nom=nom,
-                equipe=equipe_obj,
-                entraineur=coach,
-                dispositif=dispositif,
-                notes_tactiques=notes,
-            )
-        else:
-            compo.nom = nom
-            compo.equipe = equipe_obj
-            compo.dispositif = dispositif
-            compo.notes_tactiques = notes
-            compo.save()
-
-        try:
-            slots = json.loads(request.POST.get("slots_json") or "[]")
-        except (ValueError, TypeError):
-            slots = []
-
-        compo.joueurs_compo.all().delete()
-        seen_joueurs = set()
-        for item in slots:
-            try:
-                slot_idx = int(item.get("slot_index"))
-                joueur_id = int(item.get("joueur_id"))
-                pos_x = float(item.get("position_x", 50))
-                pos_y = float(item.get("position_y", 50))
-            except (TypeError, ValueError):
-                continue
-            if slot_idx < 1 or slot_idx > 11 or joueur_id in seen_joueurs:
-                continue
-            if not Joueur.objects.filter(pk=joueur_id).exists():
-                continue
-            seen_joueurs.add(joueur_id)
-            JoueurComposition.objects.create(
-                composition=compo,
-                joueur_id=joueur_id,
-                est_titulaire=True,
-                slot_index=slot_idx,
-                poste_tactique=(item.get("poste_tactique") or "")[:10],
-                position_x=pos_x,
-                position_y=pos_y,
-            )
-
-        messages.success(request, f"Composition « {compo.nom} » enregistrée ({len(seen_joueurs)}/11 titulaires).")
-        return redirect("entraineur:composition_editer", pk=compo.pk)
-
-    joueurs_data = [
-        {
-            "id": j.pk,
-            "nom": f"{j.prenom} {j.nom}",
-            "court": j.nom.upper()[:11],
-            "numero": j.numero_maillot or "-",
-            "poste": j.get_poste_display() if hasattr(j, "get_poste_display") else (j.poste or "JOU"),
-            "poste_code": (j.poste or "JOU")[:3].upper(),
-            "photo": j.photo.url if getattr(j, "photo", None) else "",
-            "initiales": f"{(j.prenom or '')[:1]}{(j.nom or '')[:1]}".upper() or "J",
-        }
-        for j in joueurs_qs
-    ]
-
-    slots_init = {}
-    if compo:
-        for jc in compo.joueurs_compo.filter(est_titulaire=True):
-            slots_init[str(jc.slot_index)] = jc.joueur_id
-
-    return render(request, "entraineurApp/composition_editer.html", {
-        "compo": compo,
-        "dispositifs": Composition.Dispositif.choices,
-        "equipes": equipes,
-        "equipe_active": equipe_active,
-        "joueurs_json": json.dumps(joueurs_data),
-        "slots_init_json": json.dumps(slots_init),
-    })
-
-
-@lecture_entraineurs_required
-@require_http_methods(["POST"])
-def composition_supprimer(request, pk):
-    compo = get_object_or_404(Composition, pk=pk)
-    if not peut_gerer_entraineurs(request.user):
-        coach = Entraineur.objects.filter(pk=request.user.pk).first()
-        if not coach or compo.equipe_id != coach.equipe_id:
-            messages.error(request, "Vous ne pouvez supprimer que les compositions de votre équipe.")
-            return redirect("entraineur:composition_liste")
-    nom = compo.nom
-    compo.delete()
-    messages.success(request, f"Composition « {nom} » supprimée.")
-    return redirect("entraineur:composition_liste")
-
-
-@lecture_entraineurs_required
 def apercu_rappel_seance(request, pk):
     """Aperçu dans le navigateur de l'e-mail de rappel d'une séance du planning (envoyé 1 h avant)."""
     from types import SimpleNamespace
@@ -595,3 +488,90 @@ def apercu_rappel_seance(request, pk):
     )
     _sujet, html, _texte = construire_email(seance, joueur)
     return HttpResponse(html)
+
+
+# ---------------------------------------------------------------------------
+# Comparateur de 2 entraîneurs (tableau + analyse IA)
+# ---------------------------------------------------------------------------
+
+def _coachs_comparables(user):
+    """Direction : tous les entraîneurs. Entraîneur : ceux qu'il a le droit de consulter."""
+    qs = Entraineur.objects.select_related("equipe").order_by("nom", "prenom")
+    if peut_gerer_entraineurs(user):
+        return qs
+    coach_connecte = Entraineur.objects.filter(pk=user.pk).first()
+    return adjoints_et_equipe_visibles(coach_connecte, qs)
+
+
+def _stats(coach):
+    perf = calculer_performance_entraineur(coach)
+    return perf, calculer_score_et_rang(perf), calculer_evolution_entraineur(coach)
+
+
+def _paire_choisie(params, coachs):
+    """Les 2 coachs choisis (a, b), rangés par identifiant croissant ; (None, None) si choix invalide."""
+    try:
+        ids = {int(params.get("a", "")), int(params.get("b", ""))}
+    except ValueError:
+        return None, None
+    if len(ids) != 2:
+        return None, None
+    paire = sorted(coachs.filter(pk__in=ids), key=lambda c: c.pk)
+    return (paire[0], paire[1]) if len(paire) == 2 else (None, None)
+
+
+@lecture_entraineurs_required
+@require_http_methods(["GET", "POST"])
+def comparer(request):
+    """Choix de 2 coachs, tableau critère par critère et analyse rédigée par l'IA."""
+    coachs = _coachs_comparables(request.user)
+    params = request.POST if request.method == "POST" else request.GET
+    coach_a, coach_b = _paire_choisie(params, coachs)
+
+    if request.method == "POST":
+        if coach_a is None:
+            messages.error(request, "Choisissez deux entraîneurs différents.")
+            return redirect("entraineur:comparer")
+        retour = f"{reverse('entraineur:comparer')}?a={coach_a.pk}&b={coach_b.pk}#avis-ia"
+        derniere = ComparaisonIA.objects.filter(coach_a=coach_a, coach_b=coach_b).first()
+        if derniere and timezone.now() - derniere.cree_le < DELAI_ENTRE_DEUX_BILANS:
+            messages.info(request, "Une analyse vient d'être générée. Patientez quelques secondes.")
+            return redirect(retour)
+
+        stats_a, stats_b = _stats(coach_a), _stats(coach_b)
+        tableau = tableau_comparatif(stats_a, stats_b)
+        analyse, source, erreur = generer_comparaison(coach_a, stats_a, coach_b, stats_b, tableau)
+        ComparaisonIA.objects.create(
+            coach_a=coach_a, coach_b=coach_b, contenu=analyse, source=source, cree_par=request.user,
+        )
+        if source == "gemini":
+            messages.success(request, "Analyse IA générée avec succès.")
+        else:
+            messages.warning(request, f"IA indisponible ({erreur}) : analyse calculée automatiquement à la place.")
+        return redirect(retour)
+
+    if params.get("a") and params.get("b") and coach_a is None:
+        messages.error(request, "Choisissez deux entraîneurs différents parmi ceux que vous pouvez consulter.")
+
+    context = {
+        "coachs": coachs,
+        "coach_a": coach_a,
+        "coach_b": coach_b,
+        "choix_a": params.get("a", ""),
+        "choix_b": params.get("b", ""),
+        "ia_configuree": ia_configuree(),
+    }
+    if coach_a:
+        stats_a, stats_b = _stats(coach_a), _stats(coach_b)
+        comparaison = ComparaisonIA.objects.filter(coach_a=coach_a, coach_b=coach_b).select_related("cree_par").first()
+        context.update({
+            "eval_a": stats_a[1],
+            "eval_b": stats_b[1],
+            "tableau": tableau_comparatif(stats_a, stats_b),
+            "comparaison": comparaison,
+            "analyse": remettre_les_noms(
+                comparaison.contenu, f"{coach_a.prenom} {coach_a.nom}", f"{coach_b.prenom} {coach_b.nom}"
+            ) if comparaison else None,
+            "nb_comparaisons": ComparaisonIA.objects.filter(coach_a=coach_a, coach_b=coach_b).count(),
+        })
+    return render(request, "entraineurApp/comparer.html", context)

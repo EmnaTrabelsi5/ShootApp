@@ -13,6 +13,12 @@ urlpatterns = [
     path("matchs/<int:pk>/modifier/", views.MatchUpdateView.as_view(), name="match_update"),
     path("matchs/<int:pk>/supprimer/", views.MatchDeleteView.as_view(), name="match_delete"),
 
+    # Rapport de l'analyste IA (onglet Analyse)
+    path("matchs/<int:pk>/rapport/", views.RapportGenererView.as_view(), name="rapport_generer"),
+
+    # Coach tactique IA (match programmé)
+    path("matchs/<int:pk>/preparer/", views.PreparerMatchView.as_view(), name="match_preparer"),
+
     # Validation du résultat (Staff / Admin) et annulation (Admin)
     path("matchs/<int:pk>/valider/", views.MatchValidationView.as_view(), name="match_validation"),
     path(

@@ -1,0 +1,177 @@
+{% load footlab l10n %}
+{# Onglet « Analyse du match ». Variables : match, dessins (dessins.py), mention_statsbomb ou erreur_analyse #}
+{# « localize off » dans les SVG : leurs coordonnées doivent garder un point (60.5), pas une virgule #}
+{% include "competitionApp/_rapport.html" %}
+{% if not dessins %}
+<section class="classement-card" aria-label="Analyse du match">
+  <div class="timeline-head">
+    <h3 class="timeline-title">{% icon "eye" %}<span>Analyse du match</span></h3>
+  </div>
+  <div class="stats-vide">
+    {% if erreur_analyse %}
+      <p>Les données de ce match sont momentanément injoignables. {{ erreur_analyse }}</p>
+    {% else %}
+      <p>Visuels disponibles pour les matchs reliés à StatsBomb. Ce match n'a pas de données de position.</p>
+    {% endif %}
+  </div>
+</section>
+{% else %}
+
+{# ---------- 1. Trois chiffres clés ---------- #}
+<div class="analyse-cartes">
+  <article class="kpi-card">
+    <span class="kpi-label">Qualité des occasions (xG)</span>
+    <span class="kpi-num analyse-duel">
+      {% for e in dessins.equipes %}{% if not forloop.first %}<i>–</i>{% endif %}<b class="pastille-{{ e.cote }}">{{ e.xg }}</b>{% endfor %}
+    </span>
+    <span class="kpi-sub">xG : nombre de buts qu'une équipe marque en moyenne avec ces occasions</span>
+  </article>
+  <article class="kpi-card">
+    <span class="kpi-label">Score réel</span>
+    <span class="kpi-num">{{ match.score_domicile|default_if_none:"?" }} – {{ match.score_exterieur|default_if_none:"?" }}</span>
+    <span class="kpi-sub">{{ dessins.phrase }}</span>
+  </article>
+  {% if dessins.joueur_cle %}
+  <article class="kpi-card">
+    <span class="kpi-label">Joueur clé</span>
+    <span class="kpi-num">{{ dessins.joueur_cle.note|floatformat:1 }}<small>/10</small></span>
+    <span class="kpi-sub"><strong>{{ dessins.joueur_cle.nom }}</strong> · {{ dessins.joueur_cle.equipe }}</span>
+  </article>
+  {% endif %}
+</div>
+
+{# ---------- 2. Carte des tirs ---------- #}
+<section class="classement-card" aria-label="Carte des tirs">
+  <div class="timeline-head">
+    <h3 class="timeline-title">{% icon "flag" %}<span>Carte des tirs</span></h3>
+  </div>
+  <p class="analyse-aide">Chaque cercle est un tir. Plus il est grand, plus l'occasion était bonne. Un cercle plein entouré de noir est un but.</p>
+  <figure class="terrain terrain-large">
+    {% localize off %}
+    <svg viewBox="-2 -2 124 84" role="img" aria-label="Carte des {{ dessins.tirs|length }} tirs du match">
+      {% include "competitionApp/_terrain.html" %}
+      {% for t in dessins.tirs %}
+      <circle class="tir tir-{{ t.cote }}{% if t.but %} tir-but{% endif %}" cx="{{ t.x_commun }}" cy="{{ t.y_commun }}" r="{{ t.rayon }}"><title>{{ t.joueur }} ({{ t.equipe }}), {{ t.minute }}' : {{ t.resultat }}, xG {{ t.xg_texte }}</title></circle>
+      {% endfor %}
+    </svg>
+    {% endlocalize %}
+    <figcaption class="analyse-legende">
+      {% for e in dessins.equipes %}
+      <span class="pastille-{{ e.cote }}">{% if e.cote == "exterieur" %}← {% endif %}{{ e.nom }} : {{ e.tirs }} tir{{ e.tirs|pluralize }}, {{ e.tirs_cadres }} cadré{{ e.tirs_cadres|pluralize }}{% if e.cote == "domicile" %} →{% endif %}</span>
+      {% endfor %}
+    </figcaption>
+  </figure>
+  {% if dessins.buts_contre_son_camp %}
+  <p class="analyse-aide">{{ dessins.buts_contre_son_camp }} but{{ dessins.buts_contre_son_camp|pluralize }} contre son camp : ce n'est pas un tir, il n'est donc pas sur la carte.</p>
+  {% endif %}
+  {% if dessins.tirs %}
+  <details class="analyse-liste">
+    <summary>Voir la liste des tirs, de la meilleure occasion à la moins bonne</summary>
+    <div class="analyse-defile">
+    <table class="ecart-table">
+      <thead><tr><th scope="col">Joueur</th><th scope="col">Équipe</th><th scope="col">Minute</th><th scope="col">Résultat</th><th scope="col">xG</th></tr></thead>
+      <tbody>
+        {% for t in dessins.tirs %}
+        <tr><td>{{ t.joueur }}</td><td>{{ t.equipe }}</td><td>{{ t.minute }}'</td><td>{% if t.but %}<strong>{{ t.resultat }}</strong>{% else %}{{ t.resultat }}{% endif %}</td><td>{{ t.xg_texte }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </details>
+  {% endif %}
+</section>
+
+{# ---------- 3. Une équipe à la fois : heatmap et réseau de passes ---------- #}
+<section class="classement-card equipe-{{ dessins.cote }}" aria-label="Jeu de {{ dessins.equipe }}">
+  <div class="timeline-head">
+    <h3 class="timeline-title">{% icon "users" %}<span>Le jeu de {{ dessins.equipe }}</span></h3>
+    <div class="segment" id="choix-equipe" data-garder-position role="group" aria-label="Équipe à afficher">
+      {% for e in dessins.equipes %}
+      <a href="?onglet=analyse&amp;equipe={{ e.cote }}" class="{% if e.cote == dessins.cote %}is-active{% endif %}" {% if e.cote == dessins.cote %}aria-current="true"{% endif %}>{{ e.nom }}</a>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="analyse-duo">
+    <figure class="terrain">
+      <h4>Où l'équipe a joué</h4>
+      <p class="analyse-aide">Plus la case est foncée, plus l'équipe y a eu le ballon.</p>
+      {% localize off %}
+      <svg viewBox="-2 -2 124 84" role="img" aria-label="Zones de jeu de {{ dessins.equipe }}">
+        {% for c in dessins.heatmap.cases %}
+        <rect class="case" x="{{ c.x }}" y="{{ c.y }}" width="10" height="10" fill-opacity="{{ c.opacite }}"><title>{{ c.titre }}</title></rect>
+        {% endfor %}
+        {% include "competitionApp/_terrain.html" %}
+      </svg>
+      {% endlocalize %}
+      <figcaption>
+        <span class="analyse-sens">Sens d'attaque →</span>
+        {% if dessins.heatmap.phrase %}{{ dessins.equipe }} {{ dessins.heatmap.phrase }}.{% else %}Aucune action enregistrée.{% endif %}
+      </figcaption>
+    </figure>
+
+    <figure class="terrain">
+      <h4>Qui joue avec qui</h4>
+      <p class="analyse-aide">Chaque joueur est à peu près à sa position moyenne. Plus le trait est épais, plus ils se sont fait de passes (3 au minimum).</p>
+      {% localize off %}
+      <svg viewBox="-2 -2 124 84" role="img" aria-label="Réseau de passes de {{ dessins.equipe }}">
+        {% include "competitionApp/_terrain.html" %}
+        {% for l in dessins.reseau.liens %}
+        <line class="lien" x1="{{ l.x1 }}" y1="{{ l.y1 }}" x2="{{ l.x2 }}" y2="{{ l.y2 }}" stroke-width="{{ l.epaisseur }}"><title>{{ l.titre }}</title></line>
+        {% endfor %}
+        {# Les noms d'abord : un nom ne cache jamais le numéro d'un autre joueur #}
+        {% for j in dessins.reseau.joueurs %}<text class="noeud-nom" x="{{ j.x }}" y="{{ j.y }}" dy="5.6">{{ j.nom_court }}</text>{% endfor %}
+        {% for j in dessins.reseau.joueurs %}
+        <g class="noeud{% if j.central %} noeud-central{% endif %}" transform="translate({{ j.x }} {{ j.y }})">
+          <title>{{ j.nom }}{% if j.remplacant %}, puis {{ j.remplacant }}{% endif %} : {{ j.passes }} passes données ou reçues</title>
+          <circle r="2.9"/>
+          <text class="noeud-numero" y="1">{{ j.numero|default_if_none:"" }}</text>
+        </g>
+        {% endfor %}
+      </svg>
+      {% endlocalize %}
+      <figcaption>
+        <span class="analyse-sens">Sens d'attaque →</span>
+        {% if dessins.reseau.central %}Joueur central : <strong>{{ dessins.reseau.central.nom }}</strong> ({{ dessins.reseau.central.passes }} passes données ou reçues).{% endif %}
+        {% if dessins.reseau.jusqu_a %}Période : du début à la {{ dessins.reseau.jusqu_a }}<sup>e</sup> minute, avant un remplacement.{% else %}Période : tout le match.{% endif %}
+        <span class="noeud-liste">{% for j in dessins.reseau.joueurs %}<span><b>{{ j.numero|default_if_none:"–" }}</b> {{ j.nom }}{% if j.remplacant %}, puis {{ j.remplacant }}{% endif %}</span>{% endfor %}</span>
+      </figcaption>
+    </figure>
+  </div>
+</section>
+
+{# ---------- 4. Notes des joueurs ---------- #}
+<section class="classement-card" aria-label="Notes des joueurs">
+  <div class="timeline-head">
+    <h3 class="timeline-title">{% icon "award" %}<span>Notes des joueurs</span></h3>
+  </div>
+  <p class="analyse-aide">Chaque joueur part de 6 : ses bonnes actions ajoutent des points, ses erreurs en retirent. La note reste entre 3 et 10. Cliquez sur un joueur pour comprendre sa note. C'est une formule propre à YALLA, pas une note officielle.</p>
+  <div class="notes-duo">
+    {% for e in dessins.equipes %}
+    <div>
+      <h4 class="pastille-{{ e.cote }}">{{ e.nom }}</h4>
+      {% for j in e.joueurs %}
+      <details class="note-joueur">
+        <summary>
+          <span class="note-numero">{{ j.numero|default_if_none:"" }}</span>
+          <span class="note-nom">{{ j.nom }}<small>{{ j.minutes }} min{% if not j.titulaire %} · entré en jeu{% endif %}</small></span>
+          <b class="note-valeur">{% if j.note is None %}–{% else %}{{ j.note|floatformat:1 }}{% endif %}</b>
+        </summary>
+        {% if j.note is None %}
+        <p>Moins de 15 minutes jouées : pas de note.</p>
+        {% else %}
+        <ul>
+          <li><span>Départ</span><b>6</b></li>
+          {% for d in j.detail %}
+          <li><span>{{ d.action|capfirst }}{% if d.nombre > 1 %} × {{ d.nombre }}{% endif %}</span><b class="{% if d.points > 0 %}ecart-mieux{% else %}ecart-moins{% endif %}">{% if d.points > 0 %}+{% endif %}{{ d.points|floatformat:"-2" }}</b></li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+      </details>
+      {% endfor %}
+    </div>
+    {% endfor %}
+  </div>
+</section>
+<p class="form-help">{{ mention_statsbomb }}</p>
+{% endif %}
