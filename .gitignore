@@ -20,5 +20,10 @@ db_sauvegarde_*.sqlite3
 # Clés API (bilan IA du coach) : ne jamais partager ni pousser sur GitHub
 .env
 
+# Connexion par visage : clé de chiffrement (secrète) et modèles (manage.py installer_visage)
+.cle_visage
+alertes_visage/
+utilisateurApp/modeles_visage/
+
 # Copies locales des matchs StatsBomb (retéléchargeables)
 competitionApp/donnees_statsbomb/

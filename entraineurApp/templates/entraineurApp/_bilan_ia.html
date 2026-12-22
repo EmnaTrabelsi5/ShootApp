@@ -6,6 +6,7 @@
       <h2 class="bia-titre" id="bia-titre">Bilan <em>du coach</em></h2>
       <p class="bia-sub">L'IA lit les résultats, les séances et l'évolution sur 6 mois, puis rédige un bilan avec des conseils concrets.</p>
     </div>
+    {% if peut_agir %}
     <form method="post" action="{% url 'entraineur:generer_bilan_ia' entraineur.pk %}" class="bia-form" data-bia-form>
       {% csrf_token %}
       <button type="submit" class="bia-btn" data-bia-btn>
@@ -16,6 +17,7 @@
         <small class="bia-note">Clé API absente : le bilan sera calculé sans IA.</small>
       {% endif %}
     </form>
+    {% endif %}
   </div>
 
   {% if bilan_ia %}
@@ -60,7 +62,7 @@
     {% endwith %}
   {% else %}
     <div class="bia-vide">
-      <p>Aucun bilan pour l'instant. Cliquez sur « Générer le bilan IA » : l'analyse prend quelques secondes.</p>
+      <p>Aucun bilan pour l'instant.{% if peut_agir %} Cliquez sur « Générer le bilan IA » : l'analyse prend quelques secondes.{% endif %}</p>
     </div>
   {% endif %}
 </section>

@@ -1,5 +1,5 @@
 from django.urls import path
-from . import composition_views, views
+from . import composition_views, recrutement_views, views
 
 app_name = "entraineur"
 
@@ -18,9 +18,15 @@ urlpatterns = [
     path("<int:pk>/editer/", views.editer, name="editer"),
     path("<int:pk>/supprimer/", views.supprimer_entraineur, name="supprimer"),
     path("<int:pk>/affecter-equipe/", views.affecter_equipe, name="affecter_equipe"),
-    path("<int:pk>/recruter/", views.recruter, name="recruter"),
+    path("recrutement/", recrutement_views.page, name="recrutement"),
+    path("recrutement/notification/", recrutement_views.notification, name="recrutement_notification"),
+    path("recrutement/<int:pk>/repondre/", recrutement_views.repondre, name="recrutement_repondre"),
+    path("recrutement/<int:pk>/annuler/", recrutement_views.annuler, name="recrutement_annuler"),
+    path("recrutement/<int:pk>/vu/", recrutement_views.marquer_vu, name="recrutement_vu"),
+    path("<int:pk>/recruter/", recrutement_views.demander, name="recruter"),
     path("<int:pk>/retirer-du-staff/", views.retirer_du_staff, name="retirer_du_staff"),
     path("comparer/", views.comparer, name="comparer"),
     path("<int:pk>/bilan-ia/generer/", views.generer_bilan_ia, name="generer_bilan_ia"),
+    path("<int:pk>/audit-staff/", views.auditer_staff, name="auditer_staff"),
     path("seances/<int:pk>/apercu-rappel/", views.apercu_rappel_seance, name="apercu_rappel"),
 ]

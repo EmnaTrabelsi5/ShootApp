@@ -1,4 +1,4 @@
-{% load static footlab acces %}<!DOCTYPE html>
+{% load static footlab acces recrutement %}<!DOCTYPE html>
 <html lang="fr">
 <head>
   <meta charset="utf-8">
@@ -67,6 +67,7 @@
         <span class="tt-date">{% icon "calendar" %} {{ aujourdhui|date:"l j F" }}</span>
         <span class="tt-saison">Saison {{ saison }}</span>
         {% if user.is_authenticated %}
+        {% if not user.is_staff and user.role != "ADMIN" %}<a class="tt-login" href="{% url 'comptes:visage' %}" title="Connexion par visage" aria-label="Connexion par visage">{% icon "camera" %}</a>{% endif %}
         <form class="tt-logout" method="post" action="{% url 'comptes:deconnexion' %}">
           {% csrf_token %}
           <button type="submit" title="Se déconnecter ({{ coach_nom }})">{% icon "logout" %}<span>Déconnexion</span></button>
@@ -91,6 +92,9 @@
   <script src="{% static 'vendor/gsap.min.js' %}"></script>
   <script src="{% static 'vendor/Flip.min.js' %}"></script>
   {% if user.is_authenticated %}<script src="{% static 'js/badge-messages.js' %}" defer></script>{% endif %}
+  <script src="{% static 'js/csrf-frais.js' %}?v=1"></script>
+  {% popup_recrutement %}
+  {% popup_alertes %}
   {% block extra_js %}{% endblock %}
 </body>
 </html>

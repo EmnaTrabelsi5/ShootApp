@@ -181,6 +181,8 @@ class InscriptionTests(TestCase):
         user = Utilisateur.objects.get(email="youssef.msakni@gmail.com")
         self.assertEqual(user.prenom, "Youssef")
         self.assertEqual(user.role, Utilisateur.Role.JOUEUR)
+        # La session doit rester valable à la page suivante
+        self.assertEqual(self.client.get(reverse("accueil")).wsgi_request.user.pk, user.pk)
 
     def test_inscription_refuse_email_invalide_ou_jetable(self):
         for bad_email in ["pas_un_email", "abc@test.com", "a@gmail.com", "user@yopmail.com"]:

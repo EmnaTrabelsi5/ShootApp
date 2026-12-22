@@ -34,7 +34,7 @@ LONGUEUR_MAX = 400           # caractères par phrase gardés au maximum
 
 
 MESSAGES_HTTP = {
-    400: "Demande refusée par Gemini (code 400) : vérifiez le nom du modèle GEMINI_MODELE.",
+    400: "Demande refusée par Gemini (code 400) : vérifiez GEMINI_API_KEY dans le fichier .env (et GEMINI_MODELE si vous l'avez défini).",
     403: "Clé API refusée (code 403) : vérifiez GEMINI_API_KEY dans le fichier .env.",
     404: "Modèle « {modele} » introuvable (code 404) : il a sans doute été retiré par Google.",
     429: "Quota gratuit de Gemini épuisé (code 429) : réessayez dans une minute.",
@@ -90,6 +90,8 @@ def donnees_du_coach(coach, perf, evaluation, evolution):
         "poste": coach.get_type_display() or "Entraîneur",
         "specialite": coach.get_specialite_display() or "Polyvalent",
         "a_une_equipe": coach.equipe_id is not None,
+        # Assistant : les matchs sont ceux du club, le score ne dépend que de ses séances
+        "resultats_collectifs_du_club": coach.equipe_id is None and perf.get("club") is not None,
         "score_sur_100": evaluation.get("score", 0),
         "rang": evaluation.get("rang", ""),
         "matchs_joues": perf.get("matchs_joues", 0),

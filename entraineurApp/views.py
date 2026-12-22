@@ -17,12 +17,15 @@ from utilisateurApp.roles import peut_gerer_entraineurs, peut_voir_liste_entrain
 from .forms import AffectationEquipeForm, EntraineurForm
 from .comparateur import generer_comparaison, remettre_les_noms, tableau_comparatif
 from .ia_bilan import generer_bilan, ia_configuree
-from .models import BilanIA, ComparaisonIA, Entraineur
+from .models import AuditStaffIA, BilanIA, ComparaisonIA, Entraineur
+from .staff_ia import generer_audit
 from .stats import (
     adjoints_et_equipe_visibles,
     calculer_evolution_entraineur,
     calculer_performance_entraineur,
     calculer_score_et_rang,
+    collegues_du_coach,
+    dirige_un_staff,
     generer_suggestions_coach,
     resume_suggestions,
     staff_du_coach,
@@ -50,11 +53,19 @@ def _peut_gerer_cet_adjoint(user, coach):
 
 
 def _peut_voir_ce_coach(user, coach):
-    """Direction : tous les coachs. Entraîneur : sa fiche, ses adjoints et le staff de son équipe."""
+    """Direction : tous les coachs. Entraîneur : sa fiche, son staff et ses collègues (lecture seule)."""
     if peut_gerer_entraineurs(user):
         return True
     coach_connecte = Entraineur.objects.select_related("equipe").filter(pk=user.pk).first()
-    return adjoints_et_equipe_visibles(coach_connecte).filter(pk=coach.pk).exists()
+    return (
+        adjoints_et_equipe_visibles(coach_connecte).filter(pk=coach.pk).exists()
+        or collegues_du_coach(coach_connecte).filter(pk=coach.pk).exists()
+    )
+
+
+def _peut_agir_sur(user, coach):
+    """Voir une fiche ne donne pas le droit d'agir dessus : soi-même, son coach principal ou la direction."""
+    return user.pk == coach.pk or _peut_gerer_cet_adjoint(user, coach)
 
 
 @lecture_entraineurs_required
@@ -155,7 +166,7 @@ def detail(request, pk):
     if not _peut_voir_ce_coach(request.user, coach):
         messages.error(
             request,
-            "Vous ne pouvez consulter que votre fiche, vos adjoints et le staff de votre équipe."
+            "Vous ne pouvez consulter que votre fiche, votre staff et vos collègues."
         )
         return redirect("entraineur:liste")
 
@@ -166,6 +177,12 @@ def detail(request, pk):
     # US 4.5 — Évolution mensuelle, bilan Domicile / Extérieur et progression des adjoints (bilan PDF)
     evolution = calculer_evolution_entraineur(coach)
     adjoints_progression = []
+    # Un assistant voit ses collègues sur sa propre fiche ; un coach principal voit son staff
+    collegues = collegues_du_coach(coach) if request.user.pk == coach.pk else Entraineur.objects.none()
+    collegues_progression = []
+    for col in collegues:
+        p_col = calculer_performance_entraineur(col)
+        collegues_progression.append({"coach": col, "perf": p_col, "eval": calculer_score_et_rang(p_col)})
     for adj in staff_du_coach(coach):
         p_adj = calculer_performance_entraineur(adj)
         adjoints_progression.append({"coach": adj, "perf": p_adj, "eval": calculer_score_et_rang(p_adj)})
@@ -175,7 +192,29 @@ def detail(request, pk):
     peut_modifier = _peut_gerer_cet_adjoint(request.user, coach) or (request.user.pk == coach.pk)
     peut_supprimer = _peut_gerer_cet_adjoint(request.user, coach) and (request.user.pk != coach.pk)
 
+    # Bouton « retour » : la liste complète est réservée à la direction. Un entraîneur revient
+    # vers son staff depuis la fiche d'un assistant, et vers le tableau de bord depuis la sienne.
+    if peut_voir_liste_entraineurs(request.user):
+        retour_url, retour_texte = reverse("entraineur:liste"), "Retour à l'effectif staff"
+    elif request.user.pk != coach.pk and principal_connecte:
+        retour_url = reverse("entraineur:detail", args=[request.user.pk]) + "#mon-staff"
+        retour_texte = "Retour à mon staff"
+    elif request.user.pk != coach.pk:
+        retour_url = reverse("entraineur:detail", args=[request.user.pk]) + "#mon-staff"
+        retour_texte = "Retour à ma fiche"
+    else:
+        retour_url, retour_texte = reverse("comptes:dashboard"), "Retour au tableau de bord"
+
+    peut_auditer = _peut_auditer_staff(request.user, coach)
+
     context = {
+        "retour_url": retour_url,
+        "retour_texte": retour_texte,
+        "peut_auditer": peut_auditer,
+        "peut_agir": _peut_agir_sur(request.user, coach),
+        "peut_voir_principal": bool(coach.staff_de_id) and _peut_voir_ce_coach(request.user, coach.staff_de),
+        "collegues_progression": collegues_progression,
+        "audit_staff": _dernier_audit(coach) if peut_auditer else None,
         "entraineur": coach,
         "seances": seances,
         "perf": perf,
@@ -186,6 +225,7 @@ def detail(request, pk):
         "peut_supprimer": peut_supprimer,
         "peut_affecter": peut_gerer_entraineurs(request.user),
         "peut_recruter": bool(principal_connecte) and coach.est_libre and coach.pk != request.user.pk,
+        "lien_recrutement": request.user.pk == coach.pk,
         "peut_retirer": bool(coach.staff_de_id) and (
             peut_gerer_entraineurs(request.user) or coach.staff_de_id == request.user.pk
         ),
@@ -210,7 +250,7 @@ DELAI_ENTRE_DEUX_BILANS = timedelta(seconds=30)   # évite de vider le quota de 
 def generer_bilan_ia(request, pk):
     """Envoie les statistiques du coach à l'IA et enregistre le bilan obtenu."""
     coach = get_object_or_404(Entraineur.objects.select_related("equipe"), pk=pk)
-    if not _peut_voir_ce_coach(request.user, coach):
+    if not _peut_agir_sur(request.user, coach):
         messages.error(request, "Vous ne pouvez pas générer le bilan de cet entraîneur.")
         return redirect("entraineur:liste")
 
@@ -237,6 +277,67 @@ def generer_bilan_ia(request, pk):
         messages.success(request, "Bilan IA généré avec succès.")
     else:
         messages.warning(request, f"IA indisponible ({erreur}) : bilan calculé automatiquement à la place.")
+    return redirect(retour)
+
+
+# ---------------------------------------------------------------------------
+# Audit IA du staff (le groupe d'assistants d'un coach principal)
+# ---------------------------------------------------------------------------
+
+def _peut_auditer_staff(user, coach):
+    """Le coach principal pour son propre staff, l'administrateur et le président pour tous."""
+    return (
+        dirige_un_staff(coach)
+        and (user.pk == coach.pk or peut_gerer_entraineurs(user))
+        and staff_du_coach(coach).exists()
+    )
+
+
+def _dernier_audit(coach):
+    """Dernier audit, avec les personnes citées (celles dont le profil existe encore)."""
+    audit = coach.audits_staff.select_related("cree_par").first()
+    if audit is None:
+        return None
+    contenu = audit.contenu
+    rubriques = [
+        ("responsabiliser", "À responsabiliser", "trophy"),
+        ("accompagner", "À accompagner", "users"),
+        ("recrutement", "Recrutement prioritaire", "plus"),
+    ]
+    personnes = Entraineur.objects.in_bulk(
+        [contenu[cle]["pk"] for cle, _, _ in rubriques if contenu.get(cle)]
+    )
+    audit.choix = [
+        {"titre": titre, "icone": icone, "coach": personnes[contenu[cle]["pk"]], "raison": contenu[cle]["raison"]}
+        for cle, titre, icone in rubriques
+        if contenu.get(cle) and contenu[cle]["pk"] in personnes
+    ]
+    actuels = sorted(staff_du_coach(coach).values_list("pk", flat=True))
+    audit.staff_modifie = actuels != contenu.get("membres")
+    return audit
+
+
+@lecture_entraineurs_required
+@require_POST
+def auditer_staff(request, pk):
+    """Analyse le staff du coach principal et enregistre l'audit obtenu."""
+    coach = get_object_or_404(Entraineur, pk=pk)
+    if not _peut_auditer_staff(request.user, coach):
+        messages.error(request, "Vous ne pouvez analyser que votre propre staff, s'il compte au moins un membre.")
+        return redirect("entraineur:liste")
+
+    retour = reverse("entraineur:detail", args=[coach.pk]) + "#audit-staff"
+    dernier = coach.audits_staff.first()
+    if dernier and timezone.now() - dernier.cree_le < DELAI_ENTRE_DEUX_BILANS:
+        messages.info(request, "Un audit vient d'être généré. Patientez quelques secondes avant d'en demander un autre.")
+        return redirect(retour)
+
+    contenu, source, erreur = generer_audit(coach)
+    AuditStaffIA.objects.create(principal=coach, contenu=contenu, source=source, cree_par=request.user)
+    if source == BilanIA.Source.GEMINI:
+        messages.success(request, "Audit IA du staff généré avec succès.")
+    else:
+        messages.warning(request, f"IA indisponible ({erreur}) : audit calculé automatiquement à la place.")
     return redirect(retour)
 
 
@@ -383,37 +484,6 @@ def affecter_equipe(request, pk):
     else:
         messages.success(request, f"{coach.prenom} {coach.nom} est maintenant l'entraîneur de {equipe.nom}.")
     return redirect("entraineur:detail", pk=coach.pk)
-
-
-def _retour(request, defaut):
-    """Revient à la page d'origine (liste, dashboard…) si elle est sur le même site."""
-    from django.utils.http import url_has_allowed_host_and_scheme
-
-    suivant = request.POST.get("next", "")
-    if suivant and url_has_allowed_host_and_scheme(suivant, allowed_hosts={request.get_host()}):
-        return redirect(suivant)
-    return redirect(defaut)
-
-
-@login_required
-@require_http_methods(["POST"])
-def recruter(request, pk):
-    """Un entraîneur principal recrute un profil libre (sans club) dans son staff."""
-    candidat = get_object_or_404(Entraineur, pk=pk)
-    principal = _est_coach_principal(request.user)
-    if principal is None:
-        messages.error(request, "Seul un entraîneur principal peut recruter un membre dans son staff.")
-        return redirect("entraineur:detail", pk=candidat.pk)
-    if not candidat.est_libre or candidat.pk == principal.pk:
-        messages.error(request, f"{candidat.prenom} {candidat.nom} n'est plus disponible.")
-        return _retour(request, "entraineur:liste")
-    candidat.staff_de = principal
-    candidat.save(update_fields=["staff_de"])
-    messages.success(
-        request,
-        f"{candidat.prenom} {candidat.nom} ({candidat.get_type_display() or 'Staff'}) a rejoint votre staff.",
-    )
-    return _retour(request, reverse("entraineur:detail", args=[candidat.pk]))
 
 
 @login_required
