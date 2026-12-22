@@ -1,0 +1,7 @@
+{# Fil des étapes de l'import. Variable : etape (1 à 4) #}
+<ol class="import-etapes" aria-label="Étapes de l'import">
+  <li class="{% if etape > 1 %}is-fait{% elif etape == 1 %}is-actif{% endif %}"><span>1</span>Source</li>
+  <li class="{% if etape > 2 %}is-fait{% elif etape == 2 %}is-actif{% endif %}"><span>2</span>Correspondance</li>
+  <li class="{% if etape > 3 %}is-fait{% elif etape == 3 %}is-actif{% endif %}"><span>3</span>Aperçu</li>
+  <li class="{% if etape == 4 %}is-actif{% endif %}"><span>4</span>Enregistré</li>
+</ol>

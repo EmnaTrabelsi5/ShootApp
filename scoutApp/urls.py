@@ -6,6 +6,7 @@ app_name = "scoutApp"
 
 urlpatterns = [
     path("", views.ScoutListView.as_view(), name="scout-list"),
+    path("recrutement/", views.recrutement, name="recrutement"),
     path("scouts/add/", views.ScoutCreateView.as_view(), name="scout-create"),
     path("scouts/<int:pk>/", views.ScoutDetailView.as_view(), name="scout-detail"),
     path("scouts/<int:pk>/edit/", views.ScoutUpdateView.as_view(), name="scout-update"),

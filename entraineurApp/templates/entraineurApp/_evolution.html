@@ -1,0 +1,69 @@
+{% load footlab %}{# US 4.5 — Évolution mensuelle + Domicile / Extérieur + export PDF. Attend : evolution, pdf_id. #}
+<section class="evo-panel" aria-labelledby="evo-titre-{{ pdf_id }}">
+  <div class="evo-head">
+    <h2 id="evo-titre-{{ pdf_id }}">{% icon "activity" %}<span>Évolution &amp; bilan Domicile / Extérieur</span></h2>
+    <div class="evo-head-actions">
+      {% if evolution.mois|length > 1 %}
+        <span class="evo-trend {% if evolution.tendance > 0 %}is-up{% elif evolution.tendance < 0 %}is-down{% endif %}">
+          Tendance {{ evolution.tendance_str }} pts
+        </span>
+      {% endif %}
+      <button type="button" class="evo-export" data-bilan-export="{{ pdf_id }}">
+        {% icon "clipboard" 16 %}<span>Exporter le bilan PDF</span>
+      </button>
+    </div>
+  </div>
+
+  {% if evolution.a_des_donnees %}
+    <div class="evo-chart">
+      {% include "entraineurApp/_courbe_evolution.html" %}
+      <div class="evo-legend">
+        <span><i class="is-score"></i> Score /100</span>
+        <span><i class="is-taux"></i> Taux de victoire %</span>
+      </div>
+    </div>
+    <div class="evo-table-wrap">
+      <table class="evo-table">
+        <thead><tr><th>Mois</th>{% for m in evolution.mois %}<th>{{ m.label }}</th>{% endfor %}</tr></thead>
+        <tbody>
+          <tr><td>Matchs</td>{% for m in evolution.mois %}<td>{{ m.matchs }}</td>{% endfor %}</tr>
+          <tr><td>Victoires</td>{% for m in evolution.mois %}<td>{{ m.victoires }}</td>{% endfor %}</tr>
+          <tr><td>Taux V.</td>{% for m in evolution.mois %}<td>{{ m.taux_victoire|floatformat:0 }}%</td>{% endfor %}</tr>
+          <tr><td>Séances</td>{% for m in evolution.mois %}<td>{{ m.seances }}</td>{% endfor %}</tr>
+          <tr class="is-score"><td>Score</td>{% for m in evolution.mois %}<td>{{ m.score }}</td>{% endfor %}</tr>
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="evo-empty">Aucun match terminé ni séance enregistrée : la courbe d'évolution apparaîtra dès les premières données.</div>
+  {% endif %}
+
+  <div class="evo-lieux">
+    {% with b=evolution.domicile %}
+    <article class="evo-lieu is-dom">
+      <div class="evo-lieu-top"><span class="evo-lieu-tag">Domicile</span><b>{{ b.taux_victoire|floatformat:0 }}%</b></div>
+      <p class="evo-lieu-vnd"><strong>{{ b.victoires }}V</strong> · {{ b.nuls }}N · {{ b.defaites }}D <small>sur {{ b.matchs }} match{{ b.matchs|pluralize }}</small></p>
+      <div class="evo-lieu-bar" aria-hidden="true"><span style="width: {{ b.taux_victoire|floatformat:0 }}%;"></span></div>
+      <dl>
+        <div><dt>Buts pour</dt><dd>{{ b.buts_pour }}</dd></div>
+        <div><dt>Buts contre</dt><dd>{{ b.buts_contre }}</dd></div>
+        <div><dt>Diff.</dt><dd>{{ b.diff_buts_str }}</dd></div>
+        <div><dt>Points</dt><dd>{{ b.points }}</dd></div>
+      </dl>
+    </article>
+    {% endwith %}
+    {% with b=evolution.exterieur %}
+    <article class="evo-lieu is-ext">
+      <div class="evo-lieu-top"><span class="evo-lieu-tag">Extérieur</span><b>{{ b.taux_victoire|floatformat:0 }}%</b></div>
+      <p class="evo-lieu-vnd"><strong>{{ b.victoires }}V</strong> · {{ b.nuls }}N · {{ b.defaites }}D <small>sur {{ b.matchs }} match{{ b.matchs|pluralize }}</small></p>
+      <div class="evo-lieu-bar" aria-hidden="true"><span style="width: {{ b.taux_victoire|floatformat:0 }}%;"></span></div>
+      <dl>
+        <div><dt>Buts pour</dt><dd>{{ b.buts_pour }}</dd></div>
+        <div><dt>Buts contre</dt><dd>{{ b.buts_contre }}</dd></div>
+        <div><dt>Diff.</dt><dd>{{ b.diff_buts_str }}</dd></div>
+        <div><dt>Points</dt><dd>{{ b.points }}</dd></div>
+      </dl>
+    </article>
+    {% endwith %}
+  </div>
+</section>

@@ -1,11 +1,39 @@
+from django.http import Http404
+from django.shortcuts import render
 from django.urls import reverse_lazy
 from django.views.generic import CreateView, DeleteView, DetailView, ListView, UpdateView
 
+from equipeApp.models import Equipe
+from joueurApp.models import Joueur, Performance
+
+from utilisateurApp.permissions import AccesRequisMixin, acces_requis
+from utilisateurApp.roles import peut_gerer_scouting, peut_voir_recrutement, peut_voir_scouting
+
 from .forms import RapportScoutingForm, RecommandationForm, ScoutForm
 from .models import RapportScouting, Recommandation, Scout
+from .services import (
+    POSTES,
+    analyser_profondeur_effectif,
+    collecter_candidats,
+    evaluer_performances_par_joueur,
+    evaluer_rapports_par_joueur,
+    recommander_joueurs,
+)
 
 
-class ScoutListView(ListView):
+class LectureScoutingMixin(AccesRequisMixin):
+    """Consultation : Admin, Président, Entraîneur, Scout (connexion obligatoire)."""
+    regle_acces = peut_voir_scouting
+    message_acces = "Le scouting est réservé aux scouts, aux entraîneurs et à la direction."
+
+
+class GestionScoutingMixin(AccesRequisMixin):
+    """Création, modification, suppression : Scout et Admin."""
+    regle_acces = peut_gerer_scouting
+    message_acces = "Seuls les scouts et l'administrateur peuvent modifier le scouting."
+
+
+class ScoutListView(LectureScoutingMixin, ListView):
     model = Scout
     template_name = "scoutApp/scout_list.html"
     context_object_name = "scouts"
@@ -27,88 +55,230 @@ class ScoutListView(ListView):
         return context
 
 
-class ScoutDetailView(DetailView):
+@acces_requis(peut_voir_recrutement, "Le recrutement est réservé aux scouts, aux entraîneurs et à la direction.")
+def recrutement(request):
+    equipes = list(
+        Equipe.objects.prefetch_related("joueurs").order_by("nom")
+    )
+    equipe_id = request.GET.get("equipe_id", "").strip()
+    if equipe_id:
+        if not equipe_id.isdecimal():
+            raise Http404
+        equipe = next((item for item in equipes if item.pk == int(equipe_id)), None)
+        if equipe is None:
+            raise Http404
+    else:
+        equipe = equipes[0] if equipes else None
+
+    poste_cible = request.GET.get("poste", "").strip()
+    if poste_cible and poste_cible not in POSTES:
+        raise Http404
+
+    nombre_candidats = 0
+    besoins_postes = []
+    effectif_total = 0
+    disponibles_total = 0
+    if equipe:
+        profondeur = analyser_profondeur_effectif(equipe)
+        besoins_postes = [
+            {
+                "code": poste,
+                "label": label,
+                **profondeur[poste],
+            }
+            for poste, label in Joueur.Poste.choices
+        ]
+        joueurs_equipe = list(equipe.joueurs.all())
+        effectif_total = len(joueurs_equipe)
+        disponibles_total = sum(
+            1 for joueur in joueurs_equipe
+            if joueur.statut == Joueur.Statut.DISPONIBLE
+        )
+
+        tous_candidats = collecter_candidats()
+        candidats_ids = [
+            joueur.pk for joueur in tous_candidats
+            if joueur.equipe_id != equipe.pk
+        ]
+        nombre_candidats = sum(
+            1 for joueur in tous_candidats
+            if joueur.equipe_id != equipe.pk
+            and (not poste_cible or joueur.poste == poste_cible)
+        )
+        recommandations = list(
+            Recommandation.objects.exclude(statut=Recommandation.Statut.REJETEE)
+            .select_related("joueur")
+            .order_by("-score_compatibilite")
+        )
+        evaluations_par_joueur = evaluer_rapports_par_joueur(
+            RapportScouting.objects.filter(joueur_id__in=candidats_ids)
+            .select_related("scout")
+            .order_by("joueur_id", "-date_rapport", "-pk")
+        )
+        postes_par_joueur = {joueur.pk: joueur.poste for joueur in tous_candidats}
+        performances_par_joueur = evaluer_performances_par_joueur(
+            Performance.objects.filter(
+                joueur_id__in=candidats_ids,
+                match__valide_par__isnull=False,
+            )
+            .select_related("match")
+            .order_by("joueur_id", "-match__date_heure", "-match_id"),
+            postes_par_joueur,
+        )
+        postes_a_afficher = [
+            (poste, label)
+            for poste, label in Joueur.Poste.choices
+            if not poste_cible or poste == poste_cible
+        ]
+        postes_a_afficher.sort(
+            key=lambda item: (
+                profondeur[item[0]]["disponibles"],
+                POSTES.index(item[0]),
+            )
+        )
+        groupes_candidats = []
+        for poste, label in postes_a_afficher:
+            candidats_poste = recommander_joueurs(
+                equipe,
+                poste,
+                tous_candidats,
+                recommandations,
+                limite=3,
+                evaluations_par_joueur=evaluations_par_joueur,
+                performances_par_joueur=performances_par_joueur,
+            )
+            nombre_poste = sum(
+                1 for joueur in tous_candidats
+                if joueur.equipe_id != equipe.pk and joueur.poste == poste
+            )
+            disponibles = profondeur[poste]["disponibles"]
+            if disponibles == 0:
+                raison_besoin = "Aucun joueur disponible à ce poste"
+            elif disponibles == 1:
+                raison_besoin = "Un seul joueur disponible à ce poste"
+            else:
+                raison_besoin = f"{disponibles} joueurs disponibles à ce poste"
+            groupes_candidats.append({
+                "code": poste,
+                "label": label,
+                "effectif": profondeur[poste]["effectif"],
+                "disponibles": disponibles,
+                "raison_besoin": raison_besoin,
+                "nombre_candidats": nombre_poste,
+                "candidats": candidats_poste,
+            })
+
+    return render(
+        request,
+        "scoutApp/recrutement.html",
+        {
+            "equipes": equipes,
+            "equipe": equipe,
+            "poste_cible": poste_cible,
+            "postes": Joueur.Poste.choices,
+            "besoins_postes": besoins_postes,
+            "effectif_total": effectif_total,
+            "disponibles_total": disponibles_total,
+            "nombre_candidats": nombre_candidats,
+            "nombre_affiches": sum(
+                len(groupe["candidats"]) for groupe in groupes_candidats
+            ) if equipe else 0,
+            "groupes_candidats": groupes_candidats if equipe else [],
+        },
+    )
+
+
+class ScoutDetailView(LectureScoutingMixin, DetailView):
     model = Scout
     template_name = "scoutApp/scout_detail.html"
 
 
-class ScoutCreateView(CreateView):
+class ScoutCreateView(GestionScoutingMixin, CreateView):
     model = Scout
     form_class = ScoutForm
     template_name = "scoutApp/scout_form.html"
     success_url = reverse_lazy("scoutApp:scout-list")
 
 
-class ScoutUpdateView(UpdateView):
+class ScoutUpdateView(GestionScoutingMixin, UpdateView):
     model = Scout
     form_class = ScoutForm
     template_name = "scoutApp/scout_form.html"
     success_url = reverse_lazy("scoutApp:scout-list")
 
 
-class ScoutDeleteView(DeleteView):
+class ScoutDeleteView(GestionScoutingMixin, DeleteView):
     model = Scout
     template_name = "scoutApp/scout_confirm_delete.html"
     success_url = reverse_lazy("scoutApp:scout-list")
 
 
-class RapportScoutingListView(ListView):
+class RapportScoutingListView(LectureScoutingMixin, ListView):
     model = RapportScouting
     template_name = "scoutApp/rapport_list.html"
     context_object_name = "rapports"
 
 
-class RapportScoutingDetailView(DetailView):
+class RapportScoutingDetailView(LectureScoutingMixin, DetailView):
     model = RapportScouting
     template_name = "scoutApp/rapport_detail.html"
 
 
-class RapportScoutingCreateView(CreateView):
+class RapportScoutingCreateView(GestionScoutingMixin, CreateView):
+    model = RapportScouting
+    form_class = RapportScoutingForm
+    template_name = "scoutApp/rapport_form.html"
+    success_url = reverse_lazy("scoutApp:rapport-list")
+
+    def get_initial(self):
+        initial = super().get_initial()
+        joueur_id = self.request.GET.get("joueur", "").strip()
+        if joueur_id.isdecimal():
+            joueur = Joueur.objects.filter(pk=int(joueur_id), is_active=True).first()
+            if joueur:
+                initial["joueur"] = joueur
+        return initial
+
+
+class RapportScoutingUpdateView(GestionScoutingMixin, UpdateView):
     model = RapportScouting
     form_class = RapportScoutingForm
     template_name = "scoutApp/rapport_form.html"
     success_url = reverse_lazy("scoutApp:rapport-list")
 
 
-class RapportScoutingUpdateView(UpdateView):
-    model = RapportScouting
-    form_class = RapportScoutingForm
-    template_name = "scoutApp/rapport_form.html"
-    success_url = reverse_lazy("scoutApp:rapport-list")
-
-
-class RapportScoutingDeleteView(DeleteView):
+class RapportScoutingDeleteView(GestionScoutingMixin, DeleteView):
     model = RapportScouting
     template_name = "scoutApp/rapport_confirm_delete.html"
     success_url = reverse_lazy("scoutApp:rapport-list")
 
 
-class RecommandationListView(ListView):
+class RecommandationListView(LectureScoutingMixin, ListView):
     model = Recommandation
     template_name = "scoutApp/recommandation_list.html"
     context_object_name = "recommandations"
 
 
-class RecommandationDetailView(DetailView):
+class RecommandationDetailView(LectureScoutingMixin, DetailView):
     model = Recommandation
     template_name = "scoutApp/recommandation_detail.html"
 
 
-class RecommandationCreateView(CreateView):
+class RecommandationCreateView(GestionScoutingMixin, CreateView):
     model = Recommandation
     form_class = RecommandationForm
     template_name = "scoutApp/recommandation_form.html"
     success_url = reverse_lazy("scoutApp:recommandation-list")
 
 
-class RecommandationUpdateView(UpdateView):
+class RecommandationUpdateView(GestionScoutingMixin, UpdateView):
     model = Recommandation
     form_class = RecommandationForm
     template_name = "scoutApp/recommandation_form.html"
     success_url = reverse_lazy("scoutApp:recommandation-list")
 
 
-class RecommandationDeleteView(DeleteView):
+class RecommandationDeleteView(GestionScoutingMixin, DeleteView):
     model = Recommandation
     template_name = "scoutApp/recommandation_confirm_delete.html"
     success_url = reverse_lazy("scoutApp:recommandation-list")

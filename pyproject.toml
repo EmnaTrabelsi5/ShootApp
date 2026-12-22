@@ -3,12 +3,14 @@ name = "software"
 version = "0.1.0"
 requires-python = ">=3.14"
 dependencies = [
+    "cryptography>=51.0.1",
     "django>=5.2,<6",
     "edge-tts>=7.4.2",
-    "gunicorn>=27.0.1",
     "kurigram>=2.2.28",
+    "opencv-python-headless>=5.1.0.95",
+    "openpyxl>=3.1.0",
     "pillow>=13.0.0",
     "py-tgcalls>=3.0.1",
+    "reportlab>=4.0.0",
     "scikit-learn>=1.5.0",
-    "whitenoise>=6.12.0",
 ]

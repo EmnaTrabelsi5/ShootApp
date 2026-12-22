@@ -1,0 +1,80 @@
+{% load footlab %}{# Bilan du coach rédigé par IA. Attend : entraineur, bilan_ia, nb_bilans_ia, ia_configuree. #}
+<section class="bia" id="bilan-ia" aria-labelledby="bia-titre">
+  <div class="bia-top">
+    <div class="bia-top-copy">
+      <p class="bia-eyebrow"><span class="bia-dot" aria-hidden="true"></span>Analyse IA · {% if ia_configuree %}Google Gemini{% else %}mode automatique{% endif %}</p>
+      <h2 class="bia-titre" id="bia-titre">Bilan <em>du coach</em></h2>
+      <p class="bia-sub">L'IA lit les résultats, les séances et l'évolution sur 6 mois, puis rédige un bilan avec des conseils concrets.</p>
+    </div>
+    {% if peut_agir %}
+    <form method="post" action="{% url 'entraineur:generer_bilan_ia' entraineur.pk %}" class="bia-form" data-bia-form>
+      {% csrf_token %}
+      <button type="submit" class="bia-btn" data-bia-btn>
+        {% icon "activity" 18 %}
+        <span data-bia-label>{% if bilan_ia %}Regénérer le bilan{% else %}Générer le bilan IA{% endif %}</span>
+      </button>
+      {% if not ia_configuree %}
+        <small class="bia-note">Clé API absente : le bilan sera calculé sans IA.</small>
+      {% endif %}
+    </form>
+    {% endif %}
+  </div>
+
+  {% if bilan_ia %}
+    {% with b=bilan_ia.contenu %}
+      <div class="bia-resume">
+        <p>{{ b.resume }}</p>
+        {% if b.objectif %}
+          <div class="bia-objectif">
+            <span class="bia-objectif-label">{% icon "flag" 14 %} Objectif du mois</span>
+            <strong>{{ b.objectif }}</strong>
+          </div>
+        {% endif %}
+      </div>
+
+      <div class="bia-grid">
+        <article class="bia-card is-fort">
+          <h3>{% icon "trophy" 18 %} <span>Points forts</span></h3>
+          <ul>
+            {% for p in b.points_forts %}<li>{{ p }}</li>{% empty %}<li class="is-vide">Aucun point fort relevé.</li>{% endfor %}
+          </ul>
+        </article>
+        <article class="bia-card is-faible">
+          <h3>{% icon "alert" 18 %} <span>À améliorer</span></h3>
+          <ul>
+            {% for p in b.points_faibles %}<li>{{ p }}</li>{% empty %}<li class="is-vide">Aucun point faible relevé.</li>{% endfor %}
+          </ul>
+        </article>
+        <article class="bia-card is-conseil">
+          <h3>{% icon "clipboard" 18 %} <span>Conseils</span></h3>
+          <ol>
+            {% for p in b.conseils %}<li>{{ p }}</li>{% empty %}<li class="is-vide">Aucun conseil.</li>{% endfor %}
+          </ol>
+        </article>
+      </div>
+
+      <p class="bia-meta">
+        <span class="bia-source is-{{ bilan_ia.source }}">{{ bilan_ia.get_source_display }}</span>
+        Généré le {{ bilan_ia.cree_le|date:"d/m/Y à H:i" }}{% if bilan_ia.cree_par %} par {{ bilan_ia.cree_par.prenom }} {{ bilan_ia.cree_par.nom }}{% endif %}
+        · score à ce moment : {{ bilan_ia.score_au_moment }}/100
+        {% if nb_bilans_ia > 1 %}· {{ nb_bilans_ia }} bilans au total{% endif %}
+      </p>
+    {% endwith %}
+  {% else %}
+    <div class="bia-vide">
+      <p>Aucun bilan pour l'instant.{% if peut_agir %} Cliquez sur « Générer le bilan IA » : l'analyse prend quelques secondes.{% endif %}</p>
+    </div>
+  {% endif %}
+</section>
+
+<script>
+  /* Pendant l'appel à l'API : bouton désactivé et texte « Analyse en cours… » (évite les doubles clics). */
+  document.querySelectorAll("[data-bia-form]").forEach((form) => {
+    form.addEventListener("submit", () => {
+      const btn = form.querySelector("[data-bia-btn]");
+      btn.disabled = true;
+      btn.classList.add("is-loading");
+      form.querySelector("[data-bia-label]").textContent = "Analyse en cours…";
+    });
+  });
+</script>

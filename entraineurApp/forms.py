@@ -45,6 +45,7 @@ class EntraineurForm(forms.ModelForm):
             "fonction",
             "specialite",
             "equipe",
+            "staff_de",
         ]
         labels = {
             "prenom": "Prénom",
@@ -57,6 +58,7 @@ class EntraineurForm(forms.ModelForm):
             "fonction": "Fonction",
             "specialite": "Spécialité",
             "equipe": "Équipe assignée",
+            "staff_de": "Rattaché au coach principal",
         }
         widgets = {
             "prenom": forms.TextInput(attrs={"placeholder": "ex : Ali", "autocomplete": "off"}),
@@ -68,6 +70,7 @@ class EntraineurForm(forms.ModelForm):
             "fonction": forms.Select(),
             "specialite": forms.Select(),
             "equipe": forms.Select(),
+            "staff_de": forms.Select(),
             "photo": forms.FileInput(attrs={"accept": "image/*"}),
         }
 
@@ -98,6 +101,16 @@ class EntraineurForm(forms.ModelForm):
             )
         self.fields["equipe"].queryset = equipes_qs
         self.fields["equipe"].empty_label = "— Aucune (entraîneur libre) —"
+
+        # Rattachement au staff d'un entraîneur principal (adjoints / spécialistes)
+        staff_qs = Entraineur.objects.filter(type=Entraineur.TypeEntraineur.PRINCIPAL).select_related("equipe")
+        if self.instance and self.instance.pk:
+            staff_qs = staff_qs.exclude(pk=self.instance.pk)
+        self.fields["staff_de"].queryset = staff_qs.order_by("nom", "prenom")
+        self.fields["staff_de"].empty_label = "— Aucun (profil libre) —"
+        self.fields["staff_de"].label_from_instance = (
+            lambda c: f"{c.prenom} {c.nom}" + (f" — {c.equipe.nom}" if c.equipe_id else "")
+        )
 
         # Borne max côté client HTML5 : minimum 18 ans obligatoire
         today = timezone.localdate()
@@ -149,6 +162,13 @@ class EntraineurForm(forms.ModelForm):
 
         return cleaned_data
 
+    def clean_staff_de(self):
+        principal = self.cleaned_data.get("staff_de")
+        type_choisi = self.cleaned_data.get("type") or self.data.get("type")
+        if principal and type_choisi == Entraineur.TypeEntraineur.PRINCIPAL:
+            raise ValidationError("Un entraîneur principal ne peut pas être rattaché au staff d'un autre principal.")
+        return principal
+
     def save(self, commit=True):
         coach = super().save(commit=False)
         coach.role = Utilisateur.Role.ENTRAINEUR
@@ -161,3 +181,28 @@ class EntraineurForm(forms.ModelForm):
             coach.save()
             self.save_m2m()
         return coach
+
+
+class EquipeChoiceField(forms.ModelChoiceField):
+    def label_from_instance(self, equipe):
+        coach = getattr(equipe, "entraineur", None)
+        suffixe = f" — actuellement : {coach.prenom} {coach.nom}" if coach else " — libre"
+        return f"{equipe.nom} ({equipe.ville}){suffixe}"
+
+
+class AffectationEquipeForm(forms.Form):
+    """Affectation rapide d'un entraîneur à une équipe (Admin / Président)."""
+
+    equipe = EquipeChoiceField(
+        queryset=Equipe.objects.none(),
+        required=False,
+        empty_label="— Aucune (entraîneur libre) —",
+        label="Équipe",
+    )
+
+    def __init__(self, *args, coach=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.coach = coach
+        self.fields["equipe"].queryset = Equipe.objects.select_related("entraineur").order_by("nom")
+        if coach is not None and not self.is_bound:
+            self.initial["equipe"] = coach.equipe_id

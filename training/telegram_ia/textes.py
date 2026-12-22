@@ -122,7 +122,8 @@ def a_annoncer(s, avant):
 
 # --------------------------------------------------------------------------- appel vocal (sens unique)
 def _bonjour(prenom):
-    return f"عسلامة {prenom}، معاك l'assistante متاع الكوتش."
+    assistant = "l'assistant" if config.voix_masculine() else "l'assistante"
+    return f"عسلامة {prenom}، معاك {assistant} متاع الكوتش."
 
 
 def _a_lire(texte):

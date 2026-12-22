@@ -84,6 +84,12 @@ class Seance(models.Model):
     exercices = models.JSONField(default=list, blank=True, verbose_name="Exercices 3D")
     # Matériel préparé : {"ballon": 12, "plot": 20, ...} (catalogue dans training/materiel.py)
     materiel = models.JSONField(default=dict, blank=True, verbose_name="Matériel")
+    # Équipe de l'entraîneur qui a planifié la séance : seuls les joueurs et le staff de ce club la voient.
+    # Vide = séance commune (anciennes séances, ou planifiée par l'admin / un entraîneur sans équipe).
+    equipe = models.ForeignKey(
+        "equipeApp.Equipe", on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="seances_planning", verbose_name="Équipe",
+    )
 
     class Meta:
         ordering = ['-date', 'heure_debut']
@@ -259,4 +265,4 @@ class Atelier(models.Model):
         super().save(*args, **kwargs)
 
     def __str__(self):
-        return f"[{self.seance.titre}] Atelier {self.numero} : {self.titre} ({self.duree_minutes} min)"
+        return f"[{self.seance.titre}] Atelier {self.numero} : {self.titre} ({self.duree_minutes} min)"

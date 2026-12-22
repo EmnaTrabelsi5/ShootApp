@@ -38,13 +38,25 @@ def peut_consulter(user, equipe):
     return est_admin(user) or est_president(user) or equipes_de(user).filter(pk=equipe.pk).exists()
 
 
+def peut_modifier(user, equipe):
+    """L'administrateur peut modifier toute équipe ; le président uniquement la/les sienne(s)."""
+    return est_admin(user) or (est_president(user) and equipe.president_id == user.pk)
+
+
 def admin_requis(vue):
-    """Réservé à l'administrateur ; les autres rôles sont renvoyés vers leur équipe."""
+    """Réservé à l'administrateur ; les autres rôles sont renvoyés vers leur équipe (ou 403 en AJAX)."""
 
     @login_required
     @wraps(vue)
     def verifie(request, *args, **kwargs):
         if not est_admin(request.user):
+            if request.headers.get("x-requested-with") == "XMLHttpRequest":
+                from django.http import JsonResponse
+
+                return JsonResponse(
+                    {"erreur": "Cette action est réservée à l'administrateur."},
+                    status=403,
+                )
             messages.error(request, "Cette action est réservée à l'administrateur.")
             return redirect("equipes:mon_equipe")
         return vue(request, *args, **kwargs)

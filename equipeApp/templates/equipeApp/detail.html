@@ -7,10 +7,11 @@
 
 {% block extra_css %}
   <link rel="stylesheet" href="{% static 'css/entraineurs.css' %}?v=2.0">
-  <link rel="stylesheet" href="{% static 'css/equipes.css' %}?v=3.0">
+  <link rel="stylesheet" href="{% static 'css/equipes.css' %}?v=5.0">
 {% endblock %}
 
 {% block content %}
+<div class="eq-page-content" id="eq-page-content">
 {% if peut_voir_liste %}
 <div style="margin-bottom: 20px;">
   <a href="{{ retour_url }}" class="btn btn-ghost" style="display: inline-flex; align-items: center; gap: 8px; font-weight: 700; font-size: 13.5px;">
@@ -159,16 +160,33 @@
 </div>
 
 {# =================== ACTIONS EN BAS DE FICHE =================== #}
-{% if peut_gerer and not depuis_alerte %}
+{% if peut_modifier_equipe and not depuis_alerte %}
 <div style="display: flex; justify-content: flex-end; margin-top: 10px;">
   <a href="{% url 'equipes:modifier' equipe.pk %}" class="btn btn-primary magnetic" style="padding: 12px 28px; font-size: 15px;">
     {% icon "pencil" %} <span>Modifier l'équipe</span>
   </a>
 </div>
 {% endif %}
+
+{% if est_mon_equipe_pres and not depuis_alerte %}
+  {% url 'equipes:analyse_ia' as base_ia_url %}
+  {% with eq_pk_str=equipe.pk|stringformat:"s" %}
+    {% with pres_analyse_url=base_ia_url|add:"?equipe_id="|add:eq_pk_str %}
+      {% include "equipeApp/_president_alertes.html" with pres_analyse_url=pres_analyse_url pres_equipe_ids=eq_pk_str %}
+    {% endwith %}
+  {% endwith %}
+{% endif %}
+</div>
+
+{% if est_mon_equipe_pres and not depuis_alerte %}
+  {% include "equipeApp/_president_alertes_modal.html" %}
+{% endif %}
 {% endblock %}
 
 {% block extra_js %}
+{% if est_mon_equipe_pres and not depuis_alerte %}
+<script src="{% static 'js/equipes.js' %}?v=5.4" defer></script>
+{% endif %}
 <script>
   document.addEventListener("DOMContentLoaded", () => {
     if (window.gsap) {

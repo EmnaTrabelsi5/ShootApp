@@ -31,7 +31,7 @@
       <h1 class="hero-title">Planning<br><span class="hero-title-2">&amp; Séances</span></h1>
       <p class="hero-sub">Micro-cycle préparatoire : suivi de charge, convocations et tactique de match.</p>
       <div class="hero-actions">
-        <button type="button" class="btn btn-primary" data-planifier><span class="btn-ic">{% icon "plus" %}</span><span>Planifier un entraînement</span></button>
+        {% if peut_planifier %}<button type="button" class="btn btn-primary" data-planifier><span class="btn-ic">{% icon "plus" %}</span><span>Planifier un entraînement</span></button>{% endif %}
       </div>
     </div>
   </section>
@@ -152,7 +152,7 @@
           </div>
           {% empty %}{% if not d.match %}<p class="cm-vide">Rien de prévu ce jour-là.</p>{% endif %}
           {% endfor %}
-          {% if not d.passe and not d.match %}<a class="cm-plus" href="#" data-planifier data-date="{{ d.iso }}"><i data-lucide="plus"></i>Ajouter une séance</a>{% endif %}
+          {% if peut_planifier and not d.passe and not d.match %}<a class="cm-plus" href="#" data-planifier data-date="{{ d.iso }}"><i data-lucide="plus"></i>Ajouter une séance</a>{% endif %}
         </div>
         {% endif %}{% endfor %}{% endfor %}
       </div>
@@ -185,7 +185,7 @@
           <p class="slot slot-vide">Aucune séance</p>
 
         {% elif j.type == 'libre' %}
-          <a class="slot slot-vide" href="{{ j.url_ajout }}" data-planifier data-date="{{ j.iso }}"><i data-lucide="circle-plus"></i>Ajouter</a>
+          {% if peut_planifier %}<a class="slot slot-vide" href="{{ j.url_ajout }}" data-planifier data-date="{{ j.iso }}"><i data-lucide="circle-plus"></i>Ajouter</a>{% else %}<p class="slot slot-vide">Aucune séance</p>{% endif %}
 
         {% elif j.type == 'match' %}
           <div class="slot" title="Géré par le module Match">
@@ -211,8 +211,8 @@
           </div>
           <div class="day-foot">
             {% if j.exercices %}<button type="button" class="btn-3d" data-voir3d="{{ j.exercices|join:',' }}" title="Voir les exercices en 3D"><i data-lucide="box"></i>3D</button>{% endif %}
-            <a href="{{ j.url_modif }}" title="Modifier" aria-label="Modifier" data-modifier="{{ j.pk }}"><i data-lucide="pencil"></i></a>
-            <a href="{{ j.url_suppr }}" title="Supprimer" aria-label="Supprimer" data-supprimer="{{ j.pk }}" data-titre="{{ j.titre }}"><i data-lucide="trash-2"></i></a>
+            {% if j.pk in ids_modifiables %}<a href="{{ j.url_modif }}" title="Modifier" aria-label="Modifier" data-modifier="{{ j.pk }}"><i data-lucide="pencil"></i></a>
+            <a href="{{ j.url_suppr }}" title="Supprimer" aria-label="Supprimer" data-supprimer="{{ j.pk }}" data-titre="{{ j.titre }}"><i data-lucide="trash-2"></i></a>{% endif %}
           </div>
         {% endif %}
       </div>

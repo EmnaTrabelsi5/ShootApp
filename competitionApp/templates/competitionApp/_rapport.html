@@ -1,0 +1,62 @@
+{% load footlab %}
+{# Rapport de l'analyste IA. Variables : match, rapport (ou None), rapport_perime, peut_gerer #}
+{# data-voix : textes lus par le bouton « Écouter », dans l'ordre de la page (competitions.js) #}
+<section class="classement-card rapport" id="rapport" aria-label="Rapport de l'analyste">
+  <div class="timeline-head">
+    <h3 class="timeline-title">{% icon "message" %}<span>Rapport de l'analyste</span></h3>
+    <div class="rapport-actions">
+      {% if rapport %}
+      {# Cachés tant que le navigateur n'a pas trouvé de voix française #}
+      <span class="rapport-voix" data-voix-boutons hidden>
+        <button type="button" class="btn btn-primary" data-voix-lire>Écouter</button>
+        <button type="button" class="btn btn-ghost" data-voix-stop hidden>Stop</button>
+      </span>
+      {% endif %}
+      {% if peut_gerer %}
+      <form method="post" action="{% url 'competitionApp:rapport_generer' match.pk %}" data-attente="Rédaction en cours…">
+        {% csrf_token %}
+        <button type="submit" class="btn {% if rapport %}btn-ghost{% else %}btn-primary{% endif %}">{% if rapport %}Régénérer{% else %}Générer le rapport{% endif %}</button>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if rapport %}
+  {% if rapport.source == "secours" %}
+  <p class="rapport-bandeau">{% icon "alert" %}<span>Rapport automatique (IA indisponible) : ce texte est écrit par des règles simples.</span></p>
+  {% endif %}
+  {% if rapport_perime %}
+  <p class="rapport-bandeau">{% icon "alert" %}<span>Les chiffres du match ont changé depuis ce rapport.{% if peut_gerer %} Cliquez sur « Régénérer » pour le mettre à jour.{% endif %}</span></p>
+  {% endif %}
+
+  {% with r=rapport.contenu %}
+  <h4 class="rapport-titre" data-voix>{{ r.titre }}</h4>
+  <p class="rapport-resume" data-voix>{{ r.resume }}</p>
+  <div class="rapport-duo">
+    {% if r.moments_cles %}
+    <div>
+      <h5 data-voix>Moments clés</h5>
+      <ul class="rapport-moments">
+        {% for m in r.moments_cles %}<li><b data-voix="{{ m.minute }}e minute.">{{ m.minute }}'</b><span data-voix>{{ m.texte }}</span></li>{% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+    {% if r.joueur_cle %}
+    <div>
+      <h5 data-voix>Joueur clé</h5>
+      <p><strong data-voix>{{ r.joueur_cle.nom }}</strong><br><span data-voix>{{ r.joueur_cle.raison }}</span></p>
+    </div>
+    {% endif %}
+  </div>
+  <h5 data-voix>Recommandations</h5>
+  <ol class="rapport-conseils">
+    {% for c in r.recommandations %}<li><strong class="pastille-{{ c.cote }}" data-voix>{{ c.equipe }}</strong><span data-voix>{{ c.texte }}</span></li>{% endfor %}
+  </ol>
+  {% endwith %}
+  <p class="form-help">{{ rapport.get_source_display }} · {{ rapport.cree_le|date:"d/m/Y à H:i" }}{% if rapport.source == "gemini" %} · Texte rédigé par une IA à partir des chiffres du match : à relire avant de décider.{% endif %}</p>
+  {% else %}
+  <div class="stats-vide">
+    <p>{% if peut_gerer %}Pas encore de rapport. Cliquez sur « Générer le rapport » : la rédaction prend quelques secondes.{% else %}Le rapport de ce match n'a pas encore été généré par le staff.{% endif %}</p>
+  </div>
+  {% endif %}
+</section>

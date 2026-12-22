@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="fr" xmlns="http://www.w3.org/1999/xhtml">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="x-apple-disable-message-reformatting">
+  <meta name="color-scheme" content="light">
+  <title>{{ seance.titre }} {{ delai_txt }}</title>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+  <style>
+    /* Charte YALLA : #064326 · #0b6b3a · #d4ff3a · #f3f7f1 · Barlow Condensed */
+    body { margin: 0; padding: 0; background: #f3f7f1; -webkit-text-size-adjust: 100%; }
+    table { border-collapse: collapse; }
+    img { border: 0; display: block; }
+    .display { font-family: 'Barlow Condensed', 'Arial Narrow', Arial, sans-serif; font-weight: 800; text-transform: uppercase; }
+    .txt { font-family: 'Inter', Arial, Helvetica, sans-serif; }
+    .cta:hover { background: #0b6b3a !important; }
+    @media (max-width: 600px) {
+      .container { width: 100% !important; }
+      .px { padding-left: 20px !important; padding-right: 20px !important; }
+      .hero-title { font-size: 38px !important; }
+      .col { display: block !important; width: 100% !important; }
+    }
+  </style>
+</head>
+<body style="margin:0; padding:0; background:#f3f7f1;">
+  {# Pré-en-tête visible dans la liste des e-mails #}
+  <div style="display:none; max-height:0; overflow:hidden; opacity:0;">
+    {{ joueur.prenom }}, {{ seance.titre }} commence {{ delai_txt }} ({{ debut|time:"H:i" }}) · {{ lieu }}.
+  </div>
+
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f7f1;">
+    <tr>
+      <td align="center" style="padding:28px 12px;">
+        <table role="presentation" class="container" width="600" cellpadding="0" cellspacing="0" style="width:600px; max-width:600px; background:#ffffff; border-radius:20px; overflow:hidden; box-shadow:0 18px 40px -22px rgba(16,48,30,.35);">
+
+          {# ---------- En-tête : marque + compte à rebours ---------- #}
+          <tr>
+            <td class="px" style="padding:26px 36px 30px; background:#064326; background-image:linear-gradient(135deg,#064326,#0b6b3a);">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                <tr>
+                  <td class="display" style="font-family:'Barlow Condensed','Arial Narrow',Arial,sans-serif; font-weight:800; font-size:30px; letter-spacing:3px; color:#d4ff3a;">YALLA</td>
+                  <td align="right">
+                    <span class="display" style="display:inline-block; padding:6px 14px; border-radius:999px; background:#d4ff3a; color:#064326; font-family:'Barlow Condensed','Arial Narrow',Arial,sans-serif; font-weight:800; font-size:14px; letter-spacing:1px; text-transform:uppercase;">&#9201; {{ delai_txt }}</span>
+                  </td>
+                </tr>
+              </table>
+              <p class="txt" style="margin:26px 0 6px; font-family:Inter,Arial,sans-serif; font-size:13px; font-weight:600; letter-spacing:2px; text-transform:uppercase; color:#d4ff3a;">Rappel de séance{% if equipe %} · {{ equipe.nom }}{% endif %}</p>
+              <h1 class="display hero-title" style="margin:0; font-family:'Barlow Condensed','Arial Narrow',Arial,sans-serif; font-weight:800; font-size:46px; line-height:.95; text-transform:uppercase; color:#ffffff;">
+                {{ joueur.prenom }}, on se retrouve<br><span style="color:#d4ff3a;">à {{ debut|time:"H\hi" }} !</span>
+              </h1>
+            </td>
+          </tr>
+
+          {# ---------- Carte séance ---------- #}
+          <tr>
+            <td class="px" style="padding:30px 36px 8px;">
+              <p class="txt" style="margin:0 0 18px; font-family:Inter,Arial,sans-serif; font-size:15px; line-height:1.6; color:#3d5447;">
+                Tu es convoqué(e) à cette séance qui commence {{ delai_txt }}. Prépare ton sac, hydrate-toi et sois sur le terrain 15 minutes avant le début.
+              </p>
+
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid rgba(16,48,30,.12); border-radius:16px; border-collapse:separate; overflow:hidden;">
+                <tr>
+                  <td style="height:4px; background:#d4ff3a; font-size:0; line-height:0;">&nbsp;</td>
+                </tr>
+                <tr>
+                  <td style="padding:20px 22px;">
+                    <span class="display" style="display:inline-block; padding:4px 10px; border-radius:999px; font-family:'Barlow Condensed','Arial Narrow',Arial,sans-serif; font-weight:800; font-size:12px; letter-spacing:1px; text-transform:uppercase;
+                      {% if type_css == 'match' %}background:rgba(220,38,38,.1); color:#b91c1c;{% elif type_css == 'recup' %}background:rgba(37,99,235,.1); color:#1d4ed8;{% else %}background:rgba(11,107,58,.1); color:#0b6b3a;{% endif %}">
+                      {{ seance.get_type_seance_display }} · {{ seance.get_objectif_display }}
+                    </span>
+                    <h2 class="display" style="margin:10px 0 14px; font-family:'Barlow Condensed','Arial Narrow',Arial,sans-serif; font-weight:800; font-size:28px; line-height:1; text-transform:uppercase; color:#064326;">{{ seance.titre }}</h2>
+
+                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                      <tr>
+                        <td class="col" width="50%" style="padding:6px 0; vertical-align:top;">
+                          <p class="txt" style="margin:0; font-family:Inter,Arial,sans-serif; font-size:11px; font-weight:600; letter-spacing:1px; text-transform:uppercase; color:#6b8275;">Date</p>
+                          <p class="txt" style="margin:2px 0 0; font-family:Inter,Arial,sans-serif; font-size:15px; font-weight:600; color:#0f2118;">{{ seance.date|date:"l j F Y"|capfirst }}</p>
+                        </td>
+                        <td class="col" width="50%" style="padding:6px 0; vertical-align:top;">
+                          <p class="txt" style="margin:0; font-family:Inter,Arial,sans-serif; font-size:11px; font-weight:600; letter-spacing:1px; text-transform:uppercase; color:#6b8275;">Horaire</p>
+                          <p class="txt" style="margin:2px 0 0; font-family:Inter,Arial,sans-serif; font-size:15px; font-weight:600; color:#0f2118;">{{ seance.heure_debut|time:"H:i" }}{% if seance.heure_fin %} – {{ seance.heure_fin|time:"H:i" }}{% endif %}{% if duree %} <span style="color:#6b8275; font-weight:400;">({{ duree }} min)</span>{% endif %}</p>
+                        </td>
+                      </tr>
+                      <tr>
+                        <td class="col" width="50%" style="padding:6px 0; vertical-align:top;">
+                          <p class="txt" style="margin:0; font-family:Inter,Arial,sans-serif; font-size:11px; font-weight:600; letter-spacing:1px; text-transform:uppercase; color:#6b8275;">Lieu</p>
+                          <p class="txt" style="margin:2px 0 0; font-family:Inter,Arial,sans-serif; font-size:15px; font-weight:600; color:#0f2118;">{{ lieu }}</p>
+                        </td>
+                        <td class="col" width="50%" style="padding:6px 0; vertical-align:top;">
+                          <p class="txt" style="margin:0; font-family:Inter,Arial,sans-serif; font-size:11px; font-weight:600; letter-spacing:1px; text-transform:uppercase; color:#6b8275;">Intensité &amp; groupe</p>
+                          <p class="txt" style="margin:2px 0 0; font-family:Inter,Arial,sans-serif; font-size:15px; font-weight:600; color:#0f2118;">RPE {{ seance.rpe|floatformat:0 }}/10 · {{ nb_convoques }} convoqué{{ nb_convoques|pluralize }}</p>
+                        </td>
+                      </tr>
+                    </table>
+
+                    {% if seance.description %}
+                      <p class="txt" style="margin:14px 0 0; padding:12px 14px; border-radius:12px; background:#f3f7f1; font-family:Inter,Arial,sans-serif; font-size:14px; line-height:1.55; color:#3d5447;">
+                        <strong style="color:#064326;">Programme :</strong> {{ seance.description|linebreaksbr }}
+                      </p>
+                    {% endif %}
+                  </td>
+                </tr>
+              </table>
+
+              {% if est_indisponible %}
+                <p class="txt" style="margin:16px 0 0; padding:12px 14px; border-radius:12px; background:rgba(217,119,6,.1); border:1px solid rgba(217,119,6,.3); font-family:Inter,Arial,sans-serif; font-size:14px; color:#b45309;">
+                  Ton statut actuel est <strong>{{ statut_joueur }}</strong> : préviens le staff si tu ne peux pas participer.
+                </p>
+              {% endif %}
+            </td>
+          </tr>
+
+          {# ---------- Bouton ---------- #}
+          <tr>
+            <td class="px" align="center" style="padding:22px 36px 32px;">
+              <a class="cta display" href="{{ lien_seance }}" style="display:inline-block; padding:14px 30px; border-radius:12px; background:#064326; color:#d4ff3a; text-decoration:none; font-family:'Barlow Condensed','Arial Narrow',Arial,sans-serif; font-weight:800; font-size:18px; letter-spacing:1px; text-transform:uppercase;">Voir la séance &rarr;</a>
+            </td>
+          </tr>
+
+          {# ---------- Pied ---------- #}
+          <tr>
+            <td class="px" style="padding:18px 36px; background:#0f2118;">
+              <p class="txt" style="margin:0; font-family:Inter,Arial,sans-serif; font-size:12px; line-height:1.6; color:rgba(238,246,240,.7);">
+                <span style="color:#d4ff3a; font-weight:600;">YALLA · Training &amp; Performance</span><br>
+                Tu reçois ce message car tu es convoqué(e) à cette séance.
+                <a href="{{ lien_site }}" style="color:#d4ff3a;">Ouvrir YALLA</a>
+              </p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>

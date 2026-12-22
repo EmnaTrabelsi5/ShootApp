@@ -8,7 +8,10 @@
     <h1 class="hero-title">Scouting<br><span class="hero-title-2">et talents</span></h1>
     <p class="hero-sub">Repérez les profils prometteurs, centralisez les observations et suivez les recommandations du club.</p>
     <div class="hero-actions">
-      <a class="btn btn-primary" href="{% url 'scoutApp:rapport-create' %}">
+      <a class="btn btn-primary" href="{% url 'scoutApp:recrutement' %}">
+        <span class="btn-ic">{% icon "flag" %}</span><span>Plan de recrutement</span>
+      </a>
+      <a class="btn btn-ghost" href="{% url 'scoutApp:rapport-create' %}">
         <span class="btn-ic">{% icon "plus" %}</span><span>Nouveau rapport</span>
       </a>
       <a class="btn btn-ghost" href="{% url 'scoutApp:scout-create' %}">{% icon "user-check" %}<span>Ajouter un scout</span></a>

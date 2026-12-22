@@ -1,0 +1,98 @@
+{% extends "competitionApp/base_matchs.html" %}
+{% load static footlab %}
+
+{% block titre %}Importer des statistiques{% endblock %}
+
+{% block contenu %}
+<div style="max-width: 980px; margin: 0 auto 20px;">
+  <a href="{% url 'competitionApp:match_detail' match.pk %}?onglet=statistiques" class="btn btn-ghost" style="font-size: 13.5px;">
+    {% icon "arrow-left" %}<span>Retour au match</span>
+  </a>
+</div>
+
+<div class="import-page">
+  <header class="import-entete">
+    <p class="eyebrow">Import des statistiques · {{ match.competition.nom }}</p>
+    <h1>{{ match.equipe_domicile.nom }} – {{ match.equipe_exterieur.nom }}</h1>
+    {% include "competitionApp/_etapes_import.html" with etape=1 %}
+  </header>
+
+  <div class="import-sources">
+    {# ---------- Source 1 : StatsBomb en direct ---------- #}
+    <section class="classement-card import-source" aria-label="Importer depuis StatsBomb">
+      <div class="timeline-head">
+        <h2 class="timeline-title">{% icon "activity" %}<span>Depuis StatsBomb</span></h2>
+        <span class="import-badge">Direct</span>
+      </div>
+      <p class="form-help">Choisissez une compétition, puis le match.</p>
+
+      {% if erreur_statsbomb %}
+        <div class="form-alert" role="alert">{% icon "alert" %}<div>{{ erreur_statsbomb }}</div></div>
+      {% else %}
+        {% if match_trouve %}
+          <p class="import-trouve">{% icon "check" %}<span>Match d'origine retrouvé : vérifiez puis cliquez sur « Importer ce match ».</span></p>
+        {% endif %}
+        <label class="import-recherche">
+          {% icon "search" %}
+          <input type="search" data-filtre-select="sb-competitions" placeholder="Rechercher une compétition (ex. Bundesliga, 2023)…" aria-label="Rechercher une compétition StatsBomb" autocomplete="off">
+          <small data-filtre-compte></small>
+        </label>
+        <form method="get" class="import-ligne">
+          <div class="comp-select-wrap">
+            {% icon "trophy" %}
+            <select name="competition" id="sb-competitions" class="comp-select" onchange="this.form.submit()" aria-label="Compétition StatsBomb">
+              <option value="">Choisir une compétition…</option>
+              {% for c in competitions %}
+                <option value="{{ c.valeur }}" {% if competition_choisie == c.valeur %}selected{% endif %}>{{ c.libelle }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <noscript><button class="btn btn-ghost" type="submit">Afficher les matchs</button></noscript>
+        </form>
+
+        {% if form_statsbomb %}
+          <label class="import-recherche">
+            {% icon "search" %}
+            <input type="search" data-filtre-select="sb-matchs" placeholder="Rechercher un match (équipe, date…)" aria-label="Rechercher un match StatsBomb" autocomplete="off">
+            <small data-filtre-compte></small>
+          </label>
+          <form method="post" action="?competition={{ competition_choisie }}" class="import-ligne">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="statsbomb">
+            <input type="hidden" name="competition" value="{{ competition_choisie }}">
+            <div class="comp-select-wrap import-select-large">
+              {% icon "calendar" %}
+              <select name="match_id" id="sb-matchs" class="comp-select" aria-label="Match StatsBomb" required>
+                {% for valeur, libelle in form_statsbomb.fields.match_id.choices %}
+                  <option value="{{ valeur }}" {% if form_statsbomb.match_id.value == valeur %}selected{% endif %}>{{ libelle }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            {% for error in form_statsbomb.match_id.errors %}<span class="form-error">{% icon "alert" %} {{ error }}</span>{% endfor %}
+            <button type="submit" class="btn btn-primary"><span class="btn-ic">{% icon "check" %}</span><span>Importer ce match</span></button>
+          </form>
+        {% endif %}
+      {% endif %}
+      <p class="import-mention">{{ mention_statsbomb }}</p>
+    </section>
+
+    {# ---------- Source 2 : fichier du PC ---------- #}
+    <section class="classement-card import-source" aria-label="Importer un fichier">
+      <div class="timeline-head">
+        <h2 class="timeline-title">{% icon "clipboard" %}<span>Depuis un fichier</span></h2>
+        <span class="import-badge">CSV · JSON</span>
+      </div>
+      <p class="form-help">CSV (une ligne par équipe) ou JSON StatsBomb · <a href="{% url 'competitionApp:modele_csv' %}">modèle CSV</a></p>
+      <form method="post" enctype="multipart/form-data" class="import-ligne">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="fichier">
+        <label class="import-fichier">
+          {{ form_fichier.fichier }}
+        </label>
+        {% for error in form_fichier.fichier.errors %}<span class="form-error">{% icon "alert" %} {{ error }}</span>{% endfor %}
+        <button type="submit" class="btn btn-primary"><span class="btn-ic">{% icon "check" %}</span><span>Lire le fichier</span></button>
+      </form>
+    </section>
+  </div>
+</div>
+{% endblock %}

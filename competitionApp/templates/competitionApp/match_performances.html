@@ -1,0 +1,88 @@
+{% extends "competitionApp/base_matchs.html" %}
+{% load footlab %}
+
+{% block titre %}Performances individuelles{% endblock %}
+
+{% block contenu %}
+<div style="max-width: 1100px; margin: 0 auto 20px;">
+  <a href="{% url 'competitionApp:match_detail' match.pk %}" class="btn btn-ghost" style="font-size: 13.5px;">
+    {% icon "arrow-left" %}
+    <span>Retour au match</span>
+  </a>
+</div>
+
+<div class="form-card" style="max-width: 1100px;">
+  <header style="margin-bottom: 22px;">
+    <p class="eyebrow" style="margin-bottom: 6px;">{{ match.competition.nom }} · {{ match.date_heure|date:"d/m/Y" }}</p>
+    <h1 style="font-family: var(--display); font-weight: 800; font-size: 34px; text-transform: uppercase; line-height: 1;">
+      Performances individuelles
+    </h1>
+    <p style="color: var(--muted); font-size: 14px; margin-top: 8px;">
+      Saisissez les statistiques observées pour chaque joueur. Seuls les matchs terminés et validés alimenteront les recommandations.
+    </p>
+    {% if match.est_valide %}
+      <p class="form-help" style="margin-top: 8px;">Ce résultat est verrouillé; ses performances ne peuvent plus être modifiées.</p>
+    {% endif %}
+  </header>
+
+  <form method="post" novalidate>
+    {% csrf_token %}
+    {% for groupe in groupes_performances %}
+      <section style="margin-top: 24px;">
+        <h2 style="margin-bottom: 10px; font-family: var(--display); font-size: 23px; font-weight: 800; text-transform: uppercase;">
+          {{ groupe.equipe.nom }}
+        </h2>
+        {% if groupe.lignes %}
+          <div style="overflow-x: auto;">
+            <table class="stats-saisie" style="min-width: 900px;">
+              <thead>
+                <tr>
+                  <th scope="col">Joueur</th>
+                  <th scope="col">Titulaire</th>
+                  <th scope="col">Minutes</th>
+                  <th scope="col">Buts</th>
+                  <th scope="col">Passes décisives</th>
+                  <th scope="col">Tirs</th>
+                  <th scope="col">Cartons jaunes</th>
+                  <th scope="col">Cartons rouges</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for ligne in groupe.lignes %}
+                  <tr>
+                    <th scope="row" style="white-space: nowrap;">{{ ligne.joueur.prenom }} {{ ligne.joueur.nom }}</th>
+                    <td>
+                      <label class="sr-only" for="{{ ligne.form.titulaire.id_for_label }}">Titulaire : {{ ligne.joueur }}</label>
+                      {{ ligne.form.titulaire }}
+                      {% for error in ligne.form.titulaire.errors %}<span class="form-error">{{ error }}</span>{% endfor %}
+                    </td>
+                    {% for champ in ligne.form %}
+                      {% if champ.name != "titulaire" %}
+                        <td>
+                          <label class="sr-only" for="{{ champ.id_for_label }}">{{ champ.label }} : {{ ligne.joueur }}</label>
+                          {{ champ }}
+                          {% for error in champ.errors %}<span class="form-error">{{ error }}</span>{% endfor %}
+                        </td>
+                      {% endif %}
+                    {% endfor %}
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% else %}
+          <p class="form-help">Aucun joueur actif n'est actuellement affecté à cette équipe.</p>
+        {% endif %}
+      </section>
+    {% endfor %}
+
+    <div class="form-actions">
+      <a class="btn btn-ghost" href="{% url 'competitionApp:match_detail' match.pk %}">Annuler</a>
+      <button type="submit" class="btn btn-primary">
+        <span class="btn-ic">{% icon "check" %}</span>
+        <span>Enregistrer les performances</span>
+      </button>
+    </div>
+  </form>
+</div>
+{% endblock %}

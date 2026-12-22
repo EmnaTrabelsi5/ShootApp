@@ -15,7 +15,7 @@ S'il ne décroche pas ou s'il est occupé, un 2e appel part 30 minutes plus tard
 | Rôle | Outil |
 |---|---|
 | Appel et messages | Telegram, avec un compte utilisateur (un bot Telegram ne peut pas appeler) : **Kurigram** + **py-tgcalls** |
-| Voix | `MOTEUR_TTS` : **HeyGen** (`heygen`, voix « nadine »), modèle gratuit via OpenRouter ; sinon **edge-tts** (`microsoft`) : voix tunisienne `ar-TN-ReemNeural` pour la derja + `fr-FR-DeniseNeural` pour les mots français. En cas d'échec, la voix Microsoft prend le relais. |
+| Voix | `MOTEUR_TTS` : **Fish Audio S3 Pro** (`fish`, voix `VOIX_FISH`, vide = voix par défaut) ou **HeyGen** (`heygen`, voix « nadine »), modèles gratuits via OpenRouter ; sinon **edge-tts** (`microsoft`) : voix tunisienne `ar-TN-ReemNeural` pour la derja + `fr-FR-DeniseNeural` pour les mots français. En cas d'échec, la voix suivante prend le relais : Fish, puis HeyGen, puis Microsoft. Chaque voix peut avoir sa clé (`OPENROUTER_API_KEY_FISH`, `OPENROUTER_API_KEY_HEYGEN`), sinon `OPENROUTER_API_KEY`. |
 | Carte YALLA | **Pillow** |
 
 ## Langue des appels
@@ -33,6 +33,19 @@ La date et l’heure sont dites en derja (lettres arabes). Les détails de la s�
    ```
 
 `ffmpeg` (et `ffprobe`) doit être installé pour lire l'audio pendant l'appel.
+
+## Comparer les voix
+
+Le même appel d'exemple (derja + français) est généré par chaque moteur, avec le temps de génération :
+
+```
+python manage.py comparer_voix
+python manage.py comparer_voix --moteurs fish heygen
+python manage.py comparer_voix --texte "عسلامة Sami، Au programme : passes en triangle."
+```
+
+Les fichiers `heygen.mp3`, `fish.mp3` et `microsoft.mp3` sont dans `donnees/comparaison/`. Pour garder une voix,
+mettez `MOTEUR_TTS=heygen`, `fish` ou `microsoft` dans le `.env`.
 
 ## Utilisation
 

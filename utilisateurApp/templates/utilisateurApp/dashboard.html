@@ -6,6 +6,11 @@
 {% block body_class %}page-simple{% endblock %}
 {% block nav_joueurs_current %}{% endblock %}
 
+{% block extra_css %}
+  {# Blocs Évolution, Domicile/Extérieur, Bilan PDF et Recommandations (US 4.5 / 4.6) #}
+  <link rel="stylesheet" href="{% static 'css/entraineurs.css' %}?v=3.2">
+{% endblock %}
+
 {% block content %}
 <section class="dash">
 
@@ -218,6 +223,16 @@
       </section>
     </div>
 
+    {# =================== ÉVOLUTION & DOMICILE / EXTÉRIEUR (US 4.5) =================== #}
+    {% if evolution %}
+      {% include "entraineurApp/_evolution.html" with pdf_id="bilan-pdf-dashboard" %}
+    {% endif %}
+
+    {# =================== RECOMMANDATIONS & SUGGESTIONS STAFF (US 4.6) =================== #}
+    {% if suggestions %}
+      {% include "entraineurApp/_suggestions.html" %}
+    {% endif %}
+
     {# =================== ADJOINTS & STAFF DE SON ÉQUIPE : PROGRESSION =================== #}
     <section class="dash-panel">
       <div class="dash-panel-head">
@@ -322,7 +337,7 @@
     <section class="dash-panel">
       <div class="dash-panel-head">
         <h2>{% icon "users" %}<span>Comptes utilisateurs YALLA</span></h2>
-        <span class="kpi-tag">{{ total_comptes }} compte{{ total_comptes|pluralize }}</span>
+        <span class="kpi-tag">{{ total_comptes }} compte{{ total_comptes|pluralize }}</span>{% if est_admin %} <a class="btn btn-primary" href="{% url 'comptes:gestion' %}">Gérer les comptes</a>{% endif %}
       </div>
       <div class="roles-strip">
         {% for r in comptes_par_role %}
@@ -335,9 +350,36 @@
     </section>
   {% endif %}
 
+  {# =================== RAPPELS E-MAIL DES SÉANCES (planning /seances/) =================== #}
+  <section class="dash-panel" aria-labelledby="rappels-titre">
+    <div class="dash-panel-head">
+      <h2 id="rappels-titre">{% icon "mail" %}<span>Rappels e-mail des séances</span></h2>
+      <span class="kpi-tag">1 h avant · joueurs convoqués</span>
+    </div>
+    {% if rappels_seances %}
+      <div class="dash-list">
+        {% for r in rappels_seances %}
+          <div class="dash-item">
+            <div>
+              <strong>{{ r.seance.titre }}</strong>
+              <small>{{ r.debut|date:"D d/m" }} · {{ r.debut|time:"H:i" }} · {{ r.convoques }} convoqué{{ r.convoques|pluralize }}{% if r.seance.terrain %} · Terrain {{ r.seance.terrain }}{% endif %}</small>
+            </div>
+            <span style="display:inline-flex; align-items:center; gap:8px; flex-wrap:wrap; justify-content:flex-end;">
+              <span class="coach-mail-badge is-{{ r.etat }}">{% icon "mail" 13 %} {{ r.libelle }}</span>
+              <a class="coach-mail-badge is-link" href="{% url 'entraineur:apercu_rappel' r.seance.pk %}" target="_blank" rel="noopener">Aperçu</a>
+            </span>
+          </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="dash-empty">Aucune séance à venir avec une heure de début dans le planning.</div>
+    {% endif %}
+  </section>
+
   {# =================== ACCÈS RAPIDES =================== #}
   <div class="dash-grid">
     {% if est_admin %}
+      <a class="dash-card" href="{% url 'comptes:gestion' %}">{% icon "user" %}<b>Gestion des comptes</b><small>Voir, suspendre ou supprimer un compte</small></a>
       <a class="dash-card" href="{% url 'admin:index' %}">{% icon "shield" %}<b>Administration</b><small>Comptes, rôles et données Django</small></a>
     {% endif %}
     <a class="dash-card" href="{% url 'entraineur:liste' %}">{% icon "clipboard" %}<b>Entraîneurs &amp; Adjoints</b><small>Staff visible et progression</small></a>
@@ -346,9 +388,14 @@
   </div>
 
 </section>
+
+{% if coach_actif and evolution %}
+  {% include "entraineurApp/_bilan_pdf.html" with coach=coach_actif pdf_id="bilan-pdf-dashboard" %}
+{% endif %}
 {% endblock %}
 
 {% block extra_js %}
+{% include "entraineurApp/_bilan_pdf_js.html" %}
 <script>
   document.addEventListener("DOMContentLoaded", () => {
     if (!window.gsap || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;

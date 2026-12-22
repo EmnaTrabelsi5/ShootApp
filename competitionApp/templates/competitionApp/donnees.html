@@ -1,0 +1,74 @@
+{% extends "competitionApp/base_matchs.html" %}
+{% load static footlab %}
+
+{% block titre %}Données{% endblock %}
+
+{% block contenu %}
+<div class="import-page">
+  <header class="import-entete">
+    <p class="eyebrow">Gestion des matchs · Données</p>
+    <h1>Import et export des statistiques</h1>
+    <p class="form-help">Import depuis l'onglet Statistiques d'un match terminé · <a href="{% url 'competitionApp:modele_csv' %}">modèle CSV</a></p>
+  </header>
+
+  {# ---------- Export : tous les utilisateurs connectés ---------- #}
+  <section class="classement-card" aria-label="Exporter les statistiques">
+    <div class="timeline-head">
+      <h2 class="timeline-title">{% icon "activity" %}<span>Exporter les statistiques</span></h2>
+      <span class="import-badge">{{ nb_matchs_exportables }} match{{ nb_matchs_exportables|pluralize }} validé{{ nb_matchs_exportables|pluralize }}</span>
+    </div>
+    <p class="form-help">Une ligne par équipe et par match validé, en CSV compatible Excel.</p>
+    <form method="get" action="{% url 'competitionApp:export_csv' %}" class="import-ligne">
+      <div class="comp-select-wrap">{% icon "trophy" %}{{ form_export.competition }}</div>
+      <div class="comp-select-wrap">{% icon "calendar" %}{{ form_export.saison }}</div>
+      <button type="submit" class="btn btn-primary"><span class="btn-ic">{% icon "check" %}</span><span>Télécharger le CSV</span></button>
+    </form>
+    <details class="export-colonnes">
+      <summary>Colonnes du fichier</summary>
+      <p>{% for c in colonnes_export %}<code>{{ c }}</code>{% if not forloop.last %} · {% endif %}{% endfor %}</p>
+    </details>
+  </section>
+
+  {% if peut_gerer %}
+    {% if brouillons %}
+    <section class="classement-card" aria-label="Vos imports en cours">
+      <div class="timeline-head"><h2 class="timeline-title">{% icon "pencil" %}<span>Vos imports non terminés</span></h2></div>
+      <ul class="import-brouillons">
+        {% for b in brouillons %}
+          <li><a href="{% url 'competitionApp:import_detail' b.pk %}">{{ b.match.equipe_domicile.nom }} – {{ b.match.equipe_exterieur.nom }} · {{ b.nom_fichier }} · {{ b.date_creation|date:"d/m H:i" }} →</a></li>
+        {% endfor %}
+      </ul>
+    </section>
+    {% endif %}
+
+    <section class="classement-card" aria-label="Journal des imports">
+      <div class="timeline-head"><h2 class="timeline-title">{% icon "clipboard" %}<span>Journal des imports</span></h2></div>
+      {% if imports %}
+      <div class="import-tableau-wrap">
+        <table class="classement-table import-tableau">
+          <thead>
+            <tr><th scope="col">Date</th><th scope="col">Match</th><th scope="col">Source</th><th scope="col">Fichier</th><th scope="col">Auteur</th><th scope="col">Statut</th><th scope="col"></th></tr>
+          </thead>
+          <tbody>
+            {% for i in imports %}
+            <tr>
+              <td>{{ i.date_creation|date:"d/m/Y H:i" }}</td>
+              <td>{{ i.match.equipe_domicile.nom }} – {{ i.match.equipe_exterieur.nom }}</td>
+              <td>{{ i.get_source_display }}<br><small>{{ i.get_mode_display }}</small></td>
+              <td><code>{{ i.nom_fichier|truncatechars:28 }}</code></td>
+              <td>{{ i.auteur|default:"—" }}</td>
+              <td><span class="status-badge import-statut-{{ i.statut|lower }}">{{ i.get_statut_display }}</span></td>
+              <td><a href="{% url 'competitionApp:import_detail' i.pk %}">Voir →</a></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+        <p class="form-help">Aucun import pour l'instant.</p>
+      {% endif %}
+    </section>
+  {% endif %}
+
+</div>
+{% endblock %}

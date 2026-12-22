@@ -1,0 +1,157 @@
+Aucune séance à notifier.
+Aucune séance à notifier.
+Aucune séance à notifier.
+Aucune séance à notifier.
+Aucune séance à notifier.
+Aucune séance à notifier.
+Aucune séance à notifier.
+Aucune séance à notifier.
+Aucune séance à notifier.
+Aucune séance à notifier.
+Aucune séance à notifier.
+Aucune séance à notifier.
+Aucune séance à notifier.
+Aucune séance à notifier.
+Aucune séance à notifier.
+Aucune séance à notifier.
+Aucune séance à notifier.
+Aucune séance à notifier.
+Aucune séance à notifier.
+Aucune séance à notifier.
+Aucune séance à notifier.
+Aucune séance à notifier.
+Aucune séance à notifier.
+^CAucune séance à notifier.
+Aucune séance à notifier.
+Aucune séance à notifier.
+Aucune séance à notifier.
+Aucune séance à notifier.
+^CAucune séance à notifier.
+^CAucune séance à notifier.
+^CAucune séance à notifier.
+Aucune séance à notifier.
+Traceback (most recent call last):
+  File "C:\Users\emnat\Desktop\git\yalla (software)\Derniere integ scout\manage.py", line 22, in <module>
+    main()
+    ~~~~^^
+  File "C:\Users\emnat\Desktop\git\yalla (software)\Derniere integ scout\manage.py", line 18, in main
+    execute_from_command_line(sys.argv)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^
+  File "C:\Users\emnat\Desktop\git\yalla (software)\Derniere integ scout\.venv\Lib\site-packages\django\core\management\__init__.py", line 442, in execute_from_command_line
+    utility.execute()
+    ~~~~~~~~~~~~~~~^^
+  File "C:\Users\emnat\Desktop\git\yalla (software)\Derniere integ scout\.venv\Lib\site-packages\django\core\management\__init__.py", line 436, in execute
+    self.fetch_command(subcommand).run_from_argv(self.argv)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^
+  File "C:\Users\emnat\Desktop\git\yalla (software)\Derniere integ scout\.venv\Lib\site-packages\django\core\management\base.py", line 420, in run_from_argv
+    self.execute(*args, **cmd_options)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\emnat\Desktop\git\yalla (software)\Derniere integ scout\.venv\Lib\site-packages\django\core\management\base.py", line 461, in execute
+    self.check(**check_kwargs)
+    ~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "C:\Users\emnat\Desktop\git\yalla (software)\Derniere integ scout\.venv\Lib\site-packages\django\core\management\base.py", line 496, in check
+    all_issues = checks.run_checks(
+        app_configs=app_configs,
+    ...<2 lines>...
+        databases=databases,
+    )
+  File "C:\Users\emnat\Desktop\git\yalla (software)\Derniere integ scout\.venv\Lib\site-packages\django\core\checks\registry.py", line 90, in run_checks
+    new_errors = check(app_configs=app_configs, databases=databases)
+  File "C:\Users\emnat\Desktop\git\yalla (software)\Derniere integ scout\.venv\Lib\site-packages\django\core\checks\urls.py", line 16, in check_url_config
+    return check_resolver(resolver)
+  File "C:\Users\emnat\Desktop\git\yalla (software)\Derniere integ scout\.venv\Lib\site-packages\django\core\checks\urls.py", line 26, in check_resolver
+    return check_method()
+  File "C:\Users\emnat\Desktop\git\yalla (software)\Derniere integ scout\.venv\Lib\site-packages\django\urls\resolvers.py", line 531, in check
+    for pattern in self.url_patterns:
+                   ^^^^^^^^^^^^^^^^^
+  File "C:\Users\emnat\Desktop\git\yalla (software)\Derniere integ scout\.venv\Lib\site-packages\django\utils\functional.py", line 47, in __get__
+    res = instance.__dict__[self.name] = self.func(instance)
+                                         ~~~~~~~~~^^^^^^^^^^
+  File "C:\Users\emnat\Desktop\git\yalla (software)\Derniere integ scout\.venv\Lib\site-packages\django\urls\resolvers.py", line 718, in url_patterns
+    patterns = getattr(self.urlconf_module, "urlpatterns", self.urlconf_module)
+                       ^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\emnat\Desktop\git\yalla (software)\Derniere integ scout\.venv\Lib\site-packages\django\utils\functional.py", line 47, in __get__
+    res = instance.__dict__[self.name] = self.func(instance)
+                                         ~~~~~~~~~^^^^^^^^^^
+  File "C:\Users\emnat\Desktop\git\yalla (software)\Derniere integ scout\.venv\Lib\site-packages\django\urls\resolvers.py", line 711, in urlconf_module
+    return import_module(self.urlconf_name)
+  File "C:\Users\emnat\AppData\Local\Python\pythoncore-3.14-64\Lib\importlib\__init__.py", line 88, in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen importlib._bootstrap>", line 1406, in _gcd_import
+  File "<frozen importlib._bootstrap>", line 1371, in _find_and_load
+  File "<frozen importlib._bootstrap>", line 1342, in _find_and_load_unlocked
+  File "<frozen importlib._bootstrap>", line 938, in _load_unlocked
+  File "<frozen importlib._bootstrap_external>", line 759, in exec_module
+  File "<frozen importlib._bootstrap>", line 491, in _call_with_frames_removed
+  File "C:\Users\emnat\Desktop\git\yalla (software)\Derniere integ scout\config\urls.py", line 30, in <module>
+    path('equipes/', include('equipeApp.urls')),
+                     ~~~~~~~^^^^^^^^^^^^^^^^^^
+  File "C:\Users\emnat\Desktop\git\yalla (software)\Derniere integ scout\.venv\Lib\site-packages\django\urls\conf.py", line 39, in include
+    urlconf_module = import_module(urlconf_module)
+  File "C:\Users\emnat\AppData\Local\Python\pythoncore-3.14-64\Lib\importlib\__init__.py", line 88, in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen importlib._bootstrap>", line 1406, in _gcd_import
+  File "<frozen importlib._bootstrap>", line 1371, in _find_and_load
+  File "<frozen importlib._bootstrap>", line 1342, in _find_and_load_unlocked
+  File "<frozen importlib._bootstrap>", line 938, in _load_unlocked
+  File "<frozen importlib._bootstrap_external>", line 759, in exec_module
+  File "<frozen importlib._bootstrap>", line 491, in _call_with_frames_removed
+  File "C:\Users\emnat\Desktop\git\yalla (software)\Derniere integ scout\equipeApp\urls.py", line 3, in <module>
+    from . import views
+  File "C:\Users\emnat\Desktop\git\yalla (software)\Derniere integ scout\equipeApp\views.py", line 24, in <module>
+    from .ia import alertes_pour_president, executer_analyse_equipes
+  File "C:\Users\emnat\Desktop\git\yalla (software)\Derniere integ scout\equipeApp\ia.py", line 12, in <module>
+    from sklearn.cluster import KMeans
+  File "C:\Users\emnat\Desktop\git\yalla (software)\Derniere integ scout\.venv\Lib\site-packages\sklearn\__init__.py", line 70, in <module>
+    from sklearn.base import clone  # noqa: E402
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\emnat\Desktop\git\yalla (software)\Derniere integ scout\.venv\Lib\site-packages\sklearn\base.py", line 20, in <module>
+    from sklearn.utils._metadata_requests import _MetadataRequester, _routing_enabled
+  File "C:\Users\emnat\Desktop\git\yalla (software)\Derniere integ scout\.venv\Lib\site-packages\sklearn\utils\__init__.py", line 9, in <module>
+    from sklearn.utils._chunking import gen_batches, gen_even_slices
+  File "C:\Users\emnat\Desktop\git\yalla (software)\Derniere integ scout\.venv\Lib\site-packages\sklearn\utils\_chunking.py", line 11, in <module>
+    from sklearn.utils._param_validation import Interval, validate_params
+  File "C:\Users\emnat\Desktop\git\yalla (software)\Derniere integ scout\.venv\Lib\site-packages\sklearn\utils\_param_validation.py", line 14, in <module>
+    from scipy.sparse import csr_array, issparse
+  File "C:\Users\emnat\Desktop\git\yalla (software)\Derniere integ scout\.venv\Lib\site-packages\scipy\sparse\__init__.py", line 251, in <module>
+    from ._csr import *
+  File "C:\Users\emnat\Desktop\git\yalla (software)\Derniere integ scout\.venv\Lib\site-packages\scipy\sparse\_csr.py", line 15, in <module>
+    from ._compressed import _cs_matrix
+  File "C:\Users\emnat\Desktop\git\yalla (software)\Derniere integ scout\.venv\Lib\site-packages\scipy\sparse\_compressed.py", line 8, in <module>
+    from scipy._lib._util import _prune_array, copy_if_needed
+  File "C:\Users\emnat\Desktop\git\yalla (software)\Derniere integ scout\.venv\Lib\site-packages\scipy\_lib\_util.py", line 16, in <module>
+    from scipy._lib._array_api import (Array, array_namespace, is_lazy_array, is_numpy,
+                                       is_marray, xp_size, xp_result_device, xp_result_type)
+  File "C:\Users\emnat\Desktop\git\yalla (software)\Derniere integ scout\.venv\Lib\site-packages\scipy\_lib\_array_api.py", line 24, in <module>
+    from scipy._external.array_api_compat import (
+    ...<17 lines>...
+    )
+  File "C:\Users\emnat\Desktop\git\yalla (software)\Derniere integ scout\.venv\Lib\site-packages\scipy\_external\array_api_compat\numpy\__init__.py", line 9, in <module>
+    __all__ = clone_module("numpy", globals())
+  File "C:\Users\emnat\Desktop\git\yalla (software)\Derniere integ scout\.venv\Lib\site-packages\scipy\_external\array_api_compat\_internal.py", line 64, in clone_module
+    exec(f"from {mod.__name__} import *", objs)
+    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<string>", line 1, in <module>
+  File "<frozen importlib._bootstrap>", line 1429, in _handle_fromlist
+  File "<frozen importlib._bootstrap>", line 1431, in _handle_fromlist
+  File "C:\Users\emnat\Desktop\git\yalla (software)\Derniere integ scout\.venv\Lib\site-packages\numpy\__init__.py", line 727, in __getattr__
+    import numpy.random as random
+  File "C:\Users\emnat\Desktop\git\yalla (software)\Derniere integ scout\.venv\Lib\site-packages\numpy\random\__init__.py", line 180, in <module>
+    from . import _bounded_integers, _common, _pickle
+  File "numpy/random/_bounded_integers.pyx", line 1, in init numpy.random._bounded_integers
+  File "<frozen importlib._bootstrap>", line 1360, in _find_and_load
+KeyboardInterrupt
+^C^CAucune séance à notifier.
+Aucune séance à notifier.
+Aucune séance à notifier.
+Aucune séance à notifier.
+^CAucune séance à notifier.
+^CAucune séance à notifier.
+Aucune séance à notifier.
+Aucune séance à notifier.
+Aucune séance à notifier.
+Aucune séance à notifier.
+Aucune séance à notifier.
+Aucune séance à notifier.

@@ -1,8 +1,9 @@
 import re
 from datetime import date, datetime, timedelta
 
+from django.contrib import messages
 from django.http import JsonResponse
-from django.shortcuts import get_object_or_404, render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 from django.urls import reverse
 
@@ -14,6 +15,10 @@ import json
 from .exercices import EXERCICES, PAR_ID
 from .materiel import MATERIEL, materiel_affiche
 from . import regles
+from utilisateurApp.roles import (   # droits d'accès centralisés (séances par équipe)
+    equipe_de_l_entraineur, joueurs_convocables_ids, peut_planifier_seances, peut_voir_seances,
+    seances_modifiables, seances_visibles,
+)
 
 # Taille de l'effectif pro (sert au calcul de la disponibilité)
 EFFECTIF_TOTAL = 24   # valeur de secours si le module Joueurs est vide
@@ -196,9 +201,10 @@ def _prochain_match(aujourdhui):
     }
 
 
-def _ateliers(aujourdhui):
+def _ateliers(aujourdhui, base=None):
     """Ateliers de la prochaine séance qui en a (sinon de la dernière)."""
-    avec_ateliers = Seance.objects.exclude(type_seance="MATCH").filter(ateliers__isnull=False).distinct()
+    base = Seance.objects.all() if base is None else base
+    avec_ateliers = base.exclude(type_seance="MATCH").filter(ateliers__isnull=False).distinct()
     seance = (avec_ateliers.filter(date__gte=aujourdhui).order_by("date", "heure_debut").first()
               or avec_ateliers.order_by("-date", "-heure_debut").first())
     ateliers, materiel = [], ""
@@ -212,15 +218,16 @@ def _ateliers(aujourdhui):
     return seance, ateliers, materiel
 
 
-def _joueurs_data():
-    """Effectif pour le sélecteur visuel (envoyé en JSON au navigateur)."""
-    return [j.__dict__ for j in get_joueurs()]
+def _joueurs_data(ids=None):
+    """Effectif pour le sélecteur visuel (envoyé en JSON au navigateur) ; ids = joueurs convocables."""
+    return [j.__dict__ for j in get_joueurs() if ids is None or j.id in ids]
 
 
-def _validation_data(aujourdhui):
+def _validation_data(aujourdhui, base=None):
     """Données pour la validation en direct dans la popup (le serveur revérifie tout)."""
     fin = aujourdhui + timedelta(days=regles.JOURS_MAX_AVANCE)
-    seances = Seance.objects.exclude(type_seance="MATCH").filter(date__gte=aujourdhui)
+    base = Seance.objects.all() if base is None else base
+    seances = base.exclude(type_seance="MATCH").filter(date__gte=aujourdhui)
     return {
         "regles": regles.pour_js(),
         "aujourdhui": aujourdhui.isoformat(),
@@ -241,10 +248,11 @@ PIONS = [
 ]
 
 
-def _seance_tableau(aujourdhui):
+def _seance_tableau(aujourdhui, base=None):
     """Prochain entraînement (pas décrassage, repos ou match) qui a des joueurs convoqués, et ses joueurs."""
     par_id = {j.id: j for j in get_joueurs()}
-    prochaines = (Seance.objects.filter(date__gte=aujourdhui, type_seance="ENTRAINEMENT")
+    base = Seance.objects.all() if base is None else base
+    prochaines = (base.filter(date__gte=aujourdhui, type_seance="ENTRAINEMENT")
                   .order_by("date", "heure_debut"))
     for seance in prochaines:
         joueurs = [par_id[i] for i in (seance.joueurs_ids or []) if i in par_id]
@@ -370,12 +378,32 @@ def _repartition(seances):
     return {"objectifs": objectifs, "nb": len(seances), "duree": _hm(total_min) if total_min else "0h"}
 
 
+def _refuser(request, message):
+    """Réponse JSON 403 pour la popup ; message + retour au planning sinon."""
+    if request.headers.get("x-requested-with") == "XMLHttpRequest" or request.method == "POST":
+        return JsonResponse({"ok": False, "erreur": message}, status=403)
+    messages.error(request, message)
+    return redirect("seances:planning")
+
+
+def _limiter_convocation(form, user):
+    """Un entraîneur ne convoque que les joueurs de son équipe."""
+    ids = joueurs_convocables_ids(user)
+    if ids is not None:
+        form.fields["joueurs"].choices = [c for c in form.fields["joueurs"].choices if int(c[0]) in ids]
+    return form
+
+
 def planning(request):
+    if not peut_voir_seances(request.user):
+        messages.error(request, "Le planning des séances est réservé au staff, aux entraîneurs et aux joueurs.")
+        return redirect("accueil")
     aujourdhui = date.today()
     lundi = _semaine_demandee(request)
     dimanche = lundi + timedelta(days=6)
 
-    seances = Seance.objects.exclude(type_seance="MATCH")   # les matchs viennent du module Match
+    base = seances_visibles(request.user, Seance.objects.all())   # séances du club de l'utilisateur
+    seances = base.exclude(type_seance="MATCH")   # les matchs viennent du module Match
     # Filtre par objectif : appliqué dans le navigateur (filtres.js), sans recharger la page.
     # On garde ?objectif=… pour arriver sur la page avec un filtre déjà choisi.
     objectif = request.GET.get("objectif", "")
@@ -424,13 +452,13 @@ def planning(request):
         semaine.append(_carte_jour(jour, [s for s in seances_semaine if s.date == jour],
                                    aujourdhui, matchs.get(jour)))
 
-    seance_ateliers, ateliers, materiel = _ateliers(aujourdhui)
+    seance_ateliers, ateliers, materiel = _ateliers(aujourdhui, base)
     # Matériel de la prochaine séance (choisi dans la popup)
-    prochaine = (Seance.objects.exclude(type_seance="MATCH").filter(date__gte=aujourdhui)
+    prochaine = (base.exclude(type_seance="MATCH").filter(date__gte=aujourdhui)
                  .order_by("date", "heure_debut"))
     seance_materiel = next((x for x in prochaine if x.materiel), None)
     saison = _debut_saison(lundi)
-    seance_tableau, convoques = _seance_tableau(aujourdhui)
+    seance_tableau, convoques = _seance_tableau(aujourdhui, base)
     pions, banc = _pions(convoques)
 
     context = {
@@ -444,7 +472,9 @@ def planning(request):
         "calendrier": calendrier,
         "periode_url": vues[vue],
         "periode_label": {"semaine": "cette semaine", "mois": "ce mois-ci", "annee": "cette année"}[vue],
-        "joueurs_data": _joueurs_data(),
+        "joueurs_data": _joueurs_data(joueurs_convocables_ids(request.user)),
+        "peut_planifier": peut_planifier_seances(request.user),
+        "ids_modifiables": set(seances_modifiables(request.user, base).values_list("pk", flat=True)),
         "exercices_data": EXERCICES,
         "poste_choices": POSTES,
         "regles_type": {"objectifs": Seance.OBJECTIFS_PAR_TYPE, "rpe": Seance.RPE_PAR_TYPE},
@@ -467,14 +497,14 @@ def planning(request):
         "materiel_items": materiel_affiche(seance_materiel.materiel) if seance_materiel else [],
         "seance_materiel": seance_materiel,
         "materiel_data": MATERIEL,
-        "validation_data": _validation_data(aujourdhui),
+        "validation_data": _validation_data(aujourdhui, base),
         "tableau_data": _tableau().positions,
         "pions": pions,
         "banc": banc,
         "seance_tableau": seance_tableau,
         "url_ajout": _url_ajout(max(aujourdhui, lundi)),
         "url_ajout_atelier": reverse("admin:training_atelier_add"),
-        "form": SeanceForm(initial={"date": max(aujourdhui, lundi)}),
+        "form": _limiter_convocation(SeanceForm(initial={"date": max(aujourdhui, lundi)}), request.user),
     }
     return render(request, "training/planning.html", context)
 
@@ -482,9 +512,14 @@ def planning(request):
 @require_POST
 def planifier(request):
     """Enregistre une séance depuis la popup de planification (réponse JSON)."""
-    form = SeanceForm(request.POST)
+    if not peut_planifier_seances(request.user):
+        return _refuser(request, "Seuls les entraîneurs et l'administrateur planifient les séances.")
+    form = _limiter_convocation(SeanceForm(request.POST), request.user)
     if form.is_valid():
-        seance = form.save()
+        seance = form.save(commit=False)
+        seance.equipe = equipe_de_l_entraineur(request.user)   # la séance appartient au club du coach
+        seance.save()
+        form.save_m2m()
         return JsonResponse({"ok": True, "semaine": _lundi(seance.date).isoformat()})
     return JsonResponse({"ok": False, "errors": form.errors.get_json_data()}, status=400)
 
@@ -528,7 +563,7 @@ def _seance_details(seance):
     meme_jour = [{
         "id": x.pk, "titre": x.titre,
         "horaire": f"{_heure(x.heure_debut)}-{_heure(x.heure_fin)}" if x.heure_debut else "Horaire libre",
-    } for x in Seance.objects.exclude(type_seance="MATCH").filter(date=d).order_by("heure_debut")]
+    } for x in Seance.objects.exclude(type_seance="MATCH").filter(date=d, equipe_id=seance.equipe_id).order_by("heure_debut")]
     duree = seance.duree_minutes()
     return {
         "type_label": seance.get_type_seance_display(),
@@ -549,9 +584,11 @@ def _seance_details(seance):
 
 def seance_detail(request, pk):
     """GET : données de la séance (pour pré-remplir la popup). POST : modification."""
-    seance = get_object_or_404(Seance, pk=pk)
+    seance = get_object_or_404(seances_visibles(request.user, Seance.objects.all()), pk=pk)
     if request.method == "POST":
-        form = SeanceForm(request.POST, instance=seance)
+        if not seances_modifiables(request.user, Seance.objects.filter(pk=seance.pk)).exists():
+            return _refuser(request, "Seuls les entraîneurs de l'équipe et l'administrateur modifient cette séance.")
+        form = _limiter_convocation(SeanceForm(request.POST, instance=seance), request.user)
         if form.is_valid():
             seance = form.save()
             return JsonResponse({"ok": True, "semaine": _lundi(seance.date).isoformat()})
@@ -561,7 +598,9 @@ def seance_detail(request, pk):
 
 @require_POST
 def seance_supprimer(request, pk):
-    seance = get_object_or_404(Seance, pk=pk)
+    seance = get_object_or_404(seances_visibles(request.user, Seance.objects.all()), pk=pk)
+    if not seances_modifiables(request.user, Seance.objects.filter(pk=seance.pk)).exists():
+        return _refuser(request, "Seuls les entraîneurs de l'équipe et l'administrateur suppriment cette séance.")
     semaine = _lundi(seance.date).isoformat()
     seance.delete()
     return JsonResponse({"ok": True, "semaine": semaine})
@@ -579,6 +618,8 @@ def tableau(request):
     """GET : positions du tableau tactique. POST (JSON) : enregistre les positions."""
     tab = _tableau()
     if request.method == "POST":
+        if not peut_planifier_seances(request.user):
+            return _refuser(request, "Seuls les entraîneurs et l'administrateur modifient le tableau tactique.")
         try:
             positions = json.loads(request.body or b"{}").get("positions", {})
         except (ValueError, AttributeError):

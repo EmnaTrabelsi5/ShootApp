@@ -1,0 +1,165 @@
+{% extends "base.html" %}
+{% load static footlab %}
+
+{% block title %}Comparateur d'entraîneurs • YALLA{% endblock %}
+{% block nav_entraineur %}active{% endblock %}
+
+{% block extra_css %}
+  <link rel="stylesheet" href="{% static 'css/entraineurs.css' %}?v=3.4">
+{% endblock %}
+
+{% block content %}
+<div style="margin-bottom: 20px;">
+  <a href="{% url 'entraineur:liste' %}" class="btn btn-ghost" style="display: inline-flex; align-items: center; gap: 8px; font-weight: 700; font-size: 13.5px;">
+    {% icon "arrow-left" %} <span>Retour à l'effectif staff</span>
+  </a>
+</div>
+
+<section class="cmp">
+  {# ---------- EN-TÊTE ET CHOIX DES 2 COACHS ---------- #}
+  <header class="bia-top">
+    <div class="bia-top-copy">
+      <p class="bia-eyebrow"><span class="bia-dot" aria-hidden="true"></span>Comparateur · analyse IA</p>
+      <h1 class="bia-titre">Duel <em>de coachs</em></h1>
+      <p class="bia-sub">Choisissez deux membres du staff : le tableau compare leurs chiffres critère par critère, puis l'IA rédige une analyse pour vous aider à décider.</p>
+    </div>
+  </header>
+
+  <form class="cmp-choix" method="get" action="{% url 'entraineur:comparer' %}">
+    <label class="cmp-select">
+      <span>Coach A</span>
+      <select name="a" required>
+        <option value="">Choisir un entraîneur…</option>
+        {% for c in coachs %}<option value="{{ c.pk }}"{% if choix_a == c.pk|stringformat:"d" %} selected{% endif %}>{{ c.prenom }} {{ c.nom }}{% if c.equipe %} · {{ c.equipe.nom }}{% endif %}</option>{% endfor %}
+      </select>
+    </label>
+    <span class="cmp-vs-mini" aria-hidden="true">VS</span>
+    <label class="cmp-select">
+      <span>Coach B</span>
+      <select name="b" required>
+        <option value="">Choisir un entraîneur…</option>
+        {% for c in coachs %}<option value="{{ c.pk }}"{% if choix_b == c.pk|stringformat:"d" %} selected{% endif %}>{{ c.prenom }} {{ c.nom }}{% if c.equipe %} · {{ c.equipe.nom }}{% endif %}</option>{% endfor %}
+      </select>
+    </label>
+    <button type="submit" class="cmp-btn">{% icon "search" 18 %}<span>Comparer</span></button>
+  </form>
+
+  {% if coach_a %}
+    {# ---------- FACE-À-FACE ---------- #}
+    <div class="cmp-face">
+      <a class="cmp-carte{% if tableau.victoires_a > tableau.victoires_b %} is-devant{% endif %}" href="{% url 'entraineur:detail' coach_a.pk %}">
+        <span class="cmp-photo"{% if coach_a.photo %} style="background-image:url('{{ coach_a.photo.url }}')"{% endif %}>{% if not coach_a.photo %}{{ coach_a.initiales }}{% endif %}</span>
+        <strong class="cmp-nom">{{ coach_a.prenom }} {{ coach_a.nom }}</strong>
+        <small class="cmp-role">{{ coach_a.get_type_display|default:"Entraîneur" }}{% if coach_a.equipe %} · {{ coach_a.equipe.nom }}{% endif %}</small>
+        <b class="cmp-score">{{ eval_a.score }}<small>/100</small></b>
+        <span class="coach-rank-badge {{ eval_a.rang_css }}">{{ eval_a.rang }}</span>
+      </a>
+
+      <div class="cmp-vs">
+        <span class="cmp-vs-label">Critères gagnés</span>
+        <b>{{ tableau.victoires_a }}<i>–</i>{{ tableau.victoires_b }}</b>
+        <small>sur {{ tableau.comparables }} comparable{{ tableau.comparables|pluralize }}</small>
+      </div>
+
+      <a class="cmp-carte{% if tableau.victoires_b > tableau.victoires_a %} is-devant{% endif %}" href="{% url 'entraineur:detail' coach_b.pk %}">
+        <span class="cmp-photo"{% if coach_b.photo %} style="background-image:url('{{ coach_b.photo.url }}')"{% endif %}>{% if not coach_b.photo %}{{ coach_b.initiales }}{% endif %}</span>
+        <strong class="cmp-nom">{{ coach_b.prenom }} {{ coach_b.nom }}</strong>
+        <small class="cmp-role">{{ coach_b.get_type_display|default:"Entraîneur" }}{% if coach_b.equipe %} · {{ coach_b.equipe.nom }}{% endif %}</small>
+        <b class="cmp-score">{{ eval_b.score }}<small>/100</small></b>
+        <span class="coach-rank-badge {{ eval_b.rang_css }}">{{ eval_b.rang }}</span>
+      </a>
+    </div>
+
+    {# ---------- TABLEAU CRITÈRE PAR CRITÈRE ---------- #}
+    <div class="cmp-table" role="table" aria-label="Comparaison critère par critère">
+      {% for l in tableau.lignes %}
+        <div class="cmp-ligne" role="row">
+          <span class="cmp-val is-a{% if l.gagnant == 'a' %} is-gagnant{% endif %}" role="cell">
+            <b>{{ l.aff_a }}</b>
+            <i class="cmp-barre" style="--w: {{ l.barre_a }}%;" aria-hidden="true"></i>
+          </span>
+          <span class="cmp-critere" role="rowheader">
+            {{ l.libelle }}
+            {% if l.plus_bas_mieux %}<small>plus bas = mieux</small>{% elif not l.gagnant %}<small>pas assez de données</small>{% elif l.gagnant == "egal" %}<small>égalité</small>{% endif %}
+          </span>
+          <span class="cmp-val is-b{% if l.gagnant == 'b' %} is-gagnant{% endif %}" role="cell">
+            <i class="cmp-barre" style="--w: {{ l.barre_b }}%;" aria-hidden="true"></i>
+            <b>{{ l.aff_b }}</b>
+          </span>
+        </div>
+      {% endfor %}
+    </div>
+
+    {# ---------- ANALYSE RÉDIGÉE PAR L'IA ---------- #}
+    <section class="bia" id="avis-ia" aria-labelledby="avis-ia-titre">
+      <div class="bia-top">
+        <div class="bia-top-copy">
+          <p class="bia-eyebrow"><span class="bia-dot" aria-hidden="true"></span>Analyse IA · {% if ia_configuree %}Google Gemini{% else %}mode automatique{% endif %}</p>
+          <h2 class="bia-titre" id="avis-ia-titre">L'avis <em>de l'IA</em></h2>
+        </div>
+        <form method="post" action="{% url 'entraineur:comparer' %}" class="bia-form" data-bia-form>
+          {% csrf_token %}
+          <input type="hidden" name="a" value="{{ coach_a.pk }}">
+          <input type="hidden" name="b" value="{{ coach_b.pk }}">
+          <button type="submit" class="bia-btn" data-bia-btn>
+            {% icon "activity" 18 %}
+            <span data-bia-label>{% if analyse %}Relancer l'analyse{% else %}Demander l'avis de l'IA{% endif %}</span>
+          </button>
+          {% if not ia_configuree %}<small class="bia-note">Clé API absente : l'analyse sera calculée sans IA.</small>{% endif %}
+        </form>
+      </div>
+
+      {% if analyse %}
+        <div class="bia-resume">
+          <p>{{ analyse.resume }}</p>
+          {% if analyse.recommandation %}
+            <div class="bia-objectif">
+              <span class="bia-objectif-label">{% icon "flag" 14 %} Recommandation</span>
+              <strong>{{ analyse.recommandation }}</strong>
+            </div>
+          {% endif %}
+        </div>
+
+        <div class="bia-grid cmp-atouts">
+          <article class="bia-card is-fort">
+            <h3>{% icon "trophy" 18 %} <span>Atouts de {{ coach_a.prenom }}</span></h3>
+            <ul>{% for p in analyse.atouts_a %}<li>{{ p }}</li>{% empty %}<li class="is-vide">Aucun atout relevé.</li>{% endfor %}</ul>
+          </article>
+          <article class="bia-card is-conseil">
+            <h3>{% icon "trophy" 18 %} <span>Atouts de {{ coach_b.prenom }}</span></h3>
+            <ul>{% for p in analyse.atouts_b %}<li>{{ p }}</li>{% empty %}<li class="is-vide">Aucun atout relevé.</li>{% endfor %}</ul>
+          </article>
+        </div>
+
+        <p class="bia-meta">
+          <span class="bia-source is-{{ comparaison.source }}">{{ comparaison.get_source_display }}</span>
+          Générée le {{ comparaison.cree_le|date:"d/m/Y à H:i" }}{% if comparaison.cree_par %} par {{ comparaison.cree_par.prenom }} {{ comparaison.cree_par.nom }}{% endif %}
+          {% if nb_comparaisons > 1 %}· {{ nb_comparaisons }} analyses pour ce duel{% endif %}
+        </p>
+      {% else %}
+        <div class="bia-vide">
+          <p>Pas encore d'analyse pour ce duel. Cliquez sur « Demander l'avis de l'IA » : l'analyse prend quelques secondes.</p>
+        </div>
+      {% endif %}
+    </section>
+  {% else %}
+    <div class="bia-vide">
+      <p>Choisissez deux entraîneurs ci-dessus pour lancer le duel.</p>
+    </div>
+  {% endif %}
+</section>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  /* Pendant l'appel à l'API : bouton désactivé et texte « Analyse en cours… » (évite les doubles clics). */
+  document.querySelectorAll("[data-bia-form]").forEach((form) => {
+    form.addEventListener("submit", () => {
+      const btn = form.querySelector("[data-bia-btn]");
+      btn.disabled = true;
+      btn.classList.add("is-loading");
+      form.querySelector("[data-bia-label]").textContent = "Analyse en cours…";
+    });
+  });
+</script>
+{% endblock %}

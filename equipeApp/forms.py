@@ -21,6 +21,7 @@ from .outils import (
 
 DATE_FORMATS = ["%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y"]
 NIVEAUX = ["Amateur", "Semi-pro", "Pro"]
+MIN_JOUEURS_EQUIPE = 11
 
 
 def affecter_joueurs_equipe(equipe, joueurs_selectionnes, scope_pks=None):
@@ -104,13 +105,13 @@ class EquipeForm(forms.ModelForm):
         },
     )
 
-    # Cadre 2 : Joueurs (affectation multiple obligatoire)
+    # Cadre 2 : Joueurs (affectation multiple obligatoire, 11 minimum)
     joueurs = forms.ModelMultipleChoiceField(
         label="Joueurs affectés",
         queryset=Joueur.objects.none(),
         required=True,
         error_messages={
-            "required": "Veuillez sélectionner au moins un joueur pour l'équipe.",
+            "required": f"Veuillez sélectionner au moins {MIN_JOUEURS_EQUIPE} joueurs pour l'équipe.",
             "invalid_choice": "Joueur invalide.",
         },
     )
@@ -150,7 +151,6 @@ class EquipeForm(forms.ModelForm):
             "description": forms.Textarea(attrs={
                 "rows": 3,
                 "maxlength": 500,
-                "placeholder": "Présentation et historique de l'équipe (500 caractères max)",
             }),
         }
 
@@ -245,6 +245,14 @@ class EquipeForm(forms.ModelForm):
         if len(texte) > 500:
             raise ValidationError("La description ne peut pas dépasser 500 caractères.")
         return texte
+
+    def clean_joueurs(self):
+        joueurs = self.cleaned_data.get("joueurs")
+        if not joueurs or len(joueurs) < MIN_JOUEURS_EQUIPE:
+            raise ValidationError(
+                f"Veuillez sélectionner au moins {MIN_JOUEURS_EQUIPE} joueurs pour l'équipe."
+            )
+        return joueurs
 
     def clean_logo(self):
         logo = self.cleaned_data.get("logo")

@@ -1,0 +1,36 @@
+/* YALLA • Connexion par visage. */
+.vs-ouvrir { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 50px; margin-top: 16px; border: 1.5px solid rgba(16,48,30,.25); border-radius: 14px; background: #fff; color: #0f2118; font: 600 15px/1.2 "Inter", system-ui, sans-serif; cursor: pointer; }
+.vs-ouvrir:hover { border-color: #1f7a3a; background: rgba(212,255,58,.2); }
+.vs-ouvrir svg { width: 19px; height: 19px; stroke-width: 2; }
+.vs-manque { margin-top: 8px; font-size: 14px; font-weight: 600; color: #c8102e; }
+.vs-dialogue { width: min(440px, calc(100vw - 32px)); margin: auto; padding: 24px; border: 0; border-radius: 20px; background: #fff; color: #0f2118; }
+.vs-dialogue::backdrop { background: rgba(6,43,26,.7); }
+.vs-dialogue h2 { margin: 0 0 16px; font: 800 32px/1 "Barlow Condensed", "Inter", sans-serif; text-transform: uppercase; }
+.vs-cadre { position: relative; aspect-ratio: 4/3; overflow: hidden; border-radius: 16px; background: #0b2417; }
+.vs-cadre video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+.vs-cadre::after { content: ""; position: absolute; inset: 8% 28%; border: 3px solid #d4ff3a; border-radius: 50%; pointer-events: none; }
+[data-etat="echec"] .vs-cadre::after { border-color: #ff6b81; }
+.vs-consigne { min-height: 48px; margin: 16px 0 12px; font-size: 17px; font-weight: 700; line-height: 1.4; text-align: center; }
+.vs-dialogue progress { width: 100%; height: 8px; accent-color: #1f7a3a; }
+.vs-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.vs-btn { min-height: 44px; padding: 0 18px; border: 1.5px solid rgba(16,48,30,.2); border-radius: 999px; background: #fff; color: #0f2118; font: 600 14px/1 "Inter", system-ui, sans-serif; cursor: pointer; }
+.vs-btn.is-plein { border-color: transparent; background: #d4ff3a; }
+.vs-btn.is-danger { color: #c8102e; border-color: rgba(200,16,46,.4); }
+.vs-btn:disabled { opacity: .55; cursor: wait; }
+.vs-btn[hidden], .vs-manque[hidden] { display: none; }
+.vs-page { max-width: 640px; margin: 0 auto; padding: 28px; border: 1px solid rgba(16,48,30,.14); border-radius: 20px; background: #fff; color: #0f2118; }
+.vs-page h1 { margin: 0 0 12px; font: 800 40px/1 "Barlow Condensed", "Inter", sans-serif; text-transform: uppercase; }
+.vs-page ul { margin: 12px 0 20px; padding-left: 20px; line-height: 1.6; }
+.vs-page .vs-cadre { max-width: 420px; margin: 0 auto; }
+.vs-champ { display: block; margin-top: 16px; font-weight: 600; }
+.vs-champ input { display: block; width: 100%; height: 46px; margin-top: 6px; padding: 0 14px; border: 1px solid rgba(16,48,30,.3); border-radius: 12px; background: #fff; color: #0f2118; font: inherit; }
+.vs-case { display: flex; gap: 10px; align-items: flex-start; margin-top: 16px; line-height: 1.5; }
+.vs-case input { flex: none; width: 20px; height: 20px; accent-color: #1f7a3a; }
+.vs-btn:focus-visible, .vs-ouvrir:focus-visible, .vs-page input:focus-visible { outline: 3px solid #1f7a3a; outline-offset: 2px; }
+.vs-note { margin: 0 0 12px; font-size: 13px; line-height: 1.5; text-align: center; color: #566b5f; }
+/* L'aperçu est en miroir : tourner la tête vers la flèche visible à l'écran est toujours le bon geste */
+.vs-fleche { display: none; position: absolute; top: 50%; z-index: 1; width: 64px; height: 64px; margin-top: -32px; border-radius: 50%; background: #d4ff3a; color: #0f2118; font: 800 36px/64px "Inter", system-ui, sans-serif; text-align: center; }
+[data-geste="gauche"] .vs-fleche { display: block; left: 12px; }
+[data-geste="gauche"] .vs-fleche::before { content: "←"; }
+[data-geste="droite"] .vs-fleche { display: block; right: 12px; }
+[data-geste="droite"] .vs-fleche::before { content: "→"; }

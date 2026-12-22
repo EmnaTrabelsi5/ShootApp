@@ -7,10 +7,12 @@ from django.shortcuts import redirect, render
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
+from . import visage
 from .forms import ConnexionForm, InscriptionForm
 from .models import Utilisateur
 from .permissions import dashboard_required
 from .roles import accueil_du_role, a_acces_dashboard, est_admin
+from .visage_views import remettre_essais
 
 # Comptes de démonstration (créés par la migration 0002), affichés en mode DEBUG
 COMPTES_TEST = [
@@ -34,11 +36,13 @@ def connexion(request):
     if request.method == "POST" and form.is_valid():
         user = form.get_user()
         login(request, user)
+        remettre_essais(user)
         messages.success(request, f"Bienvenue {user.prenom or user.email} !")
         return redirect(suivant or accueil_du_role(user))
     return render(request, "utilisateurApp/connexion.html", {
         "form": form,
         "next": suivant,
+        "visage_disponible": visage.disponible(),
         "comptes_test": COMPTES_TEST if settings.DEBUG else [],
     }, status=400 if form.errors else 200)
 
@@ -58,7 +62,7 @@ def inscription(request):
             telephone=data["telephone"],
             role=data["role"],
         )
-        login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+        login(request, user)
         messages.success(request, f"Compte créé avec succès ! Bienvenue {user.prenom} !")
         return redirect(accueil_du_role(user))
 
@@ -81,8 +85,12 @@ def dashboard(request):
     from entraineurApp.models import Entraineur
     from entraineurApp.stats import (
         adjoints_et_equipe_visibles,
+        calculer_evolution_entraineur,
         calculer_performance_entraineur,
         calculer_score_et_rang,
+        generer_suggestions_coach,
+        resume_suggestions,
+        staff_du_coach,
     )
     from .models import Utilisateur
     from .roles import LIBELLES, est_admin, est_president
@@ -114,12 +122,26 @@ def dashboard(request):
     # Adjoints et staff de son équipe visibles par le coach (et leur progression)
     adjoints_progression = []
     if coach_actif:
-        visibles = adjoints_et_equipe_visibles(coach_actif).exclude(pk=coach_actif.pk).order_by("nom", "prenom")
-        for adj in visibles:
+        # Staff rattaché au coach (adjoints et spécialistes)
+        for adj in staff_du_coach(coach_actif):
             p_adj = calculer_performance_entraineur(adj)
             e_adj = calculer_score_et_rang(p_adj)
             adjoints_progression.append({"coach": adj, "perf": p_adj, "eval": e_adj})
         adjoints_progression.sort(key=lambda item: (-item["eval"]["score"], item["coach"].nom))
+
+    # US 4.5 / 4.6 — Évolution mensuelle, Domicile / Extérieur et recommandations staff
+    evolution = calculer_evolution_entraineur(coach_actif) if coach_actif else None
+    # Recommandations réservées aux entraîneurs (l'Admin et le Président ne les voient pas)
+    suggestions = (
+        generer_suggestions_coach(coach_actif, perf, adjoints_progression)
+        if coach_actif and not est_direction
+        else []
+    )
+
+    # Rappels e-mail des séances du planning (envoyés 1 h avant aux joueurs convoqués)
+    from entraineurApp.notifications import etat_rappels
+
+    rappels_seances = etat_rappels(limite=5, user=request.user)
 
     # Comparateur global & comptes (Admin / Président)
     classement_coachs = []
@@ -153,6 +175,10 @@ def dashboard(request):
         "perf": perf,
         "evaluation": evaluation,
         "adjoints_progression": adjoints_progression,
+        "evolution": evolution,
+        "suggestions": suggestions,
+        "suggestions_resume": resume_suggestions(suggestions),
+        "rappels_seances": rappels_seances,
         "classement_coachs": classement_coachs,
         "comptes_par_role": comptes_par_role,
         "total_comptes": total_comptes,

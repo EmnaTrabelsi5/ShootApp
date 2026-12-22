@@ -10,7 +10,9 @@ from django.views.decorators.http import require_http_methods, require_POST
 
 from equipeApp.models import Equipe
 
-from utilisateurApp.roles import peut_gerer_joueurs
+from utilisateurApp.roles import (   # droits d'accès centralisés : chacun voit les joueurs de son équipe
+    equipes_assignables, est_direction, joueurs_gerables, joueurs_visibles, peut_gerer_joueurs,
+)
 
 from .forms import JoueurForm
 from .models import Joueur
@@ -127,12 +129,27 @@ TRI_LIBELLES = {
 }
 
 
+def _limiter_equipes(form, user):
+    """Un entraîneur n'affecte un joueur qu'à sa propre équipe (la direction : à toutes)."""
+    form.fields["equipe"].queryset = equipes_assignables(user)
+    if not est_direction(user):
+        form.fields["equipe"].empty_label = None
+        form.fields["equipe"].required = True
+    return form
+
+
+def _equipes_filtre(user, joueurs):
+    if est_direction(user):
+        return Equipe.objects.order_by("nom")
+    return Equipe.objects.filter(pk__in={j.equipe_id for j in joueurs if j.equipe_id}).order_by("nom")
+
+
 def _render_vestiaire(request, form=None, joueur_edit=None, joueur_suppr=None, status=200):
-    """Page Vestiaire : tous les joueurs sont rendus, les filtres sont appliqués
-    côté navigateur (animations) ; sans JavaScript, l'attribut hidden filtre."""
+    """Page Vestiaire : tous les joueurs (visibles par l'utilisateur) sont rendus, les filtres sont
+    appliqués côté navigateur (animations) ; sans JavaScript, l'attribut hidden filtre."""
     ordre = {code: i for i, (code, _, _) in enumerate(GROUPES)}
     tous = sorted(
-        Joueur.objects.select_related("equipe"),
+        joueurs_visibles(request.user, Joueur.objects.select_related("equipe")),
         key=lambda j: (ordre.get(j.poste, 9), j.numero_maillot or 100, j.nom),
     )
 
@@ -161,6 +178,7 @@ def _render_vestiaire(request, form=None, joueur_edit=None, joueur_suppr=None, s
         form_ouvert = request.GET.get("nouveau") == "1"
     else:
         form_ouvert = True
+    _limiter_equipes(form, request.user)
 
     # Numéros déjà pris, par équipe ("" = joueurs sans équipe) : contrôle en direct côté navigateur
     numeros_pris = {}
@@ -180,7 +198,7 @@ def _render_vestiaire(request, form=None, joueur_edit=None, joueur_suppr=None, s
     context = {
         "numeros_pris": numeros_pris,
         "effectif": effectif,
-        "equipes": Equipe.objects.order_by("nom"),
+        "equipes": _equipes_filtre(request.user, tous),
         "equipe_active": equipe,
         "tri_actif": tri,
         "tris": [(k, v) for k, v in TRI_LIBELLES.items()],
@@ -225,7 +243,7 @@ def casiers(request):
     """Les casiers : une porte par joueur, rangés du gardien à l'attaque."""
     ordre = {code: i for i, (code, _, _) in enumerate(GROUPES)}
     tous = sorted(
-        Joueur.objects.select_related("equipe"),
+        joueurs_visibles(request.user, Joueur.objects.select_related("equipe")),
         key=lambda j: (ordre.get(j.poste, 9), j.numero_maillot or 100, j.nom),
     )
     css = {code: c for code, _, c in GROUPES}
@@ -244,7 +262,7 @@ def ajouter_joueur(request):
     if request.method == "GET":
         # Sans JavaScript : la page s'ouvre avec la popup d'ajout
         return _render_vestiaire(request, form=JoueurForm(initial={"statut": Joueur.Statut.DISPONIBLE}))
-    form = JoueurForm(request.POST, request.FILES)
+    form = _limiter_equipes(JoueurForm(request.POST, request.FILES), request.user)
     if form.is_valid():
         joueur = form.save()
         messages.success(request, f"{joueur} a rejoint le vestiaire.")
@@ -255,9 +273,9 @@ def ajouter_joueur(request):
 @gestion_joueurs
 @require_http_methods(["GET", "POST"])
 def modifier_joueur(request, pk):
-    joueur = get_object_or_404(Joueur, pk=pk)
+    joueur = get_object_or_404(joueurs_gerables(request.user), pk=pk)
     if request.method == "POST":
-        form = JoueurForm(request.POST, request.FILES, instance=joueur)
+        form = _limiter_equipes(JoueurForm(request.POST, request.FILES, instance=joueur), request.user)
         if form.is_valid():
             joueur = form.save()
             messages.success(request, f"Fiche de {joueur} mise à jour.")
@@ -277,7 +295,7 @@ def supprimer_selection(request):
     Les identifiants inconnus ou invalides sont ignorés ; tout se fait dans une transaction."""
     ids = {int(v) for v in request.POST.getlist("ids") if v.strip().isdigit()}
     with transaction.atomic():
-        joueurs = list(Joueur.objects.select_for_update().filter(pk__in=ids))
+        joueurs = list(joueurs_gerables(request.user, Joueur.objects.select_for_update()).filter(pk__in=ids))
         for j in joueurs:
             j.delete()
     n = len(joueurs)
@@ -295,7 +313,7 @@ def supprimer_selection(request):
 @gestion_joueurs
 @require_http_methods(["GET", "POST"])
 def supprimer_joueur(request, pk):
-    joueur = get_object_or_404(Joueur, pk=pk)
+    joueur = get_object_or_404(joueurs_gerables(request.user), pk=pk)
     if request.method == "POST":
         nom = str(joueur)
         joueur.delete()

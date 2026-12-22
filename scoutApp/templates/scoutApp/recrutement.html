@@ -1,0 +1,247 @@
+{% extends "scoutApp/base.html" %}
+{% load footlab static %}
+{% block title %}Plan de recrutement • YALLA{% endblock %}
+{% block nav_scouts %}{% endblock %}
+{% block nav_scouts_current %}{% endblock %}
+{% block nav_recrutement %}active{% endblock %}
+{% block nav_recrutement_current %} aria-current="page"{% endblock %}
+{% block content %}
+<header class="scout-page-heading scout-recruit-heading">
+  <div>
+    <p class="eyebrow"><span class="live-dot"></span>Scouting · Analyse d'effectif</p>
+    <h1>Plan de recrutement</h1>
+    <p>Reliez les postes à renforcer aux profils joueurs repérés dans la base du club.</p>
+  </div>
+  <a class="btn btn-ghost" href="{% url 'scoutApp:scout-list' %}">{% icon "binoculars" %}<span>Retour au scouting</span></a>
+</header>
+
+<section class="scout-recruit-intro">
+  <div class="scout-recruit-intro-icon">{% icon "flag" %}</div>
+  <div>
+    <h2>Du besoin d'effectif au profil à observer</h2>
+    <p>Les postes avec le moins de joueurs disponibles apparaissent d'abord. Dans chaque poste, la shortlist distingue les profils avec plusieurs rapports récents et, pour les milieux/attaquants seulement, un échantillon d'au moins 5 apparitions et 450 minutes en matchs validés. Les contributions buts + passes sont un indice partiel, pas une note globale; le modèle ne dispose pas de statistiques défensives ni d'arrêts pour juger défenseurs et gardiens. Aucun score prédictif de compatibilité n'est fabriqué.</p>
+  </div>
+</section>
+
+<section class="scout-panel scout-recruit-filters" aria-label="Filtres du plan de recrutement">
+  <form method="get" action="{% url 'scoutApp:recrutement' %}" class="scout-recruit-form">
+    <label>
+      <span>Équipe à renforcer</span>
+      <select name="equipe_id" {% if not equipes %}disabled{% endif %}>
+        {% for choix_equipe in equipes %}
+          <option value="{{ choix_equipe.pk }}" {% if equipe.pk == choix_equipe.pk %}selected{% endif %}>{{ choix_equipe.nom }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>
+      <span>Poste prioritaire</span>
+      <select name="poste">
+        <option value="">Tous les postes</option>
+        {% for code, label in postes %}
+          <option value="{{ code }}" {% if poste_cible == code %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <button class="btn btn-primary" type="submit">{% icon "search" %}<span>Afficher les profils</span></button>
+  </form>
+</section>
+
+{% if equipe %}
+<section class="scout-recruit-summary" aria-label="Résumé de l'effectif">
+  <article class="scout-recruit-stat">
+    <span class="scout-recruit-stat-icon">{% icon "users" %}</span>
+    <div><strong>{{ effectif_total }}</strong><span>Joueurs dans l'effectif</span></div>
+  </article>
+  <article class="scout-recruit-stat">
+    <span class="scout-recruit-stat-icon is-available">{% icon "check" %}</span>
+    <div><strong>{{ disponibles_total }}</strong><span>Disponibles actuellement</span></div>
+  </article>
+  <article class="scout-recruit-stat">
+    <span class="scout-recruit-stat-icon is-candidates">{% icon "binoculars" %}</span>
+    <div><strong>{{ nombre_candidats }}</strong><span>Profils candidats{% if poste_cible %} sur ce poste{% else %} hors de l'équipe{% endif %}</span></div>
+  </article>
+</section>
+
+<section class="scout-panel scout-recruit-needs">
+  <header class="scout-panel-head">
+    <div>
+      <h2>{% icon "layout" %}Profondeur par poste</h2>
+      <p class="scout-recruit-section-note">Choisissez un poste pour filtrer les profils recommandés.</p>
+    </div>
+    {% if poste_cible %}<a class="scout-panel-link" href="?equipe_id={{ equipe.pk }}">Effacer le filtre</a>{% endif %}
+  </header>
+  <div class="scout-recruit-needs-grid">
+    {% for poste in besoins_postes %}
+      <a class="scout-recruit-need {% if poste.disponibles == 0 %}is-empty{% elif poste.disponibles == 1 %}is-low{% endif %} {% if poste_cible == poste.code %}is-selected{% endif %}" href="?equipe_id={{ equipe.pk }}&amp;poste={{ poste.code }}" aria-label="Filtrer les candidats au poste {{ poste.label }}">
+        <span class="scout-recruit-need-name">{{ poste.label }}</span>
+        <strong>{{ poste.disponibles }}</strong>
+        <span class="scout-recruit-need-caption">disponible{{ poste.disponibles|pluralize }} · {{ poste.effectif }} inscrit{{ poste.effectif|pluralize }}</span>
+      </a>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="scout-recruit-candidates" data-recruitment-board>
+  <header class="scout-panel-head scout-recruit-candidates-head">
+    <div>
+      <p class="eyebrow"><span class="live-dot"></span>Shortlist · {{ equipe.nom }}</p>
+      <h2>Profils par poste</h2>
+      <p class="scout-recruit-section-note">Les joueurs de l'équipe sélectionnée sont exclus. La priorité concerne le besoin du poste, pas une certitude de transfert.</p>
+    </div>
+    <span class="scout-status">{{ nombre_affiches }} profil{{ nombre_affiches|pluralize }} affiché{{ nombre_affiches|pluralize }}</span>
+  </header>
+
+  {% for groupe in groupes_candidats %}
+    <section class="scout-recruit-position {% if groupe.disponibles == 0 %}is-empty{% elif groupe.disponibles == 1 %}is-low{% endif %}">
+      <header class="scout-recruit-position-head">
+        <div>
+          <h3>{{ groupe.label }}</h3>
+          <p>{{ groupe.raison_besoin }} · {{ groupe.effectif }} joueur{{ groupe.effectif|pluralize }} inscrit{{ groupe.effectif|pluralize }}</p>
+        </div>
+        <span class="scout-recruit-position-count">{{ groupe.candidats|length }} affiché{{ groupe.candidats|length|pluralize }} sur {{ groupe.nombre_candidats }}</span>
+      </header>
+      {% if groupe.candidats %}
+        <div class="scout-recruit-candidate-grid">
+          {% for candidat in groupe.candidats %}
+            <article
+              class="scout-recruit-candidate"
+              data-candidate-id="{{ candidat.id }}"
+              data-candidate-name="{{ candidat.nom }}"
+              data-candidate-position="{{ groupe.label }}"
+              data-candidate-age="{{ candidat.age|default_if_none:'' }}"
+              data-candidate-club="{% if candidat.sans_equipe %}Sans équipe enregistrée{% else %}{{ candidat.equipe_actuelle }}{% endif %}"
+              data-candidate-transfer="{% if candidat.sans_equipe %}À confirmer{% else %}Inconnue{% endif %}"
+              data-candidate-status="{{ candidat.statut_sportif }}"
+              data-candidate-nationality="{{ candidat.nationalite|default:'' }}"
+              data-candidate-foot="{{ candidat.pied_fort|default:'' }}"
+              data-candidate-height="{{ candidat.taille_cm|default_if_none:'' }}"
+              data-candidate-report="{% if candidat.rapport %}{{ candidat.rapport.moyenne_recente|floatformat:1 }}/10 · {{ candidat.rapport.nombre }} rapport(s){% else %}—{% endif %}"
+              data-candidate-performance="{% if candidat.performance %}{{ candidat.performance.apparitions }} apparition(s) · {{ candidat.performance.minutes }} min · {{ candidat.performance.contributions }} but(s) + passe(s){% else %}—{% endif %}"
+              data-candidate-score="{% if candidat.has_score %}{{ candidat.score|floatformat:1 }}%{% else %}—{% endif %}"
+            >
+              <div class="scout-recruit-candidate-top">
+                <span class="scout-recruit-poste">{{ candidat.poste }}</span>
+                <span class="scout-recruit-candidate-index">Profil {{ forloop.counter|stringformat:"02d" }}</span>
+              </div>
+              <div class="scout-recruit-player">
+                <span class="scout-recruit-avatar">{{ candidat.initiales }}</span>
+                <div>
+                  <h4>{{ candidat.nom }}</h4>
+                  <span class="scout-recruit-player-status is-{{ candidat.statut_css }}">{{ candidat.statut_sportif }}</span>
+                </div>
+              </div>
+              <div class="scout-recruit-club">
+                <span class="scout-recruit-club-icon">{% icon "shield" %}</span>
+                <div>
+                  <small>{% if candidat.sans_equipe %}Équipe enregistrée{% else %}Équipe actuelle{% endif %}</small>
+                  <strong>{% if candidat.sans_equipe %}Aucune{% else %}{{ candidat.equipe_actuelle }}{% endif %}</strong>
+                </div>
+              </div>
+              <div class="scout-recruit-transfer {% if candidat.sans_equipe %}is-unknown{% endif %}">
+                {% if candidat.sans_equipe %}Statut contractuel à confirmer{% else %}Disponibilité de transfert inconnue{% endif %}
+              </div>
+              <div class="scout-recruit-rationale">
+                <strong>Pourquoi ce poste ?</strong>
+                <span>{{ groupe.raison_besoin }} dans l'effectif sélectionné.</span>
+                {% if candidat.justification %}<p>{{ candidat.justification|truncatechars:130 }}</p>{% endif %}
+              </div>
+              <div class="scout-recruit-evidence">
+                {% if candidat.rapport %}
+                  <span>
+                    {{ candidat.rapport.nombre }} rapport{{ candidat.rapport.nombre|pluralize }}
+                    · moyenne récente : {{ candidat.rapport.moyenne_recente|floatformat:1 }}/10
+                  </span>
+                  <small>Dernier rapport : {{ candidat.rapport.dernier_scout }} · {{ candidat.rapport.derniere_date|date:"d/m/Y" }}</small>
+                  {% if candidat.rapport.variation != None %}
+                    <small>
+                      Évolution vs rapport précédent :
+                      {% if candidat.rapport.variation > 0 %}+{% endif %}{{ candidat.rapport.variation|floatformat:1 }}/10
+                    </small>
+                    {% if candidat.rapport.nombre < 2 %}<small>Un seul rapport : insuffisant pour influencer le classement.</small>{% endif %}
+                  {% else %}
+                    <small>Un seul rapport : insuffisant pour influencer le classement.</small>
+                  {% endif %}
+                {% else %}
+                  <span>Aucune évaluation scout enregistrée</span>
+                  <small>Profil classé selon le besoin à ce poste, faute de rapports.</small>
+                {% endif %}
+              </div>
+              <div class="scout-recruit-evidence">
+                {% if candidat.performance %}
+                  <span>
+                    Fiches de match validées récentes (10 max) : {{ candidat.performance.matchs }}
+                    · {{ candidat.performance.apparitions }} apparition{{ candidat.performance.apparitions|pluralize }}
+                    · {{ candidat.performance.minutes }} min
+                  </span>
+                  <small>
+                    {{ candidat.performance.buts }} but{{ candidat.performance.buts|pluralize }}
+                    · {{ candidat.performance.passes }} passe{{ candidat.performance.passes|pluralize }} décisive{{ candidat.performance.passes|pluralize }}
+                    · {{ candidat.performance.tirs }} tir{{ candidat.performance.tirs|pluralize }}
+                  </small>
+                  {% if candidat.performance.influence_classement %}
+                    {% if candidat.performance.suffisant %}
+                      <small>{{ candidat.performance.contributions_par_90|floatformat:2 }} contribution(s) buts/passes par 90 min · seuil d'échantillon atteint.</small>
+                    {% else %}
+                      <small>Échantillon insuffisant pour influencer le classement (seuil : 5 apparitions et 450 min).</small>
+                    {% endif %}
+                  {% else %}
+                    <small>Ces champs ne suffisent pas à évaluer un gardien ou un défenseur et n'influencent pas son classement.</small>
+                  {% endif %}
+                {% else %}
+                  <span>Aucune performance individuelle issue d'un match validé</span>
+                  <small>Les statistiques d'équipe ne remplacent pas les données individuelles.</small>
+                {% endif %}
+              </div>
+              <footer class="scout-recruit-card-footer">
+                {% if candidat.has_score %}
+                  <span class="scout-recruit-score"><strong>{{ candidat.score|floatformat:0 }}%</strong><small>Recommandation existante · non utilisée pour classer l'équipe</small></span>
+                {% else %}
+                  <span class="scout-recruit-no-score">Pas de score scout existant</span>
+                {% endif %}
+                {% if candidat.rapport %}
+                  <span class="scout-recruit-report-average">{{ candidat.rapport.moyenne_recente|floatformat:1 }}<small>/10 moyenne récente</small></span>
+                {% endif %}
+              </footer>
+              <div class="scout-recruit-actions">
+                <a class="scout-recruit-action-primary" href="{% url 'scoutApp:rapport-create' %}?joueur={{ candidat.id }}">{% icon "clipboard" %}<span>Créer un rapport</span></a>
+                <button class="scout-recruit-action-secondary" type="button" data-compare-candidate aria-pressed="false">{% icon "layout" %}<span>Comparer</span></button>
+              </div>
+            </article>
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="scout-empty scout-recruit-empty">
+          <strong>Aucun candidat actif à ce poste</strong>
+          <span>Le besoin est identifié, mais aucun profil correspondant n'est enregistré dans la base.</span>
+        </div>
+      {% endif %}
+    </section>
+  {% empty %}
+    <div class="scout-empty scout-recruit-empty">
+      <strong>Aucun poste à afficher</strong>
+      <span>Modifiez les filtres pour relancer la recherche.</span>
+    </div>
+  {% endfor %}
+
+  <aside class="scout-recruit-compare-dock" data-compare-dock hidden aria-label="Comparaison des candidats">
+    <div class="scout-recruit-compare-toolbar">
+      <p data-compare-status aria-live="polite">Sélectionnez 2 à 3 profils à comparer.</p>
+      <div>
+        <button type="button" data-compare-clear>Vider</button>
+        <button type="button" class="btn btn-primary" data-compare-run disabled>Comparer les profils</button>
+      </div>
+    </div>
+    <div class="scout-recruit-comparison" data-compare-results hidden aria-live="polite"></div>
+  </aside>
+</section>
+{% else %}
+  <section class="scout-panel scout-recruit-empty">
+    <strong>Aucune équipe enregistrée</strong>
+    <span>Ajoutez d'abord une équipe pour établir ses besoins de recrutement.</span>
+  </section>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'scoutApp/recrutement.js' %}?v=1.0" defer></script>
+{% endblock %}

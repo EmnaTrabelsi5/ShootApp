@@ -1972,4 +1972,462 @@ mark.highlight {
   display: none !important;
 }
 
+/* ---------- Carte géographique interactive (Pays & Ville) ---------- */
+.eq-geo-map-wrap {
+  margin: 4px 0 18px;
+  border: 1px solid var(--line-2);
+  border-radius: 14px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.eq-geo-map-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line-2);
+  font-size: 12.5px;
+}
+
+.eq-geo-map-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.eq-geo-map-status {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.eq-geo-map {
+  width: 100%;
+  height: 340px;
+  z-index: 1;
+}
+
+@media (max-width: 640px) {
+  .eq-geo-map {
+    height: 260px;
+  }
+}
+
+.eq-date-desc-row .input-wrap textarea {
+  min-height: 48px;
+  height: 48px;
+  line-height: 1.4;
+  padding: 12px 14px;
+}
+
+/* ---------- Jauge KPI à aiguille & Diagrammes (/equipes/ et /presidents/) ---------- */
+#hero-equipes .eq-kpi-board,
+#hero-presidents .eq-kpi-board {
+  grid-template-columns: minmax(165px, 1fr) minmax(165px, 1fr) minmax(240px, 1.55fr);
+  gap: 12px;
+}
+
+@media (max-width: 760px) {
+  #hero-equipes .eq-kpi-board,
+  #hero-presidents .eq-kpi-board {
+    grid-template-columns: 1fr;
+  }
+}
+
+.eq-kpi-bar-row--pays {
+  grid-template-columns: 62px 1fr 30px;
+}
+
+.eq-kpi-bar-row--pays .eq-kpi-bar-lbl {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.eq-kpi-card {
+  padding: 15px 16px;
+  gap: 8px;
+  justify-content: space-between;
+}
+
+.eq-kpi-gauge-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex-shrink: 0;
+  width: 108px;
+}
+
+.eq-kpi-gauge {
+  width: 108px;
+  height: 64px;
+  overflow: visible;
+}
+
+.eq-gauge-track {
+  fill: none;
+  stroke: var(--surface-2);
+  stroke-width: 9;
+  stroke-linecap: butt;
+}
+
+.eq-gauge-seg {
+  fill: none;
+  stroke-width: 9;
+  stroke-linecap: butt;
+}
+
+.eq-gauge-seg.is-red { stroke: #f43f5e; }
+.eq-gauge-seg.is-amber { stroke: #f59e0b; }
+.eq-gauge-seg.is-green { stroke: #16a34a; }
+
+.eq-gauge-needle {
+  fill: var(--text, #071108);
+}
+
+.eq-gauge-pivot {
+  fill: var(--text, #071108);
+}
+
+.eq-gauge-pivot-dot {
+  fill: var(--surface, #ffffff);
+}
+
+.eq-gauge-val {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2px;
+  margin-top: -2px;
+  font-family: var(--display);
+  color: var(--text);
+  line-height: 1;
+}
+
+.eq-gauge-val b {
+  font-size: 19px;
+  font-weight: 800;
+}
+
+.eq-gauge-val span {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.eq-kpi-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.eq-kpi-badge {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--muted);
+  background: var(--surface-2);
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  padding: 2px 8px;
+  white-space: nowrap;
+}
+
+.eq-kpi-badge.is-live {
+  color: #15803d;
+  background: rgba(34, 197, 94, .12);
+  border-color: rgba(34, 197, 94, .3);
+}
+
+.eq-kpi-main-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.eq-kpi-main-row .kpi-num {
+  font-size: 34px;
+  margin: 0;
+}
+
+.eq-kpi-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.eq-kpi-bar-row {
+  display: grid;
+  grid-template-columns: 56px 1fr 20px;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+}
+
+.eq-kpi-bar-lbl {
+  color: var(--muted);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.eq-kpi-bar-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.eq-kpi-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+}
+
+.eq-kpi-bar-fill.is-pro { background: #1f7a3a; }
+.eq-kpi-bar-fill.is-semipro { background: #10b981; }
+.eq-kpi-bar-fill.is-amateur { background: #f59e0b; }
+
+.eq-kpi-bar-val {
+  text-align: right;
+  font-size: 11px;
+  color: var(--text);
+}
+
+.eq-kpi-visual-row {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.eq-kpi-ring-wrap {
+  position: relative;
+  width: 62px;
+  height: 62px;
+  flex-shrink: 0;
+}
+
+.eq-kpi-ring {
+  width: 62px;
+  height: 62px;
+  transform: rotate(-90deg);
+}
+
+.eq-kpi-ring-bg {
+  fill: none;
+  stroke: var(--surface-2);
+  stroke-width: 7;
+}
+
+.eq-kpi-ring-val {
+  fill: none;
+  stroke-width: 7;
+  stroke-linecap: butt;
+  transition: stroke-dasharray .35s var(--ease);
+}
+
+.eq-kpi-ring-val.is-enc { stroke: #1f7a3a; stroke-linecap: round; }
+.eq-kpi-ring-val.is-dispo { stroke: #16a34a; }
+.eq-kpi-ring-val.is-blesse { stroke: #f43f5e; }
+.eq-kpi-ring-val.is-dispense { stroke: #f59e0b; }
+
+.eq-kpi-ring-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  font-family: var(--display);
+  color: var(--text);
+  line-height: 1;
+}
+
+.eq-kpi-ring-center b {
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.eq-kpi-ring-center small {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.eq-kpi-legend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.eq-kpi-legend li {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.eq-kpi-legend li strong {
+  margin-left: auto;
+  color: var(--text);
+  font-size: 11.5px;
+}
+
+.eq-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.eq-dot.is-pro,
+.eq-dot.is-dispo { background: #16a34a; }
+.eq-dot.is-semipro { background: #10b981; }
+.eq-dot.is-blesse { background: #f43f5e; }
+.eq-dot.is-dispense { background: #f59e0b; }
+
+.eq-geo-map-offline {
+  height: 100%;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* ---------- Cadre unique Export CSV (Excel) + menu PDF (Présidents) ---------- */
+.pres-export-split {
+  position: relative;
+  display: inline-flex;
+  align-items: stretch;
+  height: 48px;
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+  background: var(--surface);
+  flex-shrink: 0;
+}
+
+.pres-export-split--sm {
+  height: 40px;
+  border-radius: 10px;
+}
+
+.pres-export-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 14px;
+  color: var(--text);
+  font-size: 13.5px;
+  font-weight: 700;
+  text-decoration: none;
+  border-radius: 11px 0 0 11px;
+  transition: background .18s var(--ease), color .18s var(--ease);
+}
+
+.pres-export-main:hover {
+  background: rgba(31, 122, 58, .08);
+  color: var(--coach-green);
+}
+
+.pres-export-caret {
+  width: 34px;
+  display: inline-grid;
+  place-items: center;
+  border: none;
+  border-left: 1px solid var(--line-2);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  border-radius: 0 11px 11px 0;
+  transition: background .18s var(--ease), color .18s var(--ease);
+}
+
+.pres-export-caret:hover,
+.pres-export-split.is-open .pres-export-caret {
+  background: rgba(31, 122, 58, .08);
+  color: var(--coach-green);
+}
+
+.pres-export-main .lucide,
+.pres-export-caret .lucide,
+.pres-export-item .lucide {
+  width: 15px;
+  height: 15px;
+}
+
+.pres-export-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 170px;
+  padding: 6px;
+  border-radius: 12px;
+  border: 1px solid var(--line-2);
+  background: var(--surface);
+  box-shadow: 0 14px 32px rgba(15, 23, 42, .14);
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pres-export-menu[hidden] {
+  display: none !important;
+}
+
+.pres-export-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+  transition: background .15s var(--ease), color .15s var(--ease);
+}
+
+.pres-export-item:hover {
+  background: rgba(31, 122, 58, .08);
+  color: var(--coach-green);
+}
+
+/* ---------- Alertes ciblées Président (Mon équipe / Fiche de son équipe) ---------- */
+.eq-pres-alertes-card {
+  margin-top: 22px;
+  margin-bottom: 24px;
+  padding: 22px;
+  border-radius: 18px;
+  background: var(--surface);
+  border: 1px solid var(--line-2);
+  box-shadow: 0 10px 26px rgba(15, 23, 42, .05);
+}
+
+.eq-pres-alertes-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line-2);
+}
+
+.eq-pres-alertes-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 14px;
+}
+
+
 

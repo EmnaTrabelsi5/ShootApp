@@ -10,6 +10,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 
+from competitionApp.adversaire import SUSPENDU, absences, derniers_matchs, famille_jouee, postes_occupes, suspendus
 from competitionApp.models import Match
 from equipeApp.models import Equipe
 from joueurApp.models import Joueur
@@ -32,6 +33,30 @@ def _a_acces_composition(user, compo):
     if not coach or not coach.equipe_id:
         return False
     return compo.equipe_id == coach.equipe_id
+
+
+def _entier(valeur):
+    """Nombre entier positif, ou None si la valeur reçue n'en est pas un."""
+    try:
+        nombre = int(valeur)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return nombre if 0 < nombre < 2**63 else None
+
+
+def _matchs_de(equipe):
+    """Tous les matchs de l'équipe, à domicile ou à l'extérieur."""
+    return Match.objects.select_related("equipe_domicile", "equipe_exterieur").filter(
+        Q(equipe_domicile=equipe) | Q(equipe_exterieur=equipe))
+
+
+def _deja_validee(equipe, match, sauf=None):
+    """L'autre composition déjà validée par cette équipe pour ce match (ou None)."""
+    if match is None:
+        return None
+    return Composition.objects.filter(
+        equipe=equipe, match=match, statut=Composition.Statut.VALIDEE, deleted_at__isnull=True,
+    ).exclude(pk=sauf).first()
 
 
 @lecture_entraineurs_required
@@ -165,21 +190,28 @@ def composition_editer(request, pk=None):
     elif coach and coach.equipe:
         equipe_active = coach.equipe
     else:
-        equipe_active = equipes.first()
+        # Nouvelle composition : la direction choisit l'équipe (?equipe=...), sinon la première
+        equipe_active = equipes.filter(pk=_entier(request.GET.get("equipe"))).first() or equipes.first()
 
     if not est_direction and not equipe_active:
         messages.error(request, "Aucune équipe affectée à votre profil pour créer une composition.")
         return redirect("entraineur:composition_liste")
 
-    joueurs_qs = Joueur.objects.select_related("equipe").all().order_by("numero_maillot", "nom")
-    if equipe_active:
-        joueurs_eq = joueurs_qs.filter(equipe=equipe_active)
-        if joueurs_eq.exists():
-            joueurs_qs = joueurs_eq
+    # Seulement les joueurs de l'équipe : si elle n'en a aucun, la liste est vide
+    joueurs_qs = Joueur.objects.filter(equipe=equipe_active).order_by("numero_maillot", "nom")
 
-    matchs_qs = Match.objects.select_related("equipe_domicile", "equipe_exterieur").order_by("-date_heure")
-    if equipe_active:
-        matchs_qs = matchs_qs.filter(Q(equipe_domicile=equipe_active) | Q(equipe_exterieur=equipe_active))
+    # Seulement les matchs à jouer de l'équipe (et le match déjà lié, même s'il est passé depuis)
+    matchs_qs = _matchs_de(equipe_active).filter(
+        Q(statut=Match.Statut.PROGRAMME) | Q(pk=compo.match_id if compo else None)).order_by("date_heure")
+    prochain = matchs_qs.filter(statut=Match.Statut.PROGRAMME).first()
+    absents = absences(equipe_active)
+    expulses = suspendus(equipe_active, prochain) if prochain else set()
+    # Poste vraiment joué aux derniers matchs s'il est connu (StatsBomb), sinon celui de la fiche
+    postes = postes_occupes(derniers_matchs(equipe_active, prochain)) if prochain else {}
+    joueurs = []
+    for j in joueurs_qs:
+        j.poste = famille_jouee(j, postes)[0] or "MIL"          # pour l'affichage : rien n'est enregistré
+        joueurs.append(j)
 
     joueurs_data = [
         {
@@ -187,12 +219,14 @@ def composition_editer(request, pk=None):
             "nom": f"{j.prenom} {j.nom}",
             "court": (j.nom or j.prenom or "JOU").upper()[:11],
             "numero": j.numero_maillot or "-",
-            "poste": j.poste or "MIL",
+            "poste": j.poste,
             "poste_label": j.get_poste_display(),
             "photo": j.photo.url if getattr(j, "photo", None) else "",
             "initiales": f"{(j.prenom or '')[:1]}{(j.nom or '')[:1]}".upper() or "J",
+            "absence": absents.get(j.pk, ""),
+            "suspension": SUSPENDU if j.pk in expulses else "",     # compte seulement si un match est choisi
         }
-        for j in joueurs_qs
+        for j in joueurs
     ]
 
     slots_init = []
@@ -226,7 +260,7 @@ def composition_editer(request, pk=None):
         ]),
         "equipes": equipes,
         "equipe_active": equipe_active,
-        "matchs": matchs_qs[:30],
+        "matchs": matchs_qs,
         "match_info_json": json.dumps(match_info),
         "joueurs_json": json.dumps(joueurs_data),
         "slots_init_json": json.dumps(slots_init),
@@ -242,12 +276,14 @@ def composition_sauvegarder_json(request, pk=None):
         data = json.loads(request.body.decode("utf-8"))
     except (ValueError, UnicodeDecodeError):
         return JsonResponse({"ok": False, "errors": ["Payload JSON invalide."]}, status=400)
+    if not isinstance(data, dict):
+        return JsonResponse({"ok": False, "errors": ["Payload JSON invalide."]}, status=400)
 
     coach, est_direction = _coach_et_direction(request.user)
     compo_id = pk or data.get("id")
     compo = None
     if compo_id:
-        compo = Composition.objects.filter(pk=compo_id, deleted_at__isnull=True).first()
+        compo = Composition.objects.filter(pk=_entier(compo_id), deleted_at__isnull=True).first()
         if compo is None:
             return JsonResponse({"ok": False, "errors": ["Composition introuvable."]}, status=404)
         if not _a_acces_composition(request.user, compo):
@@ -255,27 +291,38 @@ def composition_sauvegarder_json(request, pk=None):
 
     if est_direction:
         equipe_id = data.get("equipe_id")
-        equipe_obj = Equipe.objects.filter(pk=equipe_id).first() if equipe_id else (compo.equipe if compo else Equipe.objects.first())
+        equipe_obj = Equipe.objects.filter(pk=_entier(equipe_id)).first() if equipe_id else (compo.equipe if compo else Equipe.objects.first())
     else:
         equipe_obj = coach.equipe if coach else None
 
     if not equipe_obj:
         return JsonResponse({"ok": False, "errors": ["Aucune équipe valide associée."]}, status=403)
 
-    nom = (data.get("nom") or "").strip() or "Feuille de match"
+    nom = str(data.get("nom") or "").strip()[:120] or "Feuille de match"
     dispositif = data.get("dispositif") or Composition.Dispositif.D433
-    if dispositif not in FORMATIONS:
+    if not isinstance(dispositif, str) or dispositif not in FORMATIONS:
         return JsonResponse({"ok": False, "errors": ["Dispositif tactique inconnu."]}, status=400)
 
     statut = data.get("statut") or Composition.Statut.BROUILLON
-    if statut not in dict(Composition.Statut.choices):
+    if statut not in Composition.Statut.values:
         return JsonResponse({"ok": False, "errors": ["Statut invalide."]}, status=400)
 
-    consignes = (data.get("consignes") or "").strip()
-    match_id = data.get("match_id")
-    match_obj = Match.objects.filter(pk=match_id).first() if match_id else None
+    consignes = str(data.get("consignes") or "").strip()
+
+    # Le match doit être un match de l'équipe, et encore à jouer (sauf s'il était déjà lié)
+    match_id, match_obj = data.get("match_id"), None
+    if match_id:
+        match_obj = _matchs_de(equipe_obj).filter(pk=_entier(match_id)).first()
+        if match_obj is None:
+            return JsonResponse({"ok": False, "errors": [f"Ce match n'est pas un match de {equipe_obj.nom}."]}, status=400)
+        deja_lie = compo is not None and compo.match_id == match_obj.pk
+        if match_obj.statut != Match.Statut.PROGRAMME and not deja_lie:
+            return JsonResponse({"ok": False, "errors": ["Choisissez un match programmé : celui-ci n'est plus à jouer."]}, status=400)
 
     slots_raw = data.get("slots") or []
+    if not isinstance(slots_raw, list) or not all(isinstance(item, dict) for item in slots_raw):
+        return JsonResponse({"ok": False, "errors": ["Liste des joueurs invalide."]}, status=400)
+    effectif = {j.pk: f"{j.prenom} {j.nom}".strip() for j in Joueur.objects.filter(equipe=equipe_obj)}
     formation_codes = {s["poste_code"] for s in get_formation_slots(dispositif)}
     valid_roles = {c for c, _ in CompositionSlot.RoleSpecifique.choices}
 
@@ -289,22 +336,20 @@ def composition_sauvegarder_json(request, pk=None):
     has_gb_slot = False
 
     for item in slots_raw:
-        poste_code = (item.get("poste_code") or "").strip()
+        poste_code = str(item.get("poste_code") or "").strip()
         est_titulaire = bool(item.get("est_titulaire", True))
-        role = (item.get("role") or "").strip()
-        try:
-            joueur_id = int(item.get("joueur_id"))
-        except (TypeError, ValueError):
+        role = str(item.get("role") or "").strip()
+        joueur_id = _entier(item.get("joueur_id"))
+        if joueur_id is None:
             continue
 
         if joueur_id in seen_joueurs:
             errors.append("Un joueur ne peut pas être placé deux fois (titulaire + remplaçant ou doublon).")
             continue
-        if not Joueur.objects.filter(pk=joueur_id).exists():
-            errors.append(f"Joueur #{joueur_id} introuvable.")
-            continue
-        if poste_code in seen_postes:
-            errors.append(f"Le poste {poste_code} est occupé deux fois.")
+        if joueur_id not in effectif:
+            autre = Joueur.objects.filter(pk=joueur_id).first()
+            errors.append(f"{autre.prenom} {autre.nom} ne joue pas à {equipe_obj.nom}." if autre
+                          else f"Joueur #{joueur_id} introuvable.")
             continue
 
         if est_titulaire:
@@ -320,11 +365,19 @@ def composition_sauvegarder_json(request, pk=None):
             if banc_count > 9:
                 errors.append("Le banc ne peut pas dépasser 9 remplaçants.")
                 continue
-            ordre_banc = int(item.get("ordre_banc") or banc_count)
+            ordre_banc = _entier(item.get("ordre_banc") or banc_count)
+            if ordre_banc is None or ordre_banc > 9:
+                errors.append("L'ordre du banc doit être un nombre de 1 à 9.")
+                continue
             poste_code = f"BANC_{ordre_banc}"
             if role in (CompositionSlot.RoleSpecifique.CAPITAINE, CompositionSlot.RoleSpecifique.VICE_CAPITAINE):
                 errors.append("Le capitaine et le vice-capitaine doivent obligatoirement être titulaires.")
                 continue
+
+        # Vérifié ici, une fois le poste final connu : deux remplaçants ne peuvent pas avoir le même ordre
+        if poste_code in seen_postes:
+            errors.append(f"Le poste {poste_code} est occupé deux fois.")
+            continue
 
         if role not in valid_roles:
             role = ""
@@ -351,6 +404,14 @@ def composition_sauvegarder_json(request, pk=None):
             errors.append("Un gardien (poste GB) doit être placé dans le onze titulaire.")
         if len(capitaines) != 1:
             errors.append("Un capitaine doit être désigné parmi les 11 titulaires.")
+        autre = _deja_validee(equipe_obj, match_obj, sauf=compo.pk if compo else None)
+        if autre:
+            errors.append(f"« {autre.nom} » est déjà validée pour ce match : remettez-la d'abord en brouillon.")
+        # Match déjà joué : l'état actuel des joueurs ne compte plus
+        if match_obj is None or match_obj.statut == Match.Statut.PROGRAMME:
+            absents = absences(equipe_obj, match_obj)
+            errors += [f"{effectif[s['joueur_id']]} n'est pas disponible : {absents[s['joueur_id']]}."
+                       for s in cleaned_slots if s["joueur_id"] in absents]
 
     if errors:
         return JsonResponse({"ok": False, "errors": list(dict.fromkeys(errors))}, status=400)
@@ -463,5 +524,8 @@ def composition_restaurer(request, pk):
         return JsonResponse({"ok": False, "error": "Accès refusé."}, status=403)
 
     compo.deleted_at = None
-    compo.save(update_fields=["deleted_at"])
+    # Une autre composition a été validée entre-temps pour ce match : celle-ci revient en brouillon
+    if compo.statut == Composition.Statut.VALIDEE and _deja_validee(compo.equipe, compo.match, sauf=compo.pk):
+        compo.statut = Composition.Statut.BROUILLON
+    compo.save(update_fields=["deleted_at", "statut"])
     return JsonResponse({"ok": True, "nom": compo.nom})
