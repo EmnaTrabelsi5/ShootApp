@@ -33,6 +33,23 @@ COULEURS = {
     "1. FC Union Berlin": ("#EB1923", "#FFFFFF"), "Freiburg": ("#111111", "#E2001A"),
     "SC Freiburg": ("#111111", "#E2001A"), "Bochum": ("#005CA9", "#FFFFFF"),
     "VfL Bochum": ("#005CA9", "#FFFFFF"), "Heidenheim": ("#E2001A", "#004A99"),
+    # Premier League 2015/2016
+    "AFC Bournemouth": ("#DA291C", "#111111"), "Arsenal": ("#EF0107", "#FFFFFF"),
+    "Aston Villa": ("#670E36", "#95BFE5"), "Chelsea": ("#034694", "#FFFFFF"),
+    "Crystal Palace": ("#1B458F", "#C4122E"), "Everton": ("#003399", "#FFFFFF"),
+    "Leicester City": ("#003090", "#FDBE11"), "Liverpool": ("#C8102E", "#FFFFFF"),
+    "Manchester City": ("#6CABDD", "#1C2C5B"), "Manchester United": ("#DA291C", "#FBE122"),
+    "Newcastle United": ("#111111", "#FFFFFF"), "Norwich City": ("#FFF200", "#00A650"),
+    "Southampton": ("#D71920", "#FFFFFF"), "Stoke City": ("#E03A3E", "#FFFFFF"),
+    "Sunderland": ("#EB172B", "#FFFFFF"), "Swansea City": ("#FFFFFF", "#111111"),
+    "Tottenham Hotspur": ("#132257", "#FFFFFF"), "Watford": ("#FBEE23", "#ED2127"),
+    "West Bromwich Albion": ("#122F67", "#FFFFFF"), "West Ham United": ("#7A263A", "#1BB1E7"),
+}
+# Codes choisis à la main quand le calcul donnerait un code peu clair ou en double
+# (« MAN » pour les deux clubs de Manchester)
+CODES = {
+    "Manchester City": "MCI", "Manchester United": "MUN", "West Ham United": "WHU",
+    "West Bromwich Albion": "WBA", "Aston Villa": "AVL",
 }
 MOTS_IGNORES = {"fc", "sv", "vfl", "vfb", "tsg", "sc", "fsv", "bsc", "rb", "1.", "ac", "as", "cf", "cd", "club", "de"}
 MOTIFS = ["moitie", "bande", "chevron", "rayures"]
@@ -44,6 +61,8 @@ def sans_accents(texte):
 
 def code_equipe(nom):
     """« Borussia Mönchengladbach » -> « MON » ; « Schalke 04 » -> « SCH »."""
+    if nom in CODES:
+        return CODES[nom]
     mots = [m for m in sans_accents(nom).replace("-", " ").split() if m.lower() not in MOTS_IGNORES and m.isalpha()]
     mot = max(reversed(mots), key=len) if mots else sans_accents(nom)
     lettres = "".join(c for c in mot if c.isalpha())[:3].upper()

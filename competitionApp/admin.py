@@ -2,10 +2,12 @@ from django.contrib import admin
 
 from .models import (
     Competition,
+    ConversationTactique,
     CorrespondanceEquipe,
     EvenementMatch,
     ImportStatistiques,
     Match,
+    RapportAnalyseIA,
     StatistiqueMatch,
 )
 
@@ -52,3 +54,15 @@ class ImportStatistiquesAdmin(admin.ModelAdmin):
 
     def has_add_permission(self, request):
         return False
+
+
+@admin.register(RapportAnalyseIA)
+class RapportAnalyseIAAdmin(admin.ModelAdmin):
+    list_display = ["match", "source", "cree_le", "cree_par"]
+    list_filter = ["source"]
+
+
+@admin.register(ConversationTactique)
+class ConversationTactiqueAdmin(admin.ModelAdmin):
+    list_display = ["match", "equipe", "auteur", "source", "cree_le"]
+    list_filter = ["source"]

@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% load static footlab %}
+
+{% block title %}Recrutement du staff • YALLA{% endblock %}
+{% block nav_entraineur %}active{% endblock %}
+
+{% block extra_css %}
+  <link rel="stylesheet" href="{% static 'css/entraineurs.css' %}?v=3.4">
+{% endblock %}
+
+{% block content %}
+<div style="margin-bottom: 20px;">
+  <a href="{% if est_direction %}{% url 'entraineur:liste' %}{% else %}{% url 'entraineur:detail' coach.pk %}{% endif %}" class="btn btn-ghost" style="display: inline-flex; align-items: center; gap: 8px; font-weight: 700; font-size: 13.5px;">
+    {% icon "arrow-left" %} <span>{% if est_direction %}Retour à l'effectif staff{% else %}Retour à ma fiche{% endif %}</span>
+  </a>
+</div>
+
+<div class="rec-page">
+  <header class="bia-top-copy">
+    <p class="bia-eyebrow"><span class="bia-dot" aria-hidden="true"></span>Coach → président → candidat</p>
+    <h1 class="bia-titre">Recrutement <em>du staff</em></h1>
+    <p class="bia-sub">{% if est_direction %}Acceptez ou refusez les demandes des entraîneurs. Le candidat donne ensuite sa réponse.{% elif peut_demander %}Choisissez le profil dont vous avez besoin. Le président valide, puis le candidat accepte ou refuse.{% else %}Les propositions des clubs, déjà validées par leur président.{% endif %}</p>
+  </header>
+
+  <section class="coach-box" id="demandes">
+    <h2 class="coach-box-title">{% icon "clipboard" %} <span>{% if peut_demander %}Mes demandes{% else %}Demandes reçues{% endif %}{% if a_traiter %} ({{ a_traiter }} à traiter){% endif %}</span></h2>
+    <div class="rec-liste">
+      {% for d in demandes %}
+      <article class="rec-ligne">
+        <div>
+          <strong>{{ d.candidat.prenom }} {{ d.candidat.nom }}</strong> <span class="rec-statut is-{{ d.statut }}">{{ d.get_statut_display }}</span>
+          <p>{{ d.candidat.get_type_display|default:"Staff" }} · pour {{ d.demandeur.prenom }} {{ d.demandeur.nom }} ({{ d.equipe.nom }}) · {{ d.cree_le|date:"d/m/Y à H:i" }}</p>
+          {% if d.message %}<p>« {{ d.message }} »</p>{% endif %}
+          {% if d.motif_refus %}<p>Motif : {{ d.motif_refus }}</p>{% endif %}
+        </div>
+        {% if d.action == "decider" or d.action == "repondre" %}
+        <form method="post" action="{% url 'entraineur:recrutement_repondre' d.pk %}">
+          {% csrf_token %}
+          <input class="rec-champ" type="text" name="motif" maxlength="250" placeholder="Motif si refus" aria-label="Motif du refus (facultatif)">
+          <button type="submit" name="decision" value="refuser" class="rec-btn is-non">Refuser</button>
+          <button type="submit" name="decision" value="accepter" class="rec-btn is-oui">Accepter</button>
+        </form>
+        {% elif d.action == "annuler" %}
+        <form method="post" action="{% url 'entraineur:recrutement_annuler' d.pk %}">
+          {% csrf_token %}<button type="submit" class="rec-btn is-non">Annuler</button>
+        </form>
+        {% endif %}
+      </article>
+      {% empty %}
+      <p style="margin: 0; color: var(--muted);">Aucune demande pour l'instant.</p>
+      {% endfor %}
+    </div>
+  </section>
+
+  {% if principal_sans_equipe %}
+  <section class="coach-box"><p style="margin: 0;">Il vous faut une équipe pour recruter : c'est le président de votre club qui valide les demandes.</p></section>
+  {% elif peut_demander %}
+  <section class="coach-box" id="candidats">
+    <h2 class="coach-box-title">{% icon "users" %} <span>Entraîneurs libres ({{ candidats|length }})</span></h2>
+    <form method="get" class="rec-filtre">
+      <label>Profil recherché
+        <select name="type" class="rec-champ">
+          <option value="">Tous les profils</option>
+          {% for code, libelle in types %}<option value="{{ code }}"{% if code == type_filtre %} selected{% endif %}>{{ libelle }}</option>{% endfor %}
+        </select>
+      </label>
+      <button type="submit" class="rec-btn is-oui">Filtrer</button>
+    </form>
+    <div class="rec-grille">
+      {% for c in candidats %}
+      <article class="rec-carte{% if candidat_choisi == c.pk|stringformat:"d" %} is-choisie{% endif %}" id="candidat-{{ c.pk }}" style="scroll-margin-top: 120px;">
+        <h3><a href="{% url 'entraineur:detail' c.pk %}">{{ c.prenom }} {{ c.nom }}</a></h3>
+        <p>{{ c.get_type_display|default:"Staff" }} · {{ c.get_specialite_display|default:"Polyvalent" }}</p>
+        <form method="post" action="{% url 'entraineur:recruter' c.pk %}">
+          {% csrf_token %}
+          {% if c.demande_en_cours %}
+          <button type="button" class="rec-btn is-oui" disabled>Demande en cours</button>
+          {% else %}
+          <label>Pourquoi ce profil ?
+            <textarea name="message" class="rec-champ" maxlength="500" rows="2" placeholder="Facultatif"></textarea>
+          </label>
+          <button type="submit" class="rec-btn is-oui">Demander le recrutement</button>
+          {% endif %}
+        </form>
+      </article>
+      {% empty %}
+      <p style="margin: 0; color: var(--muted);">Aucun entraîneur libre pour ce profil.</p>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

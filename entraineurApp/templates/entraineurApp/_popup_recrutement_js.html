@@ -1,0 +1,2 @@
+{% load static %}{% if actif %}<link rel="stylesheet" href="{% static 'css/recrutement.css' %}?v=4">
+  <script src="{% static 'js/recrutement.js' %}?v=1" data-recrutement-url="{% url 'entraineur:recrutement_notification' %}" defer></script>{% endif %}

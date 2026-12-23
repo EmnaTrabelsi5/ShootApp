@@ -1,0 +1,61 @@
+/* YALLA • Demandes de recrutement du staff : popup (toutes les pages) et page dédiée. */
+.rec-popup {
+  --rec-vert: #1f7a3a; --rec-nuit: #0f2118; --rec-lime: #d4ff3a; --rec-rouge: #c8102e;
+  width: min(480px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); margin: auto; padding: 0; overflow: auto;
+  border: 0; border-radius: 24px; background: #fff; color: var(--rec-nuit);
+  box-shadow: 0 32px 80px -24px rgba(15,33,24,.55); font-size: 16px; line-height: 1.6;
+}
+.rec-popup[open] { animation: rec-entree .25s ease-out; }
+.rec-popup::backdrop { background: rgba(15,33,24,.55); backdrop-filter: blur(6px); }
+@keyframes rec-entree { from { opacity: 0; transform: translateY(16px); } }
+.rec-popup-tete { display: flex; align-items: center; gap: 16px; padding: 24px; background: var(--rec-nuit); color: #fff; }
+.rec-popup-ic { flex: none; width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; background: var(--rec-lime); color: var(--rec-nuit); }
+.rec-popup.is-refus .rec-popup-ic { background: var(--rec-rouge); color: #fff; }
+.rec-popup-tete p { margin: 0 0 4px; font-size: 12px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: rgba(255,255,255,.78); }
+.rec-popup-tete h2 { margin: 0; font: 800 28px/1 var(--display, "Barlow Condensed", sans-serif); text-transform: uppercase; color: #fff; }
+.rec-popup-corps { padding: 24px 24px 8px; }
+.rec-popup-corps p { margin: 0 0 12px; }
+.rec-popup-corps .rec-popup-profil { font-size: 14px; font-weight: 600; color: var(--rec-vert); }
+.rec-popup blockquote { margin: 0 0 12px; padding: 12px 16px; border-radius: 12px; background: #f4f6f1; font-size: 14px; overflow-wrap: anywhere; }
+.rec-popup-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 8px 24px 16px; }
+.rec-popup-lien { display: block; padding: 12px 24px 16px; border-top: 1px solid rgba(16,48,30,.1); font-size: 14px; font-weight: 600; text-align: center; color: var(--rec-vert); }
+.rec-motif { display: block; padding: 0 24px 12px; font-size: 14px; font-weight: 600; }
+.rec-motif[hidden] { display: none; }
+.rec-motif input, .rec-champ { width: 100%; margin-top: 6px; padding: 10px 12px; border: 1px solid rgba(16,48,30,.25); border-radius: 10px; background: #fff; color: #0f2118; font: inherit; font-weight: 400; }
+
+.rec-btn { min-height: 44px; padding: 0 20px; border: 1.5px solid transparent; border-radius: 999px; font: 600 15px/1 inherit; font-family: inherit; cursor: pointer; }
+.rec-btn.is-oui { background: #d4ff3a; color: #0f2118; }
+.rec-btn.is-oui:hover { background: #c6f020; }
+.rec-btn.is-non { background: #fff; color: #c8102e; border-color: rgba(200,16,46,.4); }
+.rec-btn.is-non:hover { background: #fdf1f3; }
+.rec-btn.is-lien { background: transparent; color: #566b5f; }
+.rec-btn:focus-visible, .rec-champ:focus-visible { outline: 2px solid #1f7a3a; outline-offset: 2px; }
+.rec-btn:disabled { opacity: .55; cursor: default; }
+
+/* ---------- Page ---------- */
+.rec-page { display: grid; gap: 24px; }
+.rec-filtre { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin-bottom: 16px; font-size: 14px; font-weight: 600; }
+.rec-filtre .rec-champ { min-width: 220px; }
+.rec-grille { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); }
+.rec-carte { display: flex; flex-direction: column; gap: 8px; padding: 16px; border: 1px solid var(--line, rgba(16,48,30,.1)); border-radius: 16px; background: var(--surface-2, #f7faf6); }
+.rec-carte.is-choisie { border-color: #1f7a3a; box-shadow: 0 0 0 2px rgba(31,122,58,.25); }
+.rec-carte h3 { margin: 0; font-size: 17px; }
+.rec-carte h3 a { color: inherit; }
+.rec-carte p { margin: 0; font-size: 14px; color: var(--muted, #566b5f); }
+.rec-carte form { display: grid; gap: 8px; margin-top: auto; }
+.rec-carte label { font-size: 13px; font-weight: 600; }
+.rec-carte textarea { resize: vertical; min-height: 64px; font-size: 14px; }
+.rec-liste { display: grid; gap: 12px; }
+.rec-ligne { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; padding: 16px; border: 1px solid var(--line, rgba(16,48,30,.1)); border-radius: 16px; background: var(--surface-2, #f7faf6); }
+.rec-ligne > div { flex: 1 1 300px; min-width: 0; }
+.rec-ligne p { margin: 4px 0 0; font-size: 14px; color: var(--muted, #566b5f); overflow-wrap: anywhere; }
+.rec-ligne form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.rec-ligne .rec-champ { width: 200px; margin: 0; font-size: 14px; }
+.rec-statut { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; background: #fff4d1; color: #6b4e00; }
+.rec-statut.is-ACCEPTEE { background: #dff3e4; color: #186330; }
+.rec-statut.is-REFUSEE_PRESIDENT, .rec-statut.is-REFUSEE_CANDIDAT { background: #fbe3e7; color: #a50d26; }
+.rec-statut.is-ANNULEE { background: #e8ece9; color: #3d5447; }
+@media (prefers-reduced-motion: reduce) { .rec-popup[open] { animation: none; } }
+.rec-popup-photo { display: block; width: 100%; max-height: 260px; margin-bottom: 16px; object-fit: cover; border-radius: 14px; background: #f4f6f1; }
+a.rec-btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+.rec-popup-scan { flex: none; }

@@ -1,0 +1,23 @@
+<dialog class="rec-popup is-refus" aria-labelledby="alerte-titre">
+  <header class="rec-popup-tete">
+    <svg class="rec-popup-scan" viewBox="0 0 56 56" width="56" height="56" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path stroke="#d4ff3a" d="M3 15V10a7 7 0 0 1 7-7h5M41 3h5a7 7 0 0 1 7 7v5M15 53h-5a7 7 0 0 1-7-7v-5"/>
+      <path stroke="#fff" d="M28 11c-8 0-13 5.500-13 14 0 10 6 19 13 19s13-9 13-19c0-8.500-5-14-13-14Z"/>
+      <path stroke="#fff" stroke-width="3.500" d="M23 25v1.500M33 25v1.500"/>
+      <path stroke="#fff" d="M24 35h7"/>
+      <circle cx="44" cy="44" r="11" fill="#e11d3f" stroke="#0f2118"/>
+      <path stroke="#fff" d="m40.500 40.500 7 7m0-7-7 7"/>
+    </svg>
+    <div><p>Alerte de sécurité</p><h2 id="alerte-titre">Visage non reconnu</h2></div>
+  </header>
+  <div class="rec-popup-corps">
+    {% if a_photo %}<img class="rec-popup-photo" src="{% url 'comptes:alerte_photo' a.pk %}" alt="Personne devant la caméra">{% endif %}
+    <p>Quelqu'un a essayé d'entrer sur le compte de <strong>{{ a.utilisateur.prenom }} {{ a.utilisateur.nom }}</strong>. La connexion a été refusée.</p>
+    <p class="rec-popup-profil">{{ a.date|date:"l j F à H:i" }} · {{ a.utilisateur.email }}</p>
+    {% if autres %}<p>{{ autres }} autre{{ autres|pluralize }} alerte{{ autres|pluralize }} à voir.</p>{% endif %}
+  </div>
+  <div class="rec-popup-actions">
+    <button type="button" class="rec-btn is-lien" data-plus-tard>Plus tard</button>
+    <a class="rec-btn is-oui" href="{% url 'comptes:alertes' %}" autofocus>Voir l'alerte</a>
+  </div>
+</dialog>

@@ -7,10 +7,12 @@ from django.shortcuts import redirect, render
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
+from . import visage
 from .forms import ConnexionForm, InscriptionForm
 from .models import Utilisateur
 from .permissions import dashboard_required
 from .roles import accueil_du_role, a_acces_dashboard, est_admin
+from .visage_views import remettre_essais
 
 # Comptes de démonstration (créés par la migration 0002), affichés en mode DEBUG
 COMPTES_TEST = [
@@ -34,11 +36,13 @@ def connexion(request):
     if request.method == "POST" and form.is_valid():
         user = form.get_user()
         login(request, user)
+        remettre_essais(user)
         messages.success(request, f"Bienvenue {user.prenom or user.email} !")
         return redirect(suivant or accueil_du_role(user))
     return render(request, "utilisateurApp/connexion.html", {
         "form": form,
         "next": suivant,
+        "visage_disponible": visage.disponible(),
         "comptes_test": COMPTES_TEST if settings.DEBUG else [],
     }, status=400 if form.errors else 200)
 
@@ -58,7 +62,7 @@ def inscription(request):
             telephone=data["telephone"],
             role=data["role"],
         )
-        login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+        login(request, user)
         messages.success(request, f"Compte créé avec succès ! Bienvenue {user.prenom} !")
         return redirect(accueil_du_role(user))
 

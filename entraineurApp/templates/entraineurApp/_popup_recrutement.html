@@ -1,0 +1,46 @@
+{% load footlab %}{# Attend : d (demande), genre (decider, repondre, resultat), page_url. #}
+<dialog class="rec-popup{% if genre == "resultat" and d.statut != "ACCEPTEE" %} is-refus{% endif %}" aria-labelledby="rec-popup-titre">
+  <header class="rec-popup-tete">
+    <span class="rec-popup-ic" aria-hidden="true">{% if genre == "resultat" and d.statut != "ACCEPTEE" %}{% icon "alert" 24 %}{% elif genre == "resultat" %}{% icon "trophy" 24 %}{% else %}{% icon "user-check" 24 %}{% endif %}</span>
+    <div>
+      <p>{% if genre == "decider" %}Validation du président{% elif genre == "repondre" %}Proposition pour vous{% else %}Réponse à votre demande{% endif %}</p>
+      <h2 id="rec-popup-titre">{% if genre == "decider" %}Demande de recrutement{% elif genre == "repondre" %}{{ d.equipe.nom }} vous veut{% else %}{{ d.get_statut_display }}{% endif %}</h2>
+    </div>
+  </header>
+  <div class="rec-popup-corps">
+    {% if genre == "decider" %}
+      <p><strong>{{ d.demandeur.prenom }} {{ d.demandeur.nom }}</strong> souhaite recruter <strong>{{ d.candidat.prenom }} {{ d.candidat.nom }}</strong> dans le staff de {{ d.equipe.nom }}.</p>
+    {% elif genre == "repondre" %}
+      <p><strong>{{ d.demandeur.prenom }} {{ d.demandeur.nom }}</strong>, entraîneur principal, vous propose de rejoindre son staff. Le club a déjà donné son accord.</p>
+    {% elif d.statut == "ACCEPTEE" %}
+      <p><strong>{{ d.candidat.prenom }} {{ d.candidat.nom }}</strong> a accepté et fait maintenant partie de votre staff.</p>
+    {% else %}
+      <p>Votre demande pour <strong>{{ d.candidat.prenom }} {{ d.candidat.nom }}</strong> n'a pas abouti.</p>
+    {% endif %}
+    {% if genre != "resultat" %}
+      <p class="rec-popup-profil">{{ d.candidat.get_type_display|default:"Staff" }} · {{ d.candidat.get_specialite_display|default:"Polyvalent" }}</p>
+      {% if d.message %}<blockquote>{{ d.message|linebreaksbr }}</blockquote>{% endif %}
+    {% elif d.motif_refus %}
+      <blockquote>{{ d.motif_refus }}</blockquote>
+    {% endif %}
+  </div>
+  {% if genre == "resultat" %}
+    <form method="post" action="{% url 'entraineur:recrutement_vu' d.pk %}" class="rec-popup-actions">
+      {% csrf_token %}<input type="hidden" name="next" value="">
+      <button type="submit" class="rec-btn is-oui" autofocus>J'ai compris</button>
+    </form>
+  {% else %}
+    <form method="post" action="{% url 'entraineur:recrutement_repondre' d.pk %}">
+      {% csrf_token %}<input type="hidden" name="next" value="">
+      <label class="rec-motif" data-motif hidden>Motif du refus (facultatif)
+        <input type="text" name="motif" maxlength="250" autocomplete="off">
+      </label>
+      <div class="rec-popup-actions">
+        <button type="button" class="rec-btn is-lien" data-plus-tard autofocus>Plus tard</button>
+        <button type="submit" name="decision" value="refuser" class="rec-btn is-non" data-refuser>Refuser</button>
+        <button type="submit" name="decision" value="accepter" class="rec-btn is-oui">Accepter</button>
+      </div>
+    </form>
+  {% endif %}
+  <a class="rec-popup-lien" href="{{ page_url }}">Voir toutes les demandes</a>
+</dialog>

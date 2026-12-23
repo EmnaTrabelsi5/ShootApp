@@ -11,6 +11,12 @@
   </a>
 
   <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+    {% if peut_preparer %}
+    <a class="btn btn-primary" href="{% url 'competitionApp:match_preparer' match.pk %}">
+      <span class="btn-ic">{% icon "clipboard" %}</span>
+      <span>Préparer le match</span>
+    </a>
+    {% endif %}
     {# Valider : Staff / Admin, uniquement pour un match « Terminé » non validé #}
     {% if peut_gerer and match.peut_etre_valide %}
     <a class="btn btn-primary" href="{% url 'competitionApp:match_validation' match.pk %}">
@@ -97,11 +103,14 @@
   </div>
 </section>
 
-{# =================== ONGLETS : Résumé · Statistiques · Événements =================== #}
+{# =================== ONGLETS : Résumé · Statistiques · Analyse · Événements =================== #}
 {# L'onglet est un paramètre d'URL (?onglet=...) : la vue choisit quoi afficher, sans JavaScript. #}
 <nav class="onglets" id="onglets-match" data-garder-position aria-label="Sections du match">
   <a href="?onglet=resume" class="onglet {% if onglet == 'resume' %}is-active{% endif %}" {% if onglet == 'resume' %}aria-current="page"{% endif %}>{% icon "flag" %}<span>Résumé</span></a>
   <a href="?onglet=statistiques" class="onglet {% if onglet == 'statistiques' %}is-active{% endif %}" {% if onglet == 'statistiques' %}aria-current="page"{% endif %}>{% icon "activity" %}<span>Statistiques</span></a>
+  {% if match.statut == "TERMINE" %}
+  <a href="?onglet=analyse" class="onglet {% if onglet == 'analyse' %}is-active{% endif %}" {% if onglet == 'analyse' %}aria-current="page"{% endif %}>{% icon "eye" %}<span>Analyse</span></a>
+  {% endif %}
   <a href="?onglet=evenements" class="onglet {% if onglet == 'evenements' %}is-active{% endif %}" {% if onglet == 'evenements' %}aria-current="page"{% endif %}>{% icon "timer" %}<span>Événements</span><span class="onglet-nb">{{ evenements|length }}</span></a>
 </nav>
 
@@ -150,6 +159,9 @@
     <p class="form-help" style="margin-top: 12px;">Les faits du match apparaîtront dès que le score sera connu.</p>
   {% endif %}
 </section>
+
+{% elif onglet == "analyse" %}
+{% include "competitionApp/_analyse.html" %}
 
 {% elif onglet == "statistiques" %}
 {# ---------- STATISTIQUES : radar + barres, ou écart à la moyenne de la saison ---------- #}

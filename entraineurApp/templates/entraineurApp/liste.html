@@ -6,7 +6,7 @@
 {% block nav_entraineurs_current %} aria-current="page"{% endblock %}
 
 {% block extra_css %}
-  <link rel="stylesheet" href="{% static 'css/entraineurs.css' %}?v=3.1">
+  <link rel="stylesheet" href="{% static 'css/entraineurs.css' %}?v=3.4">
 {% endblock %}
 
 {% block content %}
@@ -22,8 +22,14 @@
         <span class="btn-ic">{% icon "plus" %}</span><span>Ajouter un entraîneur / adjoint</span>
       </a>
       {% endif %}
+      <a class="btn btn-outline magnetic" href="{% url 'entraineur:comparer' %}">
+        <span class="btn-ic">{% icon "activity" %}</span><span>Comparer 2 coachs</span>
+      </a>
       <a class="btn btn-outline magnetic" href="{% url 'entraineur:composition_liste' %}">
         <span>Compositions</span>
+      </a>
+      <a class="btn btn-outline magnetic" href="{% url 'entraineur:recrutement' %}">
+        <span class="btn-ic">{% icon "user-check" %}</span><span>Demandes de recrutement</span>
       </a>
     </div>
   </div>

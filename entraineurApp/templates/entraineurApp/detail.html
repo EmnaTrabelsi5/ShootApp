@@ -5,13 +5,13 @@
 {% block nav_entraineur %}active{% endblock %}
 
 {% block extra_css %}
-  <link rel="stylesheet" href="{% static 'css/entraineurs.css' %}?v=3.2">
+  <link rel="stylesheet" href="{% static 'css/entraineurs.css' %}?v=3.4">
 {% endblock %}
 
 {% block content %}
 <div style="margin-bottom: 20px;">
-  <a href="{% url 'entraineur:liste' %}" class="btn btn-ghost" style="display: inline-flex; align-items: center; gap: 8px; font-weight: 700; font-size: 13.5px;">
-    {% icon "arrow-left" %} <span>Retour à l'effectif staff</span>
+  <a href="{{ retour_url }}" class="btn btn-ghost" style="display: inline-flex; align-items: center; gap: 8px; font-weight: 700; font-size: 13.5px;">
+    {% icon "arrow-left" %} <span>{{ retour_texte }}</span>
   </a>
 </div>
 
@@ -50,7 +50,7 @@
     </div>
 
     {% if entraineur.staff_de %}
-      <p class="coach-staff-of">{% icon "users" 14 %} Staff de <a href="{% url 'entraineur:detail' entraineur.staff_de.pk %}">{{ entraineur.staff_de.prenom }} {{ entraineur.staff_de.nom }}</a>{% if entraineur.staff_de.equipe %} · {{ entraineur.staff_de.equipe.nom }}{% endif %}</p>
+      <p class="coach-staff-of">{% icon "users" 14 %} Staff de {% if peut_voir_principal %}<a href="{% url 'entraineur:detail' entraineur.staff_de.pk %}">{{ entraineur.staff_de.prenom }} {{ entraineur.staff_de.nom }}</a>{% else %}{{ entraineur.staff_de.prenom }} {{ entraineur.staff_de.nom }}{% endif %}{% if entraineur.staff_de.equipe %} · {{ entraineur.staff_de.equipe.nom }}{% endif %}</p>
     {% elif entraineur.est_libre %}
       <p class="coach-staff-of is-free">{% icon "user-check" 14 %} Profil libre · n'appartient à aucun club</p>
     {% endif %}
@@ -58,7 +58,7 @@
     {% if peut_recruter %}
       <form method="post" action="{% url 'entraineur:recruter' entraineur.pk %}" class="coach-recruit">
         {% csrf_token %}
-        <button type="submit" class="coach-assign-btn">{% icon "plus" 16 %} Recruter dans mon staff</button>
+        <button type="submit" class="coach-assign-btn">{% icon "plus" 16 %} Demander le recrutement</button>
       </form>
     {% endif %}
     {% if peut_retirer %}
@@ -86,6 +86,7 @@
         <dt>E-mail</dt>
         <dd>{{ entraineur.email }}</dd>
       </div>
+      {% if peut_agir %}
       <div class="coach-meta-row">
         <dt>Téléphone</dt>
         <dd>{{ entraineur.telephone|default:"Non renseigné" }}</dd>
@@ -99,6 +100,7 @@
         <dt>Âge</dt>
         <dd>{{ entraineur.age }} ans</dd>
       </div>
+      {% endif %}
       {% endif %}
       <div class="coach-meta-row">
         <dt>Statut du compte</dt>
@@ -120,6 +122,21 @@
       </div>
     </dl>
 
+    {% if not peut_agir %}<p class="coach-staff-of">{% icon "eye" 14 %} Consultation seule</p>{% endif %}
+    {% if peut_agir %}
+    <a href="{% url 'entraineur:comparer' %}?a={{ entraineur.pk }}" class="btn btn-ghost cmp-lien-fiche">
+      {% icon "activity" %} <span>Comparer avec un autre coach</span>
+    </a>
+    <a href="{% url 'entraineur:composition_liste' %}" class="btn btn-ghost cmp-lien-fiche">
+      {% icon "layout" %} <span>Compositions</span>
+    </a>
+    {% endif %}
+    {% if lien_recrutement %}
+    <a href="{% url 'entraineur:recrutement' %}" class="btn btn-ghost cmp-lien-fiche">
+      {% icon "user-check" %} <span>Recrutement du staff</span>
+    </a>
+    {% endif %}
+
     {% if peut_modifier or peut_supprimer %}
     <div style="display: flex; gap: 10px; width: 100%; margin-top: 24px;">
       {% if peut_modifier %}
@@ -138,7 +155,49 @@
 
   {# ---------- COLONNE DROITE : DÉTAILS MÉTIER & SÉANCES ---------- #}
   <main class="coach-profile-main">
+    {% if collegues_progression %}
+    <section class="coach-box" id="mon-staff" style="scroll-margin-top: 120px;">
+      <h2 class="coach-box-title">
+        {% icon "users" %} <span>Mes collègues ({{ collegues_progression|length }})</span>
+      </h2>
+      <div class="coach-info-grid">
+        {% for item in collegues_progression %}
+        <a class="coach-info-card" href="{% url 'entraineur:detail' item.coach.pk %}" style="text-decoration: none; color: inherit;">
+          <small>{{ item.coach.get_type_display|default:"Staff" }}</small>
+          <strong>{{ item.coach.prenom }} {{ item.coach.nom }}</strong>
+          <span style="display: block; margin-top: 6px; font-size: 12.5px; color: var(--muted);">{{ item.eval.rang }} · {{ item.eval.score }}/100 · Voir le rapport ›</span>
+        </a>
+        {% endfor %}
+      </div>
+    </section>
+    {% endif %}
+
+    {% if adjoints_progression %}
+    <section class="coach-box" id="mon-staff" style="scroll-margin-top: 120px;">
+      <h2 class="coach-box-title">
+        {% icon "users" %} <span>Staff technique ({{ adjoints_progression|length }})</span>
+      </h2>
+      <div class="coach-info-grid">
+        {% for item in adjoints_progression %}
+        <a class="coach-info-card" href="{% url 'entraineur:detail' item.coach.pk %}" style="text-decoration: none; color: inherit;">
+          <small>{{ item.coach.get_type_display|default:"Staff" }}</small>
+          <strong>{{ item.coach.prenom }} {{ item.coach.nom }}</strong>
+          <span style="display: block; margin-top: 6px; font-size: 12.5px; color: var(--muted);">{{ item.eval.rang }} · {{ item.eval.score }}/100 · Voir le profil ›</span>
+        </a>
+        {% endfor %}
+      </div>
+    </section>
+    {% endif %}
+
+    {% if peut_auditer %}{% include "entraineurApp/_audit_staff.html" %}{% endif %}
+
+    {% if not entraineur.equipe and perf.club %}
+      <p style="margin: 0; font-size: 13px; color: var(--muted);">Matchs de {{ perf.club.nom }}, avec {{ entraineur.staff_de.prenom }} {{ entraineur.staff_de.nom }}. Le score dépend uniquement des séances.</p>
+    {% endif %}
+
     {% include "entraineurApp/_evolution.html" with pdf_id="bilan-pdf-detail" %}
+
+    {% include "entraineurApp/_bilan_ia.html" %}
 
     <section class="coach-box">
       <h2 class="coach-box-title">

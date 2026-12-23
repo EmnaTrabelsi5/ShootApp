@@ -2,7 +2,8 @@
    1. Garder la position de la page quand on change de semaine, de saison ou d'onglet.
    2. Confettis sur le podium d'une compétition terminée.
    3. Mini-calendrier pour choisir une semaine (page Calendrier des matchs).
-   4. Recherche dans les longues listes StatsBomb (page Importer des statistiques). */
+   4. Recherche dans les longues listes StatsBomb (page Importer des statistiques).
+   5. Rapport de l'analyste : lecture à voix haute et bouton « Rédaction en cours… ». */
 (function () {
   "use strict";
 
@@ -271,8 +272,105 @@
     });
   }
 
+  /* ---------- 5. Rapport de l'analyste ----------
+     La voix est celle du navigateur (speechSynthesis) : gratuite, sans serveur ni clé.
+     Les boutons restent cachés si l'ordinateur n'a pas de voix française.
+     Le texte est lu phrase par phrase : Chrome coupe les longues lectures. */
+  function initVoix() {
+    var zone = document.querySelector("[data-voix-boutons]");
+    var synthese = window.speechSynthesis;
+    if (!zone || !synthese || !window.SpeechSynthesisUtterance) return;
+    var lire = zone.querySelector("[data-voix-lire]");
+    var stop = zone.querySelector("[data-voix-stop]");
+    var voix = null, etat = "arret", lecture = 0, parole = null;
+
+    function choisirVoix() {
+      function note(v) {   // d'abord la France, puis une voix installée sur l'ordinateur (sans Internet)
+        return (/^fr[-_]FR/i.test(v.lang) ? 2 : 0) + (v.localService ? 1 : 0);
+      }
+      voix = synthese.getVoices()
+        .filter(function (v) { return /^fr\b/i.test(v.lang.replace("_", "-")); })
+        .sort(function (a, b) { return note(b) - note(a); })[0] || null;
+      zone.hidden = !voix;
+    }
+
+    function phrases() {
+      var liste = [];
+      document.querySelectorAll("#rapport [data-voix]").forEach(function (element) {
+        var texte = (element.dataset.voix || element.textContent)
+          .replace(/(\d)\s*[–-]\s*(\d)/g, "$1 à $2")     // « 2–1 » se lit « 2 à 1 »
+          .replace(/(\d)\+(\d)/g, "$1 plus $2")
+          .replace(/\bxG\b/gi, "x G")                  // lu lettre par lettre
+          .trim();
+        (texte.match(/.+?(?:[.!?](?=\s)|$)/g) || []).forEach(function (phrase) {
+          if (phrase.trim()) liste.push({ element: element, texte: phrase.trim() });
+        });
+      });
+      return liste;
+    }
+
+    function surligner(element) {
+      document.querySelectorAll("#rapport .is-lu").forEach(function (e) { e.classList.remove("is-lu"); });
+      if (element) element.classList.add("is-lu");
+    }
+    function changer(nouvel) {
+      etat = nouvel;
+      lire.textContent = { arret: "Écouter", lecture: "Pause", pause: "Reprendre" }[etat];
+      stop.hidden = etat === "arret";
+    }
+    function arreter() {
+      lecture++;                     // les phrases de l'ancienne lecture sont ignorées
+      synthese.cancel();
+      synthese.resume();             // sinon une lecture arrêtée en pause bloque la suivante
+      surligner(null);
+      changer("arret");
+    }
+    function demarrerLecture() {
+      synthese.cancel();
+      var numero = ++lecture, liste = phrases();
+      changer("lecture");
+      function suivant(i) {
+        if (numero !== lecture) return;
+        if (i >= liste.length) { arreter(); return; }
+        parole = new SpeechSynthesisUtterance(liste[i].texte);
+        parole.voice = voix;
+        parole.lang = voix.lang;
+        parole.onstart = function () { if (numero === lecture) surligner(liste[i].element); };
+        parole.onend = function () { suivant(i + 1); };
+        parole.onerror = function () { if (numero === lecture) arreter(); };
+        synthese.speak(parole);
+      }
+      suivant(0);
+    }
+
+    lire.addEventListener("click", function () {
+      if (etat === "arret") demarrerLecture();
+      else if (etat === "lecture") { synthese.pause(); changer("pause"); }
+      else { synthese.resume(); changer("lecture"); }
+    });
+    stop.addEventListener("click", arreter);
+    window.addEventListener("pagehide", arreter);
+    choisirVoix();                   // certains navigateurs chargent les voix un peu plus tard
+    if (synthese.addEventListener) synthese.addEventListener("voiceschanged", choisirVoix);
+  }
+
+  // <form data-attente="texte"> : après le clic, le bouton est bloqué et affiche ce texte
+  function initAttente() {
+    document.querySelectorAll("form[data-attente]").forEach(function (formulaire) {
+      var bouton = formulaire.querySelector("button[type=submit]"), texte = bouton.textContent;
+      formulaire.addEventListener("submit", function () {
+        bouton.disabled = true;
+        bouton.textContent = formulaire.dataset.attente;
+      });
+      // Retour avec le bouton « Précédent » : la page revient telle quelle, on débloque
+      window.addEventListener("pageshow", function () { bouton.disabled = false; bouton.textContent = texte; });
+    });
+  }
+
   function demarrer() {
     restaurer();
+    initVoix();
+    initAttente();
     initMiniCalendrier();
     initRecherchesSelect();
     var podium = document.querySelector(".podium[data-confettis]");

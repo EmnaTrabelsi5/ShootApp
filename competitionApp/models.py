@@ -66,6 +66,10 @@ class Match(models.Model):
     )
     # Date et heure de la validation (rempli automatiquement, jamais par un formulaire)
     date_validation = models.DateTimeField(null=True, blank=True, verbose_name="date de validation")
+    # Numéro du match dans les données StatsBomb (rempli par preparer_statsbomb, vide pour les autres)
+    reference_statsbomb = models.PositiveIntegerField(
+        null=True, blank=True, unique=True, editable=False, verbose_name="référence StatsBomb"
+    )
 
     class Meta:
         verbose_name = "match"
@@ -566,3 +570,70 @@ class ImportStatistiques(models.Model):
             .first()
         )
         return dernier is not None and dernier.pk == self.pk
+
+
+# ---------------------------------------------------------------------------
+# Rapport de l'analyste IA
+# ---------------------------------------------------------------------------
+
+class RapportAnalyseIA(models.Model):
+    """Rapport d'un match rédigé par Gemini ou, à défaut, par des règles simples (secours).
+    Un seul rapport par match : « Régénérer » remplace l'ancien."""
+
+    class Source(models.TextChoices):
+        GEMINI = "gemini", "IA Gemini"
+        SECOURS = "secours", "Rapport automatique (sans IA)"
+
+    match = models.OneToOneField(Match, on_delete=models.CASCADE, related_name="rapport_ia")
+    contenu = models.JSONField(help_text="titre, resume, moments_cles, joueur_cle, recommandations")
+    source = models.CharField(max_length=10, choices=Source.choices)
+    empreinte = models.CharField(max_length=64, help_text="Signature SHA-256 des chiffres utilisés")
+    cree_par = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    cree_le = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        verbose_name = "rapport d'analyse IA"
+        verbose_name_plural = "rapports d'analyse IA"
+
+    def __str__(self):
+        return f"Rapport IA - {self.match}"
+
+
+# ---------------------------------------------------------------------------
+# Coach tactique IA
+# ---------------------------------------------------------------------------
+
+class ConversationTactique(models.Model):
+    """Préparation d'un match : l'équipe proposée et la discussion avec l'IA.
+    « Nouvelle proposition » crée une nouvelle conversation : les anciennes restent en base."""
+
+    class Source(models.TextChoices):
+        GEMINI = "gemini", "IA Gemini"
+        SECOURS = "secours", "Proposition automatique (sans IA)"
+
+    match = models.ForeignKey(Match, on_delete=models.CASCADE, related_name="conversations_tactiques")
+    equipe = models.ForeignKey("equipeApp.Equipe", on_delete=models.CASCADE, related_name="+")
+    auteur = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+")
+    source = models.CharField(max_length=10, choices=Source.choices)
+    messages = models.JSONField(default=list, help_text="[{auteur: « ia » ou « entraineur », texte}]")
+    proposition = models.JSONField(help_text="dispositif, titulaires, banc, plan_de_jeu, points_attention")
+    composition = models.ForeignKey(
+        "entraineurApp.Composition", on_delete=models.SET_NULL, null=True, blank=True, related_name="+",
+        help_text="Brouillon créé avec « Ouvrir dans l'éditeur »",
+    )
+    cree_le = models.DateTimeField(default=timezone.now)
+    modifie_le = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "conversation tactique"
+        verbose_name_plural = "conversations tactiques"
+        ordering = ["-cree_le", "-pk"]
+
+    def __str__(self):
+        return f"Préparation {self.equipe} - {self.match}"
+
+    @property
+    def nb_questions(self):
+        return sum(m["auteur"] == "entraineur" for m in self.messages)

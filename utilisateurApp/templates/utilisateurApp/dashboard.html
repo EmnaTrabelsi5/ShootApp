@@ -337,7 +337,7 @@
     <section class="dash-panel">
       <div class="dash-panel-head">
         <h2>{% icon "users" %}<span>Comptes utilisateurs YALLA</span></h2>
-        <span class="kpi-tag">{{ total_comptes }} compte{{ total_comptes|pluralize }}</span>
+        <span class="kpi-tag">{{ total_comptes }} compte{{ total_comptes|pluralize }}</span>{% if est_admin %} <a class="btn btn-primary" href="{% url 'comptes:gestion' %}">Gérer les comptes</a>{% endif %}
       </div>
       <div class="roles-strip">
         {% for r in comptes_par_role %}
@@ -379,6 +379,7 @@
   {# =================== ACCÈS RAPIDES =================== #}
   <div class="dash-grid">
     {% if est_admin %}
+      <a class="dash-card" href="{% url 'comptes:gestion' %}">{% icon "user" %}<b>Gestion des comptes</b><small>Voir, suspendre ou supprimer un compte</small></a>
       <a class="dash-card" href="{% url 'admin:index' %}">{% icon "shield" %}<b>Administration</b><small>Comptes, rôles et données Django</small></a>
     {% endif %}
     <a class="dash-card" href="{% url 'entraineur:liste' %}">{% icon "clipboard" %}<b>Entraîneurs &amp; Adjoints</b><small>Staff visible et progression</small></a>

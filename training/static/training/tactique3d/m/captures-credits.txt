@@ -1,0 +1,5 @@
+Mouvements issus de la base CMU Graphics Lab Motion Capture (mocap.cs.cmu.edu), créée avec le soutien de la NSF (EIA-0196217).
+Conversion BVH de B. Hahne (cgspeed.com). Usage libre, y compris commercial.
+Gestes de frappe, de passe et de plongeon : Mixamo.
+Tacle glissé et courses de recul des défenseurs : Mixamo.
+Chute du joueur taclé (chute) : Mixamo (Adobe), à télécharger à nouveau avec son propre compte avant toute mise en ligne publique.

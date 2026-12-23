@@ -2,15 +2,16 @@
 Crée dans la saison actuelle une VRAIE compétition rejouée avec les données ouvertes StatsBomb
 (dépôt GitHub hudl/open-data) : ses vrais clubs, ses vrais stades, ses vrais scores.
 
-    python manage.py preparer_statsbomb                 -> Bundesliga 2015/2016 complète (par défaut)
+    python manage.py preparer_statsbomb                 -> Premier League 2015/2016 complète (par défaut)
     python manage.py preparer_statsbomb --liste         -> compétitions StatsBomb disponibles
     python manage.py preparer_statsbomb --supprimer     -> supprime toutes les données créées par la commande
     python manage.py preparer_statsbomb --vider         -> supprime puis recrée la compétition
+    python manage.py preparer_statsbomb --rattacher     -> relie les matchs déjà créés à leur numéro StatsBomb
     python manage.py preparer_statsbomb --competition 43 --saison 106   -> autre compétition
 
 Ce que fait la commande :
-1. Crée les vrais clubs de la compétition (« Bayer Leverkusen », « Bayern Munich »…, pays Allemagne,
-   niveau « Bundesliga ») ; les clubs tunisiens et les équipes des collègues ne sont jamais modifiés.
+1. Crée les vrais clubs de la compétition (« Arsenal », « Leicester City »…, pays Angleterre,
+   niveau « Premier League ») ; les clubs tunisiens et les équipes des collègues ne sont jamais modifiés.
 2. Associe chaque nom StatsBomb à son club : l'étape « Correspondance » de l'import devient automatique.
 3. Crée la compétition et TOUS ses matchs, dans le vrai stade, décalés d'un nombre entier de
    semaines (même jour de la semaine) pour que la saison d'origine tombe sur la saison actuelle
@@ -24,9 +25,10 @@ Ce que fait la commande :
 Ensuite : « python manage.py evenements_statsbomb » ajoute aux matchs déjà joués les vrais
 joueurs, événements, performances et statistiques.
 
-Pourquoi 2015/2016 : c'est une saison COMPLÈTE dans les données ouvertes StatsBomb (306 matchs,
-18 clubs), donc le classement est réaliste. La Bundesliga 2023/2024 (--saison 281) ne contient
-que les 34 matchs du Bayer Leverkusen. Vérifiez les identifiants avec --liste.
+Pourquoi la Premier League 2015/2016 : c'est une saison COMPLÈTE dans les données ouvertes StatsBomb
+(380 matchs, 20 clubs), donc le classement est réaliste. La Bundesliga (2015/2016 et 2023/2024) ne
+contient plus que les 34 matchs du Bayer Leverkusen : StatsBomb a retiré les autres en mai 2026.
+Vérifiez les identifiants avec --liste.
 """
 from datetime import date, datetime, time, timedelta
 
@@ -37,6 +39,7 @@ from django.utils import timezone
 from django.contrib.admin.utils import NestedObjects
 
 from competitionApp import sources
+from competitionApp.analyse import reference_competition, trouver_match_statsbomb
 from competitionApp.calendrier import saison_de
 from competitionApp.ecussons import donner_ecusson, est_ecusson_genere
 from competitionApp.models import Competition, CorrespondanceEquipe, Match, SourceDonnees
@@ -66,6 +69,17 @@ CLUBS_ALLEMANDS = {
     "FC Ingolstadt 04": "Ingolstadt", "Hannover 96": "Hanovre", "Hannover": "Hanovre",
     "Borussia M'gladbach": "Mönchengladbach", "Borussia Monchengladbach": "Mönchengladbach",
     "Bayer 04 Leverkusen": "Leverkusen", "Eintracht Frankfurt am Main": "Francfort",
+}
+
+# Premier League 2015/2016 : nom StatsBomb -> ville
+CLUBS_ANGLAIS = {
+    "AFC Bournemouth": "Bournemouth", "Arsenal": "Londres", "Aston Villa": "Birmingham",
+    "Chelsea": "Londres", "Crystal Palace": "Londres", "Everton": "Liverpool",
+    "Leicester City": "Leicester", "Liverpool": "Liverpool", "Manchester City": "Manchester",
+    "Manchester United": "Manchester", "Newcastle United": "Newcastle", "Norwich City": "Norwich",
+    "Southampton": "Southampton", "Stoke City": "Stoke-on-Trent", "Sunderland": "Sunderland",
+    "Swansea City": "Swansea", "Tottenham Hotspur": "Londres", "Watford": "Watford",
+    "West Bromwich Albion": "West Bromwich", "West Ham United": "Londres",
 }
 
 # Nom StatsBomb -> (nom en français, ville, pays)
@@ -119,11 +133,13 @@ class Command(BaseCommand):
     help = "Crée une compétition réelle rejouée avec les données StatsBomb (vraies équipes, vrais scores)."
 
     def add_arguments(self, parser):
-        parser.add_argument("--competition", type=int, default=9, help="Identifiant StatsBomb (défaut 9 = 1. Bundesliga).")
+        parser.add_argument("--competition", type=int, default=2, help="Identifiant StatsBomb (défaut 2 = Premier League).")
         parser.add_argument("--saison", type=int, default=27, help="Identifiant de saison StatsBomb (défaut 27 = 2015/2016).")
         parser.add_argument("--vider", action="store_true", help="Supprime la compétition rejouée puis la recrée.")
         parser.add_argument("--supprimer", action="store_true",
                             help="Supprime toutes les compétitions rejouées et les équipes créées par la commande, sans rien recréer.")
+        parser.add_argument("--rattacher", action="store_true",
+                            help="Remplit seulement le numéro StatsBomb des matchs déjà créés, sans rien supprimer.")
         parser.add_argument("--liste", action="store_true", help="Affiche les compétitions StatsBomb disponibles.")
 
     def handle(self, *args, **opts):
@@ -132,6 +148,9 @@ class Command(BaseCommand):
             with transaction.atomic():
                 self.nettoyer_anciennes(None, True)
             self.stdout.write(self.style.SUCCESS("Données StatsBomb rejouées supprimées."))
+            return
+        if opts["rattacher"]:
+            self.rattacher()
             return
         try:
             if opts["liste"]:
@@ -178,7 +197,7 @@ class Command(BaseCommand):
                     competition=competition,
                     equipe_domicile=equipes[m["domicile"]], equipe_exterieur=equipes[m["exterieur"]],
                     date_heure=timezone.make_aware(datetime.combine(m["date"] + decalage, m["heure"])),
-                    lieu=m["stade"],
+                    lieu=m["stade"], reference_statsbomb=m["match_id"],
                 )
                 match.full_clean()
                 if match.date_heure + timedelta(hours=2) <= maintenant:
@@ -198,6 +217,30 @@ class Command(BaseCommand):
         )
 
     # ------------------------------------------------------------------
+    def rattacher(self):
+        """Remplit `reference_statsbomb` des matchs rejoués qui n'en ont pas encore."""
+        relies, non_trouves = 0, []
+        prises = set(Match.objects.filter(reference_statsbomb__isnull=False)
+                     .values_list("reference_statsbomb", flat=True))
+        try:
+            with transaction.atomic():
+                for competition in Competition.objects.filter(description__contains=MARQUEUR):
+                    liste = sources.matchs_statsbomb(*reference_competition(competition))
+                    for match in competition.matchs.filter(reference_statsbomb__isnull=True):
+                        trouve = trouver_match_statsbomb(match, liste)
+                        if trouve is None or trouve["match_id"] in prises:
+                            non_trouves.append(str(match))
+                            continue
+                        prises.add(trouve["match_id"])
+                        # update() : on change ce seul champ, même si le match est validé
+                        Match.objects.filter(pk=match.pk).update(reference_statsbomb=trouve["match_id"])
+                        relies += 1
+        except sources.ErreurSource as erreur:
+            raise CommandError(str(erreur))
+        self.stdout.write(self.style.SUCCESS(f"{relies} match(s) relié(s) à StatsBomb."))
+        if non_trouves:
+            self.stdout.write(self.style.WARNING(f"{len(non_trouves)} non trouvé(s) : " + ", ".join(non_trouves)))
+
     @staticmethod
     def lire(m):
         heure = (m.get("kick_off") or "18:00")[:5]
@@ -206,13 +249,14 @@ class Command(BaseCommand):
         except ValueError:
             h, mi = 18, 0
         return {
+            "match_id": m.get("match_id"),
             "date": date.fromisoformat(m["match_date"]),
             "heure": time(h, mi),
             "domicile": m["home_team"]["home_team_name"],
             "exterieur": m["away_team"]["away_team_name"],
             "score_domicile": m.get("home_score"),
             "score_exterieur": m.get("away_score"),
-            "stade": ((m.get("stadium") or {}).get("name") or "")[:150],
+            "stade": ((m.get("stadium") or {}).get("name") or "").strip()[:150],
         }
 
     def decalage(self, matchs_sb):
@@ -224,6 +268,9 @@ class Command(BaseCommand):
     def equipe_reelle(self, nom_sb):
         if nom_sb in CLUBS_ALLEMANDS:
             nom, ville, pays, niveau = nom_sb, CLUBS_ALLEMANDS[nom_sb], "Allemagne", "Bundesliga"
+        elif nom_sb in CLUBS_ANGLAIS:
+            # Swansea est une ville du pays de Galles, mais son club joue dans le championnat anglais
+            nom, ville, pays, niveau = nom_sb, CLUBS_ANGLAIS[nom_sb], "Angleterre", "Premier League"
         elif nom_sb in EQUIPES_REELLES:
             nom, ville, pays = EQUIPES_REELLES[nom_sb]
             niveau = "Sélection nationale"

@@ -1,0 +1,161 @@
+{% extends "competitionApp/base_matchs.html" %}
+{% load footlab l10n %}
+{# Coach tactique IA. Variables : match, equipe, equipes, dossier, conversation, dessin, impossible, questions_restantes, question #}
+
+{% block titre %}Préparer {{ match.equipe_domicile.nom }} vs {{ match.equipe_exterieur.nom }}{% endblock %}
+
+{% block contenu %}
+<p><a href="{{ match.get_absolute_url }}" class="btn btn-ghost">{% icon "arrow-left" %}<span>Retour au match</span></a></p>
+
+<header class="prepa-tete">
+  <h2>{{ equipe.nom }} prépare {{ dossier.adversaire.nom }}</h2>
+  <p>{{ match.date_heure|date:"l j F Y à H:i" }} · {% if dossier.a_domicile %}à domicile{% else %}à l'extérieur{% endif %} · {{ match.competition.nom }}</p>
+  {% if equipes|length > 1 %}
+  <div class="segment" role="group" aria-label="Équipe à préparer">
+    {% for e in equipes %}<a href="?equipe={{ e.pk }}" class="{% if e.pk == equipe.pk %}is-active{% endif %}" {% if e.pk == equipe.pk %}aria-current="true"{% endif %}>{{ e.nom }}</a>{% endfor %}
+  </div>
+  {% endif %}
+</header>
+
+{# ---------- 1. L'adversaire ---------- #}
+{% with f=dossier.fiche_adversaire %}
+<section class="classement-card prepa-carte" aria-label="L'adversaire">
+  <div class="timeline-head"><h3 class="timeline-title">{% icon "eye" %}<span>L'adversaire : {{ f.nom }}</span></h3></div>
+  {% if f.forme %}
+  <div class="prepa-duo">
+    <div>
+      <h4>Ses {{ f.forme|length }} derniers matchs</h4>
+      <ul class="prepa-forme">
+        {% for r in f.forme %}<li><b class="prepa-{{ r.lettre }}">{{ r.lettre }}</b><a href="{{ r.match.get_absolute_url }}">{{ r.pour }}–{{ r.contre }} contre {{ r.adversaire }}</a><small>{{ r.lieu }}</small></li>{% endfor %}
+      </ul>
+    </div>
+    <div>
+      {% if f.nb_analyses %}
+      <h4>Par match, en moyenne</h4>
+      <dl class="prepa-chiffres">
+        <div><dt>Occasions créées (xG)</dt><dd>{{ f.xg_pour|floatformat:2 }}</dd></div>
+        <div><dt>Occasions concédées (xG)</dt><dd>{{ f.xg_contre|floatformat:2 }}</dd></div>
+        <div><dt>Buts marqués</dt><dd>{{ f.buts_pour|floatformat:1 }}</dd></div>
+        <div><dt>Buts encaissés</dt><dd>{{ f.buts_contre|floatformat:1 }}</dd></div>
+      </dl>
+      {% if f.cotes %}
+      <h4>Où il attaque</h4>
+      <p>{% if f.cotes.prefere %}Surtout par son côté {{ f.cotes.prefere }}{% else %}Des deux côtés{% endif %} : {{ f.cotes.parts.gauche }} % à gauche, {{ f.cotes.parts.axe }} % dans l'axe, {{ f.cotes.parts.droite }} % à droite.</p>
+      {% endif %}
+      {% else %}
+      <p>Pas de données de position pour ses derniers matchs.</p>
+      {% endif %}
+    </div>
+    {% if f.dangereux %}
+    <div>
+      <h4>Joueurs dangereux</h4>
+      <ol class="prepa-liste">
+        {% for j in f.dangereux %}<li><strong>{{ j.nom }}</strong><small>{{ j.xg|floatformat:2 }} xG et {{ j.passes }} passe{{ j.passes|pluralize }} avant un tir en {{ f.nb_analyses }} match{{ f.nb_analyses|pluralize }}</small></li>{% endfor %}
+      </ol>
+    </div>
+    {% endif %}
+  </div>
+  {% else %}
+  <p>Cet adversaire n'a encore joué aucun match enregistré.</p>
+  {% endif %}
+</section>
+{% endwith %}
+
+{# ---------- 2. La proposition ---------- #}
+<section class="classement-card prepa-carte equipe-domicile" id="proposition" aria-label="Proposition du coach IA">
+  <div class="timeline-head">
+    <h3 class="timeline-title">{% icon "clipboard" %}<span>Proposition du coach IA</span></h3>
+    {% if not impossible %}
+    <div class="rapport-actions">
+      {% if conversation %}
+      <form method="post" data-attente="Ouverture…">{% csrf_token %}<input type="hidden" name="equipe" value="{{ equipe.pk }}">
+        <input type="hidden" name="action" value="brouillon">
+        <button type="submit" class="btn btn-primary">Ouvrir dans l'éditeur</button></form>
+      {% endif %}
+      <form method="post" data-attente="Réflexion en cours…">{% csrf_token %}<input type="hidden" name="equipe" value="{{ equipe.pk }}">
+        <input type="hidden" name="action" value="proposer">
+        <button type="submit" class="btn {% if conversation %}btn-ghost{% else %}btn-primary{% endif %}">{% if conversation %}Nouvelle proposition{% else %}Proposer une équipe{% endif %}</button></form>
+    </div>
+    {% endif %}
+  </div>
+
+  {% if impossible %}
+  <div class="stats-vide"><p>{{ impossible }}</p></div>
+  {% elif not conversation %}
+  <div class="stats-vide"><p>Cliquez sur « Proposer une équipe ». La réponse peut prendre une minute.</p></div>
+  {% else %}
+  {% if conversation.source == "secours" %}
+  <p class="rapport-bandeau">{% icon "alert" %}<span>Proposition automatique (IA indisponible) : elle est faite par des règles simples.</span></p>
+  {% endif %}
+  {% if plus_valable %}
+  <p class="rapport-bandeau">{% icon "alert" %}<span>Cette proposition n'est plus valable. {{ plus_valable }} Demandez une nouvelle proposition.</span></p>
+  {% endif %}
+  {% with p=conversation.proposition %}
+  <div class="prepa-equipe">
+    <figure class="terrain">
+      <h4>{{ p.dispositif }}</h4>
+      {% localize off %}
+      <svg viewBox="-2 -2 124 84" role="img" aria-label="Onze proposé en {{ p.dispositif }}">
+        {% include "competitionApp/_terrain.html" %}
+        {% for j in dessin.titulaires %}<text class="noeud-nom" x="{{ j.x }}" y="{{ j.y }}" dy="5.9">{{ j.nom_court }}</text>{% endfor %}
+        {% for j in dessin.titulaires %}
+        <g class="noeud" transform="translate({{ j.x }} {{ j.y }})"><title>{{ j.poste_choisi }} : {{ j.nom }}{% if j.absence %} ({{ j.absence }}){% endif %}</title>
+          <circle r="3.1"/><text class="noeud-numero" y="1">{{ j.numero|default_if_none:"" }}</text></g>
+        {% endfor %}
+      </svg>
+      {% endlocalize %}
+      <figcaption>
+        <span class="analyse-sens">Sens d'attaque →</span>
+        <span class="noeud-liste">{% for j in dessin.titulaires %}<span><b>{{ j.numero|default_if_none:"–" }}</b> {{ j.nom }} ({{ j.poste_choisi }})</span>{% endfor %}</span>
+        <p><strong>Banc :</strong> {% for j in dessin.banc %}{{ j.nom }}{% if not forloop.last %}, {% endif %}{% empty %}aucun remplaçant{% endfor %}.</p>
+      </figcaption>
+    </figure>
+    <div>
+      <h4>Plan de jeu</h4>
+      <ol class="prepa-liste">{% for phrase in p.plan_de_jeu %}<li>{{ phrase }}</li>{% endfor %}</ol>
+      <h4>Points d'attention</h4>
+      <ul class="prepa-liste">{% for phrase in p.points_attention %}<li>{{ phrase }}</li>{% endfor %}</ul>
+    </div>
+  </div>
+  {% endwith %}
+
+  {# ---------- 3. La conversation ---------- #}
+  <div class="prepa-discussion" id="discussion">
+    <h4>Discuter avec le coach IA</h4>
+    <ul class="prepa-messages">
+      {% for m in conversation.messages %}<li class="prepa-{{ m.auteur }}"><small>{% if m.auteur == "ia" %}Coach IA{% else %}Vous{% endif %}</small><p>{{ m.texte|linebreaksbr }}</p></li>{% endfor %}
+    </ul>
+    {% if questions_restantes > 0 %}
+    <form method="post" class="prepa-question" data-attente="Réflexion en cours…">{% csrf_token %}<input type="hidden" name="equipe" value="{{ equipe.pk }}">
+      <input type="hidden" name="action" value="message">
+      <label for="question">Votre question ou votre demande</label>
+      <textarea id="question" name="question" rows="2" maxlength="{{ question_longueur }}" required placeholder="Et si un titulaire se blesse ? Plus défensif ?">{{ question }}</textarea>
+      <button type="submit" class="btn btn-primary">Envoyer</button>
+    </form>
+    <p class="form-help">Encore {{ questions_restantes }} message{{ questions_restantes|pluralize }}. Vos messages sont envoyés à Gemini ; les noms des joueurs des deux clubs sont remplacés par des codes. N'écrivez pas d'information personnelle.</p>
+    {% else %}
+    <p class="form-help">Limite de messages atteinte. « Nouvelle proposition » ouvre une nouvelle conversation.</p>
+    {% endif %}
+  </div>
+  <p class="form-help">Cette proposition aide à décider : c'est l'entraîneur qui choisit.</p>
+  {% endif %}
+</section>
+
+{# ---------- 4. Nos joueurs ---------- #}
+<section class="classement-card prepa-carte" aria-label="Nos joueurs">
+  <div class="timeline-head"><h3 class="timeline-title">{% icon "users" %}<span>Nos joueurs</span></h3></div>
+  <p class="analyse-aide">Forme : moyenne des notes sur les 5 derniers matchs joués par le club. Un carton rouge au match précédent = suspendu.</p>
+  <div class="analyse-defile">
+    <table class="ecart-table">
+      <thead><tr><th scope="col">Joueur</th><th scope="col">Poste</th><th scope="col">Forme</th><th scope="col">Minutes (5 matchs)</th><th scope="col">Minutes (7 jours)</th><th scope="col">Disponible</th></tr></thead>
+      <tbody>
+        {% for j in dossier.joueurs %}
+        <tr {% if j.absence %}class="prepa-absent"{% endif %}><td>{{ j.numero|default_if_none:"" }} {{ j.nom }}</td><td>{{ j.poste_texte }}{% if j.postes %} ({{ j.postes|join:", " }}){% endif %}</td><td>{{ j.forme|floatformat:1|default:"–" }}</td><td>{{ j.minutes }}</td><td>{{ j.charge }}</td><td>{% if j.absence %}Non : {{ j.absence }}{% else %}Oui{% endif %}</td></tr>
+        {% empty %}<tr><td colspan="6">Aucun joueur dans ce club.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if dossier.fiche_adversaire.nb_analyses %}<p class="form-help">{{ mention_statsbomb }}</p>{% endif %}
+</section>
+{% endblock %}

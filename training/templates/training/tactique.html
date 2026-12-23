@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% load static footlab %}
+{# Tactique en 3D : l'entraîneur écrit une tactique, l'agent IA la transforme en plan, le simulateur la teste et les joueurs la jouent. #}
+
+{% block title %}Tactique en 3D • YALLA{% endblock %}
+{% block nav_joueurs_current %}{% endblock %}
+{% block nav_seances %}active{% endblock %}
+
+{% block extra_css %}
+  <link rel="stylesheet" href="{% static 'training/css/tactique3d.css' %}?v=2">
+  <script type="importmap">
+  {"imports": {"three": "{% static 'vendor/three.module.min.js' %}",
+               "three/addons/": "{% static 'vendor/three-addons/' %}"}}
+  </script>
+{% endblock %}
+
+{% block content %}
+<section class="t3-tete">
+  <div>
+    <p class="eyebrow"><span class="live-dot"></span>Entraînement · Agent IA</p>
+    <h1 class="hero-title">Tactique <span class="hero-title-2">en 3D</span></h1>
+    <p class="t3-intro">Écris ta tactique avec tes mots et vois-la jouée contre une défense qui presse, avant de l'appliquer à l'entraînement.</p>
+  </div>
+  <a class="btn btn-ghost" href="{% url 'seances:planning' %}">{% icon "arrow-left" %}Retour au planning</a>
+</section>
+
+<div id="cadre" data-url-ia="{% url 'seances:tactique_ia' %}" data-url-planning="{% url 'seances:planning' %}" data-csrf="{{ csrf_token }}">
+
+  <!-- ===================== LE STADE ===================== -->
+  <section class="t3-carte t3-stade" id="stade" aria-label="Simulation 3D">
+    <header class="t3-bandeau">
+      <h2>Le terrain</h2>
+      <div id="score" class="t3-led" hidden><span class="y">YAL</span><b id="score-but">0 - 0</b><span class="c">RIV</span><span id="chrono">12:00</span></div>
+    </header>
+    <div class="t3-pub" aria-hidden="true"><span>{% for _ in "12345678901234567890" %}<b>YALLA</b><img src="{% static 'training/img/stickers/ballon.svg' %}" alt="">{% endfor %}</span></div>
+    <div id="ecran">
+      <canvas id="vue" aria-label="Action de football en 3D"></canvas>
+      <div id="replay" hidden>Ralenti</div>
+      <div id="volet" hidden><i></i><i></i><i></i></div>
+      <p id="dit" hidden></p>
+      <div id="accueil" hidden><p>Écris ta tactique,<br><span>les joueurs la jouent</span></p></div>
+      <div id="travail"><img src="{% static 'training/img/stickers/ballon.svg' %}" alt=""><p id="etat" role="status">Ouverture du stade</p><div><i id="jauge"></i></div></div>
+    </div>
+    <div id="barre" hidden>
+      <div class="t3-segment"><button type="button" id="lire">Pause</button><button type="button" id="revoir">Revoir</button><button type="button" id="lenteur" aria-pressed="false">Ralenti</button></div>
+      <input id="piste" type="range" min="0" max="1000" value="0" aria-label="Position dans l'action">
+      <select id="camera" aria-label="Caméra"><option value="auto">Réalisation télé</option><option value="tactique">Vue tactique</option><option value="tele">Tribune</option><option value="bord">Bord du terrain</option><option value="pres">Gros plan</option></select>
+      <button type="button" id="son" aria-pressed="false">Mettre le son</button>
+      <button type="button" id="plein">Plein écran</button><span id="ips"></span>
+    </div>
+  </section>
+
+  <!-- ===================== LE BANC : tactique, résultat, exemples ===================== -->
+  <aside class="t3-banc">
+    <section class="t3-carte t3-ecrire">
+      <h2>Ta tactique</h2>
+      <form id="demande">
+        <textarea id="texte" aria-label="Ta tactique" placeholder="Exemple : le 7 reçoit sur l'aile, dribble son défenseur et centre, le 9 marque de la tête"></textarea>
+        <button id="envoyer">Voir en 3D</button>
+      </form>
+      <p id="erreur" role="alert"></p>
+    </section>
+
+    <section class="t3-carte t3-resultat" id="infos">
+      <h2>Résultat</h2>
+      <p id="titre"></p>
+      <p id="note"></p>
+      <ul id="conseils" hidden></ul>
+      <div class="t3-actions"><button id="parade" type="button" hidden>Voir la bonne tactique</button><button id="planifier" type="button" hidden>Planifier cette séance</button></div>
+    </section>
+
+    <section class="t3-carte t3-idees">
+      <h2>Exemples</h2>
+      <div id="exemples"></div>
+    </section>
+  </aside>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script type="module" src="{% static 'training/tactique3d/action.js' %}?v=3"></script>
+{% endblock %}

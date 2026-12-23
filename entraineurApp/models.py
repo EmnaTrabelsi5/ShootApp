@@ -246,43 +246,6 @@ class CompositionSlot(models.Model):
         return f"{self.composition_id} · {self.poste_code} -> {self.joueur_id}"
 
 
-class JoueurComposition(models.Model):
-    """Un joueur dans une composition : titulaire (slot 1 à 11) ou remplaçant (ordre du banc)."""
-
-    composition = models.ForeignKey(
-        Composition, on_delete=models.CASCADE, related_name="joueurs_compo"
-    )
-    joueur = models.ForeignKey(
-        "joueurApp.Joueur", on_delete=models.CASCADE, related_name="compositions_jouees"
-    )
-    est_titulaire = models.BooleanField(default=True)
-    # Titulaires : 1 = gardien, puis de l'arrière vers l'avant, de gauche à droite.
-    # Remplaçants : ordre sur le banc (1, 2, 3...).
-    slot_index = models.PositiveSmallIntegerField()
-    poste_tactique = models.CharField(max_length=10, blank=True)
-    # Position sur le terrain affiché, en % : x depuis la gauche, y depuis le haut (haut = but adverse)
-    position_x = models.FloatField(default=50)
-    position_y = models.FloatField(default=50)
-
-    class Meta:
-        verbose_name = "joueur de composition"
-        verbose_name_plural = "joueurs de composition"
-        ordering = ["-est_titulaire", "slot_index"]
-        constraints = [
-            models.UniqueConstraint(
-                fields=["composition", "joueur"], name="composition_joueur_unique"
-            ),
-            models.UniqueConstraint(
-                fields=["composition", "est_titulaire", "slot_index"],
-                name="composition_slot_unique",
-            ),
-        ]
-
-    def __str__(self):
-        role = "Titulaire" if self.est_titulaire else "Remplaçant"
-        return f"{self.joueur_id} · {role} {self.slot_index}"
-
-
 class RappelSeance(models.Model):
     """
     Rappel e-mail envoyé (API Brevo) aux joueurs convoqués d'une séance du planning (training.Seance).
@@ -303,3 +266,132 @@ class RappelSeance(models.Model):
 
     def __str__(self):
         return f"Rappel séance {self.seance_id} · {self.destinataires} joueur(s)"
+
+
+class BilanIA(models.Model):
+    """
+    Bilan d'un entraîneur rédigé par l'IA (API Gemini) ou, à défaut, par règles simples.
+    On garde l'historique : chaque clic sur « Générer » ajoute un bilan, la fiche affiche le dernier.
+    """
+
+    class Source(models.TextChoices):
+        GEMINI = "gemini", "IA Gemini"
+        SECOURS = "secours", "Analyse automatique (sans IA)"
+
+    entraineur = models.ForeignKey(
+        Entraineur, on_delete=models.CASCADE, related_name="bilans_ia"
+    )
+    contenu = models.JSONField(help_text="resume, points_forts, points_faibles, conseils, objectif")
+    source = models.CharField(max_length=10, choices=Source.choices, default=Source.GEMINI)
+    score_au_moment = models.PositiveSmallIntegerField(default=0)
+    cree_par = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    cree_le = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-cree_le"]
+        verbose_name = "bilan IA"
+        verbose_name_plural = "bilans IA"
+
+    def __str__(self):
+        return f"Bilan IA de {self.entraineur} · {self.cree_le:%d/%m/%Y %H:%M}"
+
+
+class ComparaisonIA(models.Model):
+    """
+    Analyse de 2 entraîneurs rédigée par l'IA (ou par règles simples si l'API est indisponible).
+    Le texte est stocké avec « Coach A » / « Coach B » ; les vrais noms sont remis à l'affichage.
+    Les deux coachs sont toujours rangés dans l'ordre : coach_a.pk < coach_b.pk.
+    """
+
+    coach_a = models.ForeignKey(Entraineur, on_delete=models.CASCADE, related_name="+")
+    coach_b = models.ForeignKey(Entraineur, on_delete=models.CASCADE, related_name="+")
+    contenu = models.JSONField(help_text="resume, atouts_a, atouts_b, recommandation")
+    source = models.CharField(max_length=10, choices=BilanIA.Source.choices, default=BilanIA.Source.GEMINI)
+    cree_par = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    cree_le = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-cree_le"]
+        verbose_name = "comparaison IA"
+        verbose_name_plural = "comparaisons IA"
+
+    def __str__(self):
+        return f"{self.coach_a} vs {self.coach_b} · {self.cree_le:%d/%m/%Y %H:%M}"
+
+
+class AuditStaffIA(models.Model):
+    """Analyse du staff d'un coach principal, vu comme un groupe (historique conservé)."""
+
+    principal = models.ForeignKey(Entraineur, on_delete=models.CASCADE, related_name="audits_staff")
+    contenu = models.JSONField(
+        help_text="resume, equilibre, vigilance, responsabiliser, accompagner, recrutement, actions, membres"
+    )
+    source = models.CharField(max_length=10, choices=BilanIA.Source.choices, default=BilanIA.Source.GEMINI)
+    cree_par = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    cree_le = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-cree_le"]
+        verbose_name = "audit IA du staff"
+        verbose_name_plural = "audits IA du staff"
+
+    def __str__(self):
+        return f"Audit du staff de {self.principal} · {self.cree_le:%d/%m/%Y %H:%M}"
+
+
+class DemandeRecrutement(models.Model):
+    """
+    Demande d'un coach principal pour faire entrer un profil libre dans son staff.
+    Parcours : le président du club décide, puis le candidat. Le rattachement n'a lieu
+    qu'après les deux accords (voir recrutement.py).
+    """
+
+    class Statut(models.TextChoices):
+        ATTENTE_PRESIDENT = "ATTENTE_PRESIDENT", "En attente du président"
+        ATTENTE_CANDIDAT = "ATTENTE_CANDIDAT", "En attente du candidat"
+        ACCEPTEE = "ACCEPTEE", "Recrutement confirmé"
+        REFUSEE_PRESIDENT = "REFUSEE_PRESIDENT", "Refusée par le président"
+        REFUSEE_CANDIDAT = "REFUSEE_CANDIDAT", "Refusée par le candidat"
+        ANNULEE = "ANNULEE", "Annulée"
+
+    OUVERTES = (Statut.ATTENTE_PRESIDENT, Statut.ATTENTE_CANDIDAT)
+
+    demandeur = models.ForeignKey(Entraineur, on_delete=models.CASCADE, related_name="demandes_envoyees")
+    candidat = models.ForeignKey(Entraineur, on_delete=models.CASCADE, related_name="demandes_recues")
+    equipe = models.ForeignKey("equipeApp.Equipe", on_delete=models.CASCADE, related_name="demandes_recrutement")
+    message = models.TextField(max_length=500, blank=True, help_text="Pourquoi ce profil est nécessaire")
+    statut = models.CharField(max_length=20, choices=Statut.choices, default=Statut.ATTENTE_PRESIDENT)
+    motif_refus = models.CharField(max_length=250, blank=True)
+    decide_par = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+",
+        help_text="Président ou administrateur qui a donné le premier avis",
+    )
+    cree_le = models.DateTimeField(default=timezone.now)
+    decision_president_le = models.DateTimeField(null=True, blank=True)
+    decision_candidat_le = models.DateTimeField(null=True, blank=True)
+    resultat_vu = models.BooleanField(default=False, help_text="Le demandeur a fermé le popup du résultat")
+
+    class Meta:
+        ordering = ["-cree_le"]
+        verbose_name = "demande de recrutement"
+        verbose_name_plural = "demandes de recrutement"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["demandeur", "candidat"],
+                condition=models.Q(statut__in=["ATTENTE_PRESIDENT", "ATTENTE_CANDIDAT"]),
+                name="demande_recrutement_ouverte_unique",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.demandeur} → {self.candidat} ({self.get_statut_display()})"
+
+    @property
+    def est_ouverte(self):
+        return self.statut in self.OUVERTES

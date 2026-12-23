@@ -839,6 +839,14 @@ class StaffRattacheEtRecrutementTests(TestCase):
         r = self.client.post(reverse("entraineur:recruter", args=[self.libre.pk]),
                              {"next": reverse("comptes:dashboard")})
         self.assertRedirects(r, reverse("comptes:dashboard"), fetch_redirect_response=False)
+        # La demande seule ne rattache personne : il faut l'accord du président puis du candidat
+        self.libre.refresh_from_db()
+        self.assertIsNone(self.libre.staff_de)
+        admin = Utilisateur.objects.create_user(email="admin-staff@shootapp.tn", password="Test2026!", role="ADMIN")
+        demande = self.principal.demandes_envoyees.get()
+        for membre in (admin, self.libre):
+            self.client.force_login(membre)
+            self.client.post(reverse("entraineur:recrutement_repondre", args=[demande.pk]), {"decision": "accepter"})
         self.libre.refresh_from_db()
         self.assertEqual(self.libre.staff_de, self.principal)
 
