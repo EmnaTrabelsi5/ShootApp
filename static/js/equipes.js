@@ -1437,6 +1437,72 @@
       .replace(/'/g, "&#39;");
   }
 
+  // ───────────── Utilitaires Voix (Web Speech API, hors ligne) ─────────────
+  var voixActiveBtn = null;
+  function arreterVoix() {
+    if (voixActiveBtn) {
+      voixActiveBtn.classList.remove("is-speaking");
+      var sp = voixActiveBtn.querySelector("span");
+      if (sp && voixActiveBtn.dataset.idleLabel) sp.textContent = voixActiveBtn.dataset.idleLabel;
+      voixActiveBtn = null;
+    }
+    try {
+      if ("speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+    } catch (_) {}
+  }
+
+  function basculerVoix(btn, texte) {
+    if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") {
+      if (btn) {
+        btn.disabled = true;
+        var s = btn.querySelector("span");
+        if (s) s.textContent = "Voix indisponible";
+      }
+      return;
+    }
+    var propre = String(texte || "")
+      .replace(/\*\*/g, "")
+      .replace(/\*/g, "")
+      .replace(/[\r\n]+/g, ". ")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (!propre) return;
+
+    var memeBtn = voixActiveBtn === btn;
+    arreterVoix();
+    if (memeBtn) return;
+
+    try {
+      var utter = new SpeechSynthesisUtterance(propre);
+      utter.lang = "fr-FR";
+      utter.rate = 1.02;
+      if (btn) {
+        if (!btn.dataset.idleLabel) {
+          var lbl = btn.querySelector("span");
+          btn.dataset.idleLabel = lbl ? lbl.textContent : "Écouter";
+        }
+        btn.classList.add("is-speaking");
+        var spanEl = btn.querySelector("span");
+        if (spanEl) spanEl.textContent = "Stop";
+        voixActiveBtn = btn;
+      }
+      utter.onend = function () { arreterVoix(); };
+      utter.onerror = function () { arreterVoix(); };
+      window.speechSynthesis.speak(utter);
+    } catch (_) {
+      arreterVoix();
+    }
+  }
+
+  function formaterTexteChat(texte) {
+    return echapperHtml(texte)
+      .replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>")
+      .replace(/\*([^*\n]+)\*/g, "<em>$1</em>")
+      .replace(/\n/g, "<br>");
+  }
+
   function initAnalyseIA() {
     var btn = document.getElementById("btn-analyser-equipes");
     var panel = document.getElementById("eq-ia-panel");
@@ -1448,6 +1514,8 @@
     var fabCount = document.getElementById("eq-ia-fab-count");
     var modal = document.getElementById("eq-alerte-modal");
     var pageContent = document.getElementById("eq-page-content");
+    var searchInput = document.getElementById("eq-alerte-search");
+    var voiceBtn = document.getElementById("eq-alerte-voice-btn");
 
     if (!btn || !panel || !resultsEl) return;
 
@@ -1458,6 +1526,8 @@
     var toutesAlertesBrutes = [];
     var dernieresAlertes = [];
     var ongletPrioActif = "CRITIQUE";
+    var filtreTexteAlertes = "";
+    var groupesOuverts = {};
     var doneAlertId = null;
     var doneAlertSnapshot = null;
     var unfixedAlertId = null;
@@ -1559,70 +1629,114 @@
       }
 
       var filtrees = ongletPrioActif === "CRITIQUE" ? critiques : moyennes;
+      var qNorm = normaliser(filtreTexteAlertes);
+      if (qNorm) {
+        filtrees = filtrees.filter(function (a) {
+          return normaliser(a.equipe_nom).indexOf(qNorm) !== -1;
+        });
+      }
+
       if (!filtrees.length) {
         listEl.innerHTML =
           '<div style="padding: 28px 18px; text-align: center; background: var(--surface-2); border: 1px dashed var(--line-2); border-radius: 14px; color: var(--muted);">' +
-            'Aucune alerte ' + (ongletPrioActif === "CRITIQUE" ? "critique (Sous-encadrée / Fragile)" : "moyenne (En progression)") + ' en attente.' +
+            (qNorm
+              ? 'Aucune alerte ne correspond à « ' + echapperHtml(filtreTexteAlertes) + ' ».'
+              : 'Aucune alerte ' + (ongletPrioActif === "CRITIQUE" ? "critique (Sous-encadrée / Fragile)" : "moyenne (En progression)") + ' en attente.') +
           '</div>';
         return;
       }
 
-      listEl.innerHTML = filtrees.map(function (a) {
-        var isDone = Boolean(doneAlertId && a.id === doneAlertId);
-        var isUnfixed = Boolean(!isDone && unfixedAlertId && a.id === unfixedAlertId);
-        var cls = a.priorite === "CRITIQUE" ? "is-critique" : "is-moyenne";
-        var isHi = highlightId && a.id === highlightId && !isUnfixed ? " is-highlighted" : "";
-        var doneCls = isDone ? " is-done" : (isUnfixed ? " is-unfixed" : "");
+      // Regrouper les alertes par équipe (1 carte par équipe, dépliable au clic)
+      var ordreGroupes = [];
+      var parEquipe = {};
+      filtrees.forEach(function (a) {
+        var key = String(a.equipe_id);
+        if (!parEquipe[key]) {
+          parEquipe[key] = {
+            key: key,
+            equipe_id: a.equipe_id,
+            equipe_nom: a.equipe_nom,
+            equipe_url: a.equipe_url || "#",
+            cluster_label: a.cluster_label || "",
+            cluster_css: a.cluster_css || "progression",
+            items: [],
+            hasHighlight: false,
+            hasDone: false,
+            hasUnfixed: false,
+          };
+          ordreGroupes.push(parEquipe[key]);
+        }
+        var g = parEquipe[key];
+        g.items.push(a);
+        if (highlightId && a.id === highlightId) g.hasHighlight = true;
+        if (doneAlertId && a.id === doneAlertId) g.hasDone = true;
+        if (!doneAlertId && unfixedAlertId && a.id === unfixedAlertId) g.hasUnfixed = true;
+      });
 
-        var recosHtml = (a.recommandations || []).map(function (r) {
-          var scoreBadge = r.score !== null && r.score !== undefined
-            ? '<span class="eq-alerte-reco-score">Score scouting ' + echapperHtml(r.score) + '%</span>'
-            : "";
+      var ouvrirAuto = Boolean(qNorm) || ordreGroupes.length <= 2;
+
+      listEl.innerHTML = ordreGroupes.map(function (g, gIdx) {
+        var stateKey = ongletPrioActif + ":" + g.key;
+        var estOuvert = Object.prototype.hasOwnProperty.call(groupesOuverts, stateKey)
+          ? Boolean(groupesOuverts[stateKey])
+          : (ouvrirAuto || g.hasHighlight || g.hasDone || g.hasUnfixed || gIdx === 0);
+        var clsPrio = ongletPrioActif === "CRITIQUE" ? "is-critique" : "is-moyenne";
+
+        var itemsHtml = g.items.map(function (a) {
+          var isDone = Boolean(doneAlertId && a.id === doneAlertId);
+          var isUnfixed = Boolean(!isDone && unfixedAlertId && a.id === unfixedAlertId);
+          var isHi = highlightId && a.id === highlightId && !isUnfixed ? " is-highlighted" : "";
+          var doneCls = isDone ? " is-done" : (isUnfixed ? " is-unfixed" : "");
+
+          var topCap = "";
+          if (isDone) {
+            topCap = '<div class="eq-alerte-frame-top is-done">Done ✓</div>';
+          } else if (isUnfixed) {
+            topCap = '<div class="eq-alerte-frame-top is-unfixed">Non corrigée · Modifiez l\'élément ciblé</div>';
+          }
+
+          var retourUrl = construireUrlRetour(a);
+          var voirHref = (a.equipe_url || "#") + (a.equipe_url ? "?retour=" + encodeURIComponent(retourUrl) : "");
+
           return (
-            '<li class="eq-alerte-reco-item">' +
-              '<div class="eq-alerte-reco-top">' +
-                '<span class="eq-alerte-reco-cat">' + echapperHtml(r.categorie) + '</span>' +
-                scoreBadge +
-              '</div>' +
-              '<strong>' + echapperHtml(r.titre) + '</strong>' +
-              '<p>' + echapperHtml(r.detail) + '</p>' +
-            '</li>'
+            '<div class="eq-alerte-slot' + doneCls + '">' +
+              topCap +
+              '<article class="eq-alerte-compact-item ' + clsPrio + isHi + doneCls + '" id="alerte-item-' + echapperHtml(a.id) + '">' +
+                '<div class="eq-alerte-compact-main">' +
+                  '<div class="eq-alerte-compact-head">' +
+                    '<span class="eq-alerte-prio-pill ' + clsPrio + '">' + echapperHtml(a.priorite_label) + '</span>' +
+                    '<h4 class="eq-alerte-item-title">' + echapperHtml(a.titre) + '</h4>' +
+                  '</div>' +
+                  '<p class="eq-alerte-modal-diag">' + echapperHtml(a.diagnostic) + '</p>' +
+                '</div>' +
+                '<div class="eq-alerte-item-actions">' +
+                  '<a href="' + echapperHtml(voirHref) + '" data-alerte-nav="' + echapperHtml(a.id) + '" class="btn btn-ghost eq-alerte-btn">Voir l\'équipe</a>' +
+                  '<button type="button" class="btn btn-ia eq-alerte-btn eq-alerte-ask-btn" data-ask-ia="' + echapperHtml(a.id) + '">' +
+                    '<svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg>' +
+                    '<span>Demander à l\'IA</span>' +
+                  '</button>' +
+                '</div>' +
+              '</article>' +
+            '</div>'
           );
         }).join("");
 
-        var retourUrl = construireUrlRetour(a);
-        var voirHref = (a.equipe_url || "#") + (a.equipe_url ? "?retour=" + encodeURIComponent(retourUrl) : "");
-
-        var actionsHtml =
-          '<div class="eq-alerte-item-actions">' +
-            '<a href="' + echapperHtml(voirHref) + '" data-alerte-nav="' + echapperHtml(a.id) + '" class="btn btn-ghost" style="height: 36px; padding: 0 12px; font-size: 12.5px;">Voir l\'équipe</a>' +
-          '</div>';
-
-        var topCap = "";
-        if (isDone) {
-          topCap = '<div class="eq-alerte-frame-top is-done">Done ✓</div>';
-        } else if (isUnfixed) {
-          topCap = '<div class="eq-alerte-frame-top is-unfixed">Non corrigée · Modifiez l\'élément ciblé</div>';
-        }
-
         return (
-          '<div class="eq-alerte-slot' + doneCls + '">' +
-            topCap +
-            '<article class="eq-alerte-modal-item ' + cls + isHi + doneCls + '" id="alerte-item-' + echapperHtml(a.id) + '">' +
-              '<div class="eq-alerte-modal-item-head">' +
-                '<span class="eq-alerte-prio-pill ' + cls + '">' + echapperHtml(a.priorite_label) + '</span>' +
-                '<span class="eq-alerte-equipe-tag">' + echapperHtml(a.equipe_nom) + '</span>' +
-                '<span class="eq-cluster-pill is-' + echapperHtml(a.cluster_css || "progression") + '">' + echapperHtml(a.cluster_label || "") + '</span>' +
+          '<section class="eq-alerte-team-group ' + clsPrio + (estOuvert ? ' is-open' : '') + '">' +
+            '<button type="button" class="eq-alerte-team-head" data-toggle-team-group="' + echapperHtml(stateKey) + '" aria-expanded="' + (estOuvert ? 'true' : 'false') + '">' +
+              '<div class="eq-alerte-team-head-left">' +
+                '<span class="eq-alerte-team-name">' + echapperHtml(g.equipe_nom) + '</span>' +
+                '<span class="eq-cluster-pill is-' + echapperHtml(g.cluster_css) + '">' + echapperHtml(g.cluster_label) + '</span>' +
               '</div>' +
-              '<h3 class="eq-alerte-item-title">' + echapperHtml(a.titre) + '</h3>' +
-              '<p class="eq-alerte-modal-diag">' + echapperHtml(a.diagnostic) + '</p>' +
-              '<div class="eq-alerte-recos-wrap">' +
-                '<h4 class="eq-alerte-recos-heading">Recommandations prioritaires</h4>' +
-                '<ul class="eq-alerte-recos-list">' + recosHtml + '</ul>' +
+              '<div class="eq-alerte-team-head-right">' +
+                '<span class="eq-alerte-team-count ' + clsPrio + '">' + g.items.length + ' alerte' + (g.items.length > 1 ? 's' : '') + '</span>' +
+                '<svg class="lucide eq-alerte-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>' +
               '</div>' +
-              actionsHtml +
-            '</article>' +
-          '</div>'
+            '</button>' +
+            '<div class="eq-alerte-team-body"' + (estOuvert ? '' : ' hidden') + '>' +
+              itemsHtml +
+            '</div>' +
+          '</section>'
         );
       }).join("");
 
@@ -1651,6 +1765,7 @@
 
     function fermerModalAlerte() {
       if (!modal || !pageContent || modal.hidden) return;
+      arreterVoix();
       modal.hidden = true;
       pageContent.classList.remove("is-blurred");
       document.body.style.overflow = "";
@@ -1765,9 +1880,8 @@
       if (!("Notification" in window) || Notification.permission !== "granted") return;
       if (!lot || !lot.length) return;
       lot.slice(0, 3).forEach(function (al, idx) {
-        var firstReco = al.recommandations && al.recommandations[0] ? " · Recommandation : " + al.recommandations[0].titre : "";
         var titre = "[" + al.priorite_label.toUpperCase() + "] " + al.equipe_nom + " — " + al.titre;
-        var body = al.diagnostic + firstReco;
+        var body = al.diagnostic + " · Cliquez pour ouvrir ou demander à l'IA.";
         setTimeout(function () {
           afficherNotifDirecte(titre, body, al, idx);
         }, idx * 350);
@@ -2043,8 +2157,52 @@
       }
     });
 
+    if (searchInput) {
+      searchInput.addEventListener("input", function () {
+        filtreTexteAlertes = searchInput.value || "";
+        renderAlertesDansModale(null);
+      });
+    }
+
+    if (voiceBtn) {
+      voiceBtn.addEventListener("click", function () {
+        var crits = dernieresAlertes.filter(function (a) { return a.priorite === "CRITIQUE"; });
+        var moys = dernieresAlertes.filter(function (a) { return a.priorite === "MOYENNE"; });
+        var eqSet = {};
+        crits.forEach(function (a) { eqSet[a.equipe_nom] = (eqSet[a.equipe_nom] || 0) + 1; });
+        var topEqs = Object.keys(eqSet).sort(function (a, b) { return eqSet[b] - eqSet[a]; }).slice(0, 3);
+        var resume = dernieresAlertes.length
+          ? "Résumé des alertes. Vous avez " + crits.length + " alertes critiques et " + moys.length + " alertes moyennes." +
+            (topEqs.length ? " Équipes les plus urgentes : " + topEqs.join(", ") + "." : "")
+          : "Aucune alerte active pour le moment.";
+        basculerVoix(voiceBtn, resume);
+      });
+    }
+
     if (modal) {
       modal.addEventListener("click", function (e) {
+        var askBtn = e.target.closest("[data-ask-ia]");
+        if (askBtn) {
+          var askId = askBtn.dataset.askIa;
+          var alCible = dernieresAlertes.find(function (x) { return x.id === askId; });
+          fermerModalAlerte();
+          if (alCible && window.YallaEquipesChat && typeof window.YallaEquipesChat.ouvrirAvecAlerte === "function") {
+            window.YallaEquipesChat.ouvrirAvecAlerte(alCible);
+          }
+          return;
+        }
+        var toggleGrp = e.target.closest("[data-toggle-team-group]");
+        if (toggleGrp) {
+          var key = toggleGrp.dataset.toggleTeamGroup;
+          var section = toggleGrp.closest(".eq-alerte-team-group");
+          var body = section ? section.querySelector(".eq-alerte-team-body") : null;
+          var ouvert = toggleGrp.getAttribute("aria-expanded") === "true";
+          groupesOuverts[key] = !ouvert;
+          toggleGrp.setAttribute("aria-expanded", ouvert ? "false" : "true");
+          if (section) section.classList.toggle("is-open", !ouvert);
+          if (body) body.hidden = ouvert;
+          return;
+        }
         var navLink = e.target.closest("[data-alerte-nav]");
         if (navLink) {
           var navId = navLink.dataset.alerteNav;
@@ -2068,6 +2226,21 @@
         }
       });
     }
+
+    // Pont pour actualiser en direct le dashboard & les compteurs d'alertes après une action du Chatbot IA
+    window.YallaEquipesIA = {
+      refreshData: function (data) {
+        if (!data) return;
+        renderAnalyse(data);
+        if (fab) fab.hidden = !autoAlertes || dernieresAlertes.length === 0;
+        if (modal && !modal.hidden) {
+          renderAlertesDansModale(null);
+        }
+      },
+      ouvrirAlertes: function () {
+        ouvrirModalAlertes();
+      },
+    };
 
     // Restauration ou chargement automatique des alertes dès l'entrée sur /equipes/
     var qsInit = new URLSearchParams(window.location.search);
@@ -2586,12 +2759,867 @@
     });
   }
 
+  // ───────────── Chatbot IA Équipes (Admin uniquement, local, simulation + confirmation Appliquer + voix) ─────────────
+  function initChatbotIA() {
+    var fab = document.getElementById("eq-chat-fab");
+    var drawer = document.getElementById("eq-chat-drawer");
+    if (!fab || !drawer) return;
+
+    var closeBtn = document.getElementById("eq-chat-close");
+    var resetBtn = document.getElementById("eq-chat-reset");
+    var contextBar = document.getElementById("eq-chat-context-bar");
+    var alerteChipDot = document.getElementById("eq-chat-alerte-chip-dot");
+    var alerteChipTxt = document.getElementById("eq-chat-alerte-chip-txt");
+    var alerteChipClear = document.getElementById("eq-chat-alerte-chip-clear");
+    var messagesEl = document.getElementById("eq-chat-messages");
+    var quickWrap = document.getElementById("eq-chat-quick");
+    var form = document.getElementById("eq-chat-form");
+    var input = document.getElementById("eq-chat-input");
+    var micBtn = document.getElementById("eq-chat-mic");
+    var voiceStatusEl = document.getElementById("eq-chat-voice-status");
+    var sendBtn = document.getElementById("eq-chat-send");
+    var equipeBtn = document.getElementById("eq-chat-equipe-btn");
+    var equipePopover = document.getElementById("eq-chat-equipe-popover");
+    var equipeSearch = document.getElementById("eq-chat-equipe-search");
+    var equipeListEl = document.getElementById("eq-chat-equipe-list");
+    var equipesDataEl = document.getElementById("eq-chat-equipes-data");
+
+    var equipesListe = [];
+    if (equipesDataEl) {
+      try {
+        equipesListe = JSON.parse(equipesDataEl.textContent || "[]");
+      } catch (_) {
+        equipesListe = [];
+      }
+    }
+
+    var chatUrl = drawer.dataset.chatUrl || "";
+    var applyUrl = drawer.dataset.applyUrl || "";
+    var alerteContexte = null; // { id, equipe_id, equipe_nom, titre, priorite }
+    var equipeCibleId = null;  // optionnel : défini uniquement via le bouton « Équipe », une alerte ou une pastille
+    var equipeCibleNom = "";
+    var excludeIds = [];
+    var enCours = false;
+    var msgSeq = 0;
+
+    // ─── Dictée vocale Micro (Web Speech API, français) ───
+    var SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+    var recognition = null;
+    var ecouteActive = false;
+    var micAnnulee = false;
+    var micSent = false;
+    var micTranscript = "";
+    var defaultPlaceholder = input ? (input.getAttribute("placeholder") || "") : "";
+    var voiceStatusTimer = null;
+
+    function afficherStatutVoix(texte, type, autoEffacerMs) {
+      if (!voiceStatusEl) return;
+      clearTimeout(voiceStatusTimer);
+      if (!texte) {
+        voiceStatusEl.textContent = "";
+        voiceStatusEl.className = "eq-chat-voice-status";
+        voiceStatusEl.hidden = true;
+        return;
+      }
+      voiceStatusEl.textContent = texte;
+      voiceStatusEl.className = "eq-chat-voice-status" + (type ? " is-" + type : "");
+      voiceStatusEl.hidden = false;
+      if (autoEffacerMs) {
+        voiceStatusTimer = setTimeout(function () {
+          afficherStatutVoix("", "");
+        }, autoEffacerMs);
+      }
+    }
+
+    function majEtatMic(actif) {
+      ecouteActive = Boolean(actif);
+      if (micBtn) {
+        micBtn.classList.toggle("is-listening", ecouteActive);
+        micBtn.setAttribute("aria-pressed", ecouteActive ? "true" : "false");
+        micBtn.title = ecouteActive ? "Arrêter et envoyer" : "Parler au micro (français)";
+      }
+      if (input) {
+        input.placeholder = ecouteActive ? "Parlez maintenant en français…" : defaultPlaceholder;
+      }
+    }
+
+    function arreterDictee(annuler) {
+      micAnnulee = Boolean(annuler);
+      if (recognition && ecouteActive) {
+        try {
+          if (annuler && typeof recognition.abort === "function") recognition.abort();
+          else recognition.stop();
+        } catch (_) {
+          majEtatMic(false);
+        }
+      } else {
+        majEtatMic(false);
+      }
+      if (annuler) {
+        afficherStatutVoix("", "");
+      }
+    }
+
+    function demarrerDictee() {
+      if (enCours) return;
+      if (!SpeechRec) {
+        afficherStatutVoix(
+          "Dictée vocale non supportée sur ce navigateur (utilisez Edge ou Chrome).",
+          "error",
+          5000
+        );
+        return;
+      }
+      if (ecouteActive) {
+        arreterDictee(false);
+        return;
+      }
+
+      arreterVoix();
+      fermerPopoverEquipe();
+      micAnnulee = false;
+      micSent = false;
+      micTranscript = "";
+
+      try {
+        recognition = new SpeechRec();
+        recognition.lang = "fr-FR";
+        recognition.interimResults = true;
+        recognition.continuous = false;
+        recognition.maxAlternatives = 1;
+
+        recognition.onstart = function () {
+          majEtatMic(true);
+          afficherStatutVoix("Écoute en cours… parlez en français.", "listening");
+        };
+
+        recognition.onresult = function (event) {
+          var finalTxt = "";
+          var interimTxt = "";
+          for (var i = 0; i < event.results.length; i++) {
+            var res = event.results[i];
+            var chunk = res[0] && res[0].transcript ? res[0].transcript : "";
+            if (res.isFinal) finalTxt += chunk + " ";
+            else interimTxt += chunk + " ";
+          }
+          var combine = (finalTxt + interimTxt).replace(/\s+/g, " ").trim();
+          micTranscript = combine;
+          if (input && combine) {
+            input.value = combine;
+          }
+        };
+
+        recognition.onerror = function (ev) {
+          var err = ev && ev.error ? ev.error : "";
+          majEtatMic(false);
+          if (micAnnulee || err === "aborted") {
+            afficherStatutVoix("", "");
+            return;
+          }
+          var msg = "Erreur de dictée vocale.";
+          if (err === "not-allowed" || err === "service-not-allowed") {
+            msg = "Micro refusé : autorisez le microphone dans votre navigateur.";
+          } else if (err === "no-speech") {
+            msg = "Aucune voix détectée. Réessayez en parlant près du micro.";
+          } else if (err === "audio-capture") {
+            msg = "Aucun microphone détecté sur cet appareil.";
+          } else if (err === "network") {
+            msg = "Service vocal du navigateur indisponible hors ligne.";
+          }
+          afficherStatutVoix(msg, "error", 5000);
+        };
+
+        recognition.onend = function () {
+          majEtatMic(false);
+          if (micAnnulee) {
+            micAnnulee = false;
+            return;
+          }
+          var finalQ = (micTranscript || (input ? input.value : "")).trim();
+          if (finalQ && !micSent) {
+            micSent = true;
+            afficherStatutVoix("", "");
+            envoyerQuestion(finalQ, null);
+          } else if (voiceStatusEl && !voiceStatusEl.classList.contains("is-error")) {
+            afficherStatutVoix("", "");
+          }
+        };
+
+        recognition.start();
+      } catch (_) {
+        majEtatMic(false);
+        afficherStatutVoix("Impossible de démarrer le microphone.", "error", 4500);
+      }
+    }
+
+    function majBoutonEquipe() {
+      if (!equipeBtn) return;
+      var sp = equipeBtn.querySelector("span");
+      var actif = Boolean(equipeCibleId && equipeCibleNom);
+      equipeBtn.classList.toggle("is-selected", actif);
+      if (sp) {
+        sp.textContent = actif ? equipeCibleNom : "Équipe";
+      }
+    }
+
+    function fermerPopoverEquipe() {
+      if (!equipePopover) return;
+      equipePopover.hidden = true;
+      if (equipeBtn) equipeBtn.setAttribute("aria-expanded", "false");
+    }
+
+    function renderPopoverEquipe(filtre) {
+      if (!equipeListEl) return;
+      var qNorm = normaliser(filtre || "");
+      var items = equipesListe.filter(function (eq) {
+        return !qNorm || normaliser(eq.nom).indexOf(qNorm) !== -1;
+      });
+      var html =
+        '<button type="button" class="eq-chat-equipe-opt' + (!equipeCibleId ? ' is-active' : '') + '" data-select-equipe-id="">' +
+          '<span>Toutes les équipes (général)</span>' +
+        '</button>';
+      if (!items.length) {
+        html += '<div class="eq-chat-equipe-empty">Aucune équipe trouvée.</div>';
+      } else {
+        html += items.map(function (eq) {
+          var isSel = String(equipeCibleId || "") === String(eq.id);
+          return (
+            '<button type="button" class="eq-chat-equipe-opt' + (isSel ? ' is-active' : '') + '" data-select-equipe-id="' + echapperHtml(eq.id) + '" data-select-equipe-nom="' + echapperHtml(eq.nom) + '">' +
+              '<span>' + echapperHtml(eq.nom) + '</span>' +
+            '</button>'
+          );
+        }).join("");
+      }
+      equipeListEl.innerHTML = html;
+    }
+
+    function lireCsrf() {
+      var champ = drawer.querySelector("input[name='csrfmiddlewaretoken']");
+      if (champ && champ.value) return champ.value;
+      var m = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
+      return m ? decodeURIComponent(m[1]) : "";
+    }
+
+    function scrollerBas() {
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+    }
+
+    function majContexteChip() {
+      majBoutonEquipe();
+      if (!contextBar) return;
+      if (alerteContexte) {
+        contextBar.hidden = false;
+        if (alerteChipDot) {
+          alerteChipDot.className = "eq-chat-alerte-chip-dot " + (alerteContexte.priorite === "CRITIQUE" ? "is-critique" : "is-moyenne");
+        }
+        if (alerteChipTxt) {
+          alerteChipTxt.textContent = "Contexte : " + alerteContexte.equipe_nom + " · " + alerteContexte.titre;
+        }
+      } else if (equipeCibleId && equipeCibleNom) {
+        contextBar.hidden = false;
+        if (alerteChipDot) {
+          alerteChipDot.className = "eq-chat-alerte-chip-dot is-info";
+        }
+        if (alerteChipTxt) {
+          alerteChipTxt.textContent = "Focus : " + equipeCibleNom;
+        }
+      } else {
+        contextBar.hidden = true;
+      }
+    }
+
+    function ajouterMessageAccueil() {
+      messagesEl.innerHTML = "";
+      var txt;
+      if (alerteContexte) {
+        txt =
+          "Contexte chargé : **" + alerteContexte.equipe_nom + " — " + alerteContexte.titre + "**.\n" +
+          "Posez votre question ou cliquez sur un bouton rapide (**Qui choisir ?**, **Combien de points je gagne ?**, **Plan d'action complet**).";
+      } else if (equipeCibleId && equipeCibleNom) {
+        txt =
+          "Focus sur **" + equipeCibleNom + "**.\n" +
+          "Posez votre question ou cliquez sur `×` en haut pour revenir aux questions générales sur toutes les équipes.";
+      } else {
+        txt =
+          "Bonjour ! Posez une question **générale sur toutes les équipes** (ex. *« équipes sans président »*, *« meilleure équipe »*, *« compare Arsenal et Chelsea »*) " +
+          "ou cliquez sur un bouton rapide ci-dessous.";
+      }
+      ajouterMessageBot({ reply: txt, actions: [], equipes_suggerees: [] });
+    }
+
+    function ajouterMessageUser(texte) {
+      var div = document.createElement("div");
+      div.className = "eq-chat-msg is-user";
+      div.innerHTML = '<div class="eq-chat-bubble">' + echapperHtml(texte) + '</div>';
+      messagesEl.appendChild(div);
+      scrollerBas();
+    }
+
+    function creerCarteAction(action) {
+      var clusterHtml = action.change_cluster
+        ? '<span class="eq-chat-cluster-gain">' + echapperHtml(action.cluster_avant) + ' → ' + echapperHtml(action.cluster_apres) + '</span>'
+        : "";
+      var deltaCls = Number(action.delta_score || 0) >= 0 ? "is-pos" : "is-neg";
+      var card = document.createElement("div");
+      card.className = "eq-chat-action-card";
+      card.dataset.actionType = action.action_type;
+      card.dataset.targetId = String(action.target_id);
+      card.dataset.equipeId = String(action.equipe_id);
+      card.innerHTML =
+        '<div class="eq-chat-action-top">' +
+          '<span class="eq-chat-action-badge">' + echapperHtml(action.badge || "Proposition") + '</span>' +
+          '<span class="eq-chat-delta-pill ' + deltaCls + '">' + echapperHtml(action.delta_label || "") + '</span>' +
+        '</div>' +
+        '<strong class="eq-chat-action-title">' + echapperHtml(action.label) + '</strong>' +
+        '<p class="eq-chat-action-raison">' + echapperHtml(action.raison || "") + '</p>' +
+        '<div class="eq-chat-action-score">' +
+          '<span>Score estimé : <strong>' + echapperHtml(action.score_avant) + ' → ' + echapperHtml(action.score_apres) + '/100</strong></span>' +
+          clusterHtml +
+        '</div>' +
+        '<div class="eq-chat-action-btns">' +
+          '<button type="button" class="btn btn-primary eq-chat-apply-btn" data-chat-apply-start>Appliquer cette solution</button>' +
+        '</div>' +
+        '<div class="eq-chat-confirm-box" hidden>' +
+          '<p class="eq-chat-confirm-txt">' + echapperHtml(action.confirm_text || ("Confirmer cette action pour " + action.equipe_nom + " ?")) + '</p>' +
+          '<div class="eq-chat-confirm-btns">' +
+            '<button type="button" class="btn btn-ghost eq-chat-btn-sm" data-chat-apply-cancel>Annuler</button>' +
+            '<button type="button" class="btn btn-primary eq-chat-btn-sm" data-chat-apply-confirm>Confirmer</button>' +
+          '</div>' +
+        '</div>';
+      return card;
+    }
+
+    function ajouterMessageBot(data) {
+      msgSeq += 1;
+      var wrapper = document.createElement("div");
+      wrapper.className = "eq-chat-msg is-bot";
+      wrapper.id = "eq-chat-msg-" + msgSeq;
+
+      var bubble = document.createElement("div");
+      bubble.className = "eq-chat-bubble";
+
+      var textEl = document.createElement("div");
+      textEl.className = "eq-chat-text";
+      textEl.innerHTML = formaterTexteChat(data.reply || "");
+      bubble.appendChild(textEl);
+
+      // Bouton Écouter / Stop sur chaque réponse IA
+      var foot = document.createElement("div");
+      foot.className = "eq-chat-msg-foot";
+      var listenBtn = document.createElement("button");
+      listenBtn.type = "button";
+      listenBtn.className = "eq-chat-listen-btn";
+      listenBtn.dataset.idleLabel = "Écouter";
+      listenBtn.innerHTML =
+        '<svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>' +
+        '<span>Écouter</span>';
+      listenBtn.addEventListener("click", function () {
+        basculerVoix(listenBtn, data.reply || "");
+      });
+      foot.appendChild(listenBtn);
+      bubble.appendChild(foot);
+
+      // Suggestions d'équipes prioritaires (quand aucune équipe n'est sélectionnée)
+      if (data.equipes_suggerees && data.equipes_suggerees.length) {
+        var suggWrap = document.createElement("div");
+        suggWrap.className = "eq-chat-sugg-wrap";
+        data.equipes_suggerees.forEach(function (eq) {
+          var b = document.createElement("button");
+          b.type = "button";
+          b.className = "eq-chat-sugg-btn";
+          b.textContent = eq.label || eq.equipe_nom;
+          b.dataset.pickEquipe = String(eq.equipe_id);
+          b.dataset.pickEquipeNom = eq.equipe_nom || eq.label || "";
+          suggWrap.appendChild(b);
+        });
+        bubble.appendChild(suggWrap);
+      }
+
+      // Cartes de recommandations avec bouton Appliquer + confirmation intégrée
+      if (data.actions && data.actions.length) {
+        var actionsWrap = document.createElement("div");
+        actionsWrap.className = "eq-chat-actions-list";
+        data.actions.forEach(function (act) {
+          if (act.exclude_key && excludeIds.indexOf(act.exclude_key) === -1) {
+            excludeIds.push(act.exclude_key);
+          }
+          actionsWrap.appendChild(creerCarteAction(act));
+        });
+        bubble.appendChild(actionsWrap);
+      }
+
+      // Bouton global « Tout appliquer » pour le chemin optimal (MILP)
+      if (data.batch_actions && data.batch_actions.actions && data.batch_actions.actions.length >= 2) {
+        var b = data.batch_actions;
+        var batchBox = document.createElement("div");
+        batchBox.className = "eq-chat-batch-box";
+        batchBox.dataset.equipeId = String(b.equipe_id);
+        batchBox.dataset.actionsJson = JSON.stringify(b.actions);
+        batchBox.innerHTML =
+          '<div class="eq-chat-batch-btns">' +
+            '<button type="button" class="btn btn-ia eq-chat-batch-btn" data-chat-batch-start>' + echapperHtml(b.label || "Tout appliquer") + '</button>' +
+          '</div>' +
+          '<div class="eq-chat-confirm-box" hidden>' +
+            '<p class="eq-chat-confirm-txt">' + echapperHtml(b.confirm_text || "Confirmer toutes ces actions ?") + '</p>' +
+            '<div class="eq-chat-confirm-btns">' +
+              '<button type="button" class="btn btn-ghost eq-chat-btn-sm" data-chat-batch-cancel>Annuler</button>' +
+              '<button type="button" class="btn btn-primary eq-chat-btn-sm" data-chat-batch-confirm>Tout confirmer</button>' +
+            '</div>' +
+          '</div>';
+        bubble.appendChild(batchBox);
+      }
+
+      wrapper.appendChild(bubble);
+      messagesEl.appendChild(wrapper);
+      scrollerBas();
+    }
+
+    function ajouterTyping() {
+      var div = document.createElement("div");
+      div.className = "eq-chat-msg is-bot is-typing";
+      div.id = "eq-chat-typing";
+      div.innerHTML = '<div class="eq-chat-bubble"><span class="eq-chat-dots"><i></i><i></i><i></i></span></div>';
+      messagesEl.appendChild(div);
+      scrollerBas();
+    }
+
+    function retirerTyping() {
+      var t = document.getElementById("eq-chat-typing");
+      if (t) t.remove();
+    }
+
+    function ouvrirDrawer() {
+      drawer.hidden = false;
+      fab.setAttribute("aria-expanded", "true");
+      fab.classList.add("is-open");
+      if (!messagesEl.children.length) {
+        ajouterMessageAccueil();
+      }
+      setTimeout(function () {
+        if (input) input.focus();
+      }, 60);
+    }
+
+    function fermerDrawer() {
+      arreterVoix();
+      arreterDictee(true);
+      fermerPopoverEquipe();
+      drawer.hidden = true;
+      fab.setAttribute("aria-expanded", "false");
+      fab.classList.remove("is-open");
+    }
+
+    function envoyerQuestion(texteUser, intent) {
+      if (enCours || !chatUrl) return;
+      var qTxt = (texteUser || "").trim();
+      if (!qTxt && !intent) return;
+
+      ajouterMessageUser(qTxt);
+      if (input) input.value = "";
+      enCours = true;
+      if (sendBtn) sendBtn.disabled = true;
+      ajouterTyping();
+
+      var payload = {
+        equipe_id: alerteContexte ? alerteContexte.equipe_id : equipeCibleId,
+        alerte_id: alerteContexte ? alerteContexte.id : null,
+        intent: intent || null,
+        message: qTxt,
+        exclude_ids: excludeIds.slice(-30),
+      };
+
+      fetch(chatUrl, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRFToken": lireCsrf(),
+          "X-Requested-With": "XMLHttpRequest",
+        },
+        body: JSON.stringify(payload),
+      })
+        .then(function (r) {
+          if (!r.ok) throw new Error("HTTP " + r.status);
+          return r.json();
+        })
+        .then(function (data) {
+          retirerTyping();
+          ajouterMessageBot(data);
+        })
+        .catch(function () {
+          retirerTyping();
+          ajouterMessageBot({
+            reply: "Impossible de contacter l'assistant IA pour le moment. Veuillez réessayer.",
+            actions: [],
+            equipes_suggerees: [],
+          });
+        })
+        .finally(function () {
+          enCours = false;
+          if (sendBtn) sendBtn.disabled = false;
+        });
+    }
+
+    function appliquerLotDepuisBoite(batchBox, confirmBtn) {
+      if (!applyUrl || !batchBox || enCours) return;
+      var actionsList = [];
+      try {
+        actionsList = JSON.parse(batchBox.dataset.actionsJson || "[]");
+      } catch (_) {
+        actionsList = [];
+      }
+      if (!actionsList.length) return;
+
+      enCours = true;
+      confirmBtn.disabled = true;
+      confirmBtn.textContent = "Application…";
+
+      var payload = {
+        equipe_id: parseInt(batchBox.dataset.equipeId, 10),
+        actions: actionsList,
+        alerte_id: alerteContexte ? alerteContexte.id : null,
+      };
+
+      fetch(applyUrl, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRFToken": lireCsrf(),
+          "X-Requested-With": "XMLHttpRequest",
+        },
+        body: JSON.stringify(payload),
+      })
+        .then(function (r) {
+          return r.json().then(function (json) {
+            return { ok: r.ok && json.ok, data: json };
+          });
+        })
+        .then(function (res) {
+          if (!res.ok) {
+            confirmBtn.disabled = false;
+            confirmBtn.textContent = "Tout confirmer";
+            ajouterMessageBot({
+              reply: (res.data && res.data.error) || "Échec lors de l'application du chemin optimal.",
+              actions: [],
+              equipes_suggerees: [],
+            });
+            return;
+          }
+          var d = res.data;
+          batchBox.classList.add("is-applied");
+          var box = batchBox.querySelector(".eq-chat-confirm-box");
+          var btns = batchBox.querySelector(".eq-chat-batch-btns");
+          if (box) box.hidden = true;
+          if (btns) btns.innerHTML = '<span class="eq-chat-applied-tag">Chemin optimal appliqué ✓</span>';
+
+          var parentBubble = batchBox.closest(".eq-chat-bubble");
+          if (parentBubble) {
+            parentBubble.querySelectorAll(".eq-chat-action-card").forEach(function (c) {
+              c.classList.add("is-applied");
+              var cb = c.querySelector(".eq-chat-confirm-box");
+              var cbtns = c.querySelector(".eq-chat-action-btns");
+              if (cb) cb.hidden = true;
+              if (cbtns) {
+                cbtns.hidden = false;
+                cbtns.innerHTML = '<span class="eq-chat-applied-tag">Appliqué ✓</span>';
+              }
+            });
+          }
+
+          if (alerteContexte && (d.alerte_resolue || (d.alertes_resolues || []).indexOf(alerteContexte.id) !== -1)) {
+            alerteContexte = null;
+            majContexteChip();
+          }
+          if (d.analyse && window.YallaEquipesIA && typeof window.YallaEquipesIA.refreshData === "function") {
+            window.YallaEquipesIA.refreshData(d.analyse);
+          }
+          ajouterMessageBot({ reply: d.message, actions: [], equipes_suggerees: [] });
+        })
+        .catch(function () {
+          confirmBtn.disabled = false;
+          confirmBtn.textContent = "Tout confirmer";
+          ajouterMessageBot({
+            reply: "Erreur réseau pendant l'application du lot.",
+            actions: [],
+            equipes_suggerees: [],
+          });
+        })
+        .finally(function () {
+          enCours = false;
+        });
+    }
+
+    function appliquerDepuisCarte(card, confirmBtn) {
+      if (!applyUrl || !card || enCours) return;
+      enCours = true;
+      confirmBtn.disabled = true;
+      confirmBtn.textContent = "Application…";
+
+      var payload = {
+        equipe_id: parseInt(card.dataset.equipeId, 10),
+        action_type: card.dataset.actionType,
+        target_id: parseInt(card.dataset.targetId, 10),
+        alerte_id: alerteContexte ? alerteContexte.id : null,
+      };
+
+      fetch(applyUrl, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRFToken": lireCsrf(),
+          "X-Requested-With": "XMLHttpRequest",
+        },
+        body: JSON.stringify(payload),
+      })
+        .then(function (r) {
+          return r.json().then(function (json) {
+            return { ok: r.ok && json.ok, data: json };
+          });
+        })
+        .then(function (res) {
+          if (!res.ok) {
+            confirmBtn.disabled = false;
+            confirmBtn.textContent = "Confirmer";
+            ajouterMessageBot({
+              reply: (res.data && res.data.error) || "Échec lors de l'application de la solution.",
+              actions: [],
+              equipes_suggerees: [],
+            });
+            return;
+          }
+          var d = res.data;
+          card.classList.add("is-applied");
+          var box = card.querySelector(".eq-chat-confirm-box");
+          var btns = card.querySelector(".eq-chat-action-btns");
+          if (box) box.hidden = true;
+          if (btns) {
+            btns.innerHTML = '<span class="eq-chat-applied-tag">Appliqué ✓</span>';
+          }
+          if (alerteContexte && (d.alerte_resolue || (d.alertes_resolues || []).indexOf(alerteContexte.id) !== -1)) {
+            alerteContexte = null;
+            majContexteChip();
+          }
+          if (d.analyse && window.YallaEquipesIA && typeof window.YallaEquipesIA.refreshData === "function") {
+            window.YallaEquipesIA.refreshData(d.analyse);
+          }
+          ajouterMessageBot({ reply: d.message, actions: [], equipes_suggerees: [] });
+        })
+        .catch(function () {
+          confirmBtn.disabled = false;
+          confirmBtn.textContent = "Confirmer";
+          ajouterMessageBot({
+            reply: "Erreur réseau pendant l'application. Aucune modification n'est confirmée.",
+            actions: [],
+            equipes_suggerees: [],
+          });
+        })
+        .finally(function () {
+          enCours = false;
+        });
+    }
+
+    fab.addEventListener("click", function () {
+      if (drawer.hidden) ouvrirDrawer();
+      else fermerDrawer();
+    });
+
+    if (closeBtn) closeBtn.addEventListener("click", fermerDrawer);
+
+    if (resetBtn) {
+      resetBtn.addEventListener("click", function () {
+        arreterVoix();
+        arreterDictee(true);
+        excludeIds = [];
+        alerteContexte = null;
+        equipeCibleId = null;
+        equipeCibleNom = "";
+        majContexteChip();
+        ajouterMessageAccueil();
+      });
+    }
+
+    if (alerteChipClear) {
+      alerteChipClear.addEventListener("click", function () {
+        alerteContexte = null;
+        equipeCibleId = null;
+        equipeCibleNom = "";
+        excludeIds = [];
+        majContexteChip();
+      });
+    }
+
+    if (equipeBtn && equipePopover) {
+      equipeBtn.addEventListener("click", function (e) {
+        e.stopPropagation();
+        var ouvrir = equipePopover.hidden;
+        if (ouvrir) {
+          if (equipeSearch) equipeSearch.value = "";
+          renderPopoverEquipe("");
+          equipePopover.hidden = false;
+          equipeBtn.setAttribute("aria-expanded", "true");
+          if (equipeSearch) setTimeout(function () { equipeSearch.focus(); }, 30);
+        } else {
+          fermerPopoverEquipe();
+        }
+      });
+
+      if (equipeSearch) {
+        equipeSearch.addEventListener("input", function () {
+          renderPopoverEquipe(equipeSearch.value || "");
+        });
+      }
+
+      equipePopover.addEventListener("click", function (e) {
+        var opt = e.target.closest("[data-select-equipe-id]");
+        if (!opt) return;
+        var rawId = opt.dataset.selectEquipeId || "";
+        if (!rawId) {
+          equipeCibleId = null;
+          equipeCibleNom = "";
+        } else {
+          equipeCibleId = parseInt(rawId, 10) || null;
+          equipeCibleNom = opt.dataset.selectEquipeNom || opt.textContent.trim();
+        }
+        alerteContexte = null;
+        excludeIds = [];
+        majContexteChip();
+        fermerPopoverEquipe();
+        ajouterMessageAccueil();
+      });
+
+      drawer.addEventListener("click", function (e) {
+        if (!equipePopover.hidden && !e.target.closest("#eq-chat-equipe-popover") && !e.target.closest("#eq-chat-equipe-btn")) {
+          fermerPopoverEquipe();
+        }
+      });
+    }
+
+    if (quickWrap) {
+      quickWrap.addEventListener("click", function (e) {
+        var chip = e.target.closest("[data-chat-intent]");
+        if (!chip) return;
+        fermerPopoverEquipe();
+        envoyerQuestion(chip.textContent.trim(), chip.dataset.chatIntent);
+      });
+    }
+
+    if (micBtn) {
+      micBtn.addEventListener("click", function () {
+        demarrerDictee();
+      });
+    }
+
+    if (form) {
+      form.addEventListener("submit", function (e) {
+        e.preventDefault();
+        if (ecouteActive) {
+          micSent = true;
+          arreterDictee(true);
+        }
+        afficherStatutVoix("", "");
+        envoyerQuestion(input ? input.value : "", null);
+      });
+    }
+
+    messagesEl.addEventListener("click", function (e) {
+      var pickEq = e.target.closest("[data-pick-equipe]");
+      if (pickEq) {
+        equipeCibleId = parseInt(pickEq.dataset.pickEquipe, 10) || null;
+        equipeCibleNom = pickEq.dataset.pickEquipeNom || pickEq.textContent.trim();
+        alerteContexte = null;
+        excludeIds = [];
+        majContexteChip();
+        ajouterMessageAccueil();
+        return;
+      }
+      var startBtn = e.target.closest("[data-chat-apply-start]");
+      if (startBtn) {
+        var cardStart = startBtn.closest(".eq-chat-action-card");
+        if (!cardStart || cardStart.classList.contains("is-applied")) return;
+        var boxStart = cardStart.querySelector(".eq-chat-confirm-box");
+        var btnsStart = cardStart.querySelector(".eq-chat-action-btns");
+        if (boxStart) boxStart.hidden = false;
+        if (btnsStart) btnsStart.hidden = true;
+        return;
+      }
+      var cancelBtn = e.target.closest("[data-chat-apply-cancel]");
+      if (cancelBtn) {
+        var cardCancel = cancelBtn.closest(".eq-chat-action-card");
+        if (!cardCancel) return;
+        var boxCancel = cardCancel.querySelector(".eq-chat-confirm-box");
+        var btnsCancel = cardCancel.querySelector(".eq-chat-action-btns");
+        if (boxCancel) boxCancel.hidden = true;
+        if (btnsCancel) btnsCancel.hidden = false;
+        return;
+      }
+      var confirmBtn = e.target.closest("[data-chat-apply-confirm]");
+      if (confirmBtn) {
+        appliquerDepuisCarte(confirmBtn.closest(".eq-chat-action-card"), confirmBtn);
+        return;
+      }
+      var batchStart = e.target.closest("[data-chat-batch-start]");
+      if (batchStart) {
+        var bBox = batchStart.closest(".eq-chat-batch-box");
+        if (!bBox || bBox.classList.contains("is-applied")) return;
+        var bConf = bBox.querySelector(".eq-chat-confirm-box");
+        var bBtns = bBox.querySelector(".eq-chat-batch-btns");
+        if (bConf) bConf.hidden = false;
+        if (bBtns) bBtns.hidden = true;
+        return;
+      }
+      var batchCancel = e.target.closest("[data-chat-batch-cancel]");
+      if (batchCancel) {
+        var bBoxCancel = batchCancel.closest(".eq-chat-batch-box");
+        if (!bBoxCancel) return;
+        var bConfCancel = bBoxCancel.querySelector(".eq-chat-confirm-box");
+        var bBtnsCancel = bBoxCancel.querySelector(".eq-chat-batch-btns");
+        if (bConfCancel) bConfCancel.hidden = true;
+        if (bBtnsCancel) bBtnsCancel.hidden = false;
+        return;
+      }
+      var batchConfirm = e.target.closest("[data-chat-batch-confirm]");
+      if (batchConfirm) {
+        appliquerLotDepuisBoite(batchConfirm.closest(".eq-chat-batch-box"), batchConfirm);
+      }
+    });
+
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && !drawer.hidden) {
+        fermerDrawer();
+      }
+    });
+
+    // API globale utilisée par « Demander à l'IA » dans la modale Alertes
+    // Ouvre le chat pré-connecté à l'alerte SANS envoyer les recommandations tout seul
+    window.YallaEquipesChat = {
+      ouvrirAvecAlerte: function (alerte) {
+        if (!alerte) return;
+        alerteContexte = {
+          id: alerte.id,
+          equipe_id: alerte.equipe_id,
+          equipe_nom: alerte.equipe_nom,
+          titre: alerte.titre,
+          priorite: alerte.priorite,
+        };
+        equipeCibleId = alerte.equipe_id;
+        equipeCibleNom = alerte.equipe_nom;
+        excludeIds = [];
+        majContexteChip();
+        ajouterMessageAccueil();
+        ouvrirDrawer();
+      },
+    };
+  }
+
   // ───────────── Initialisation au chargement ─────────────
   document.addEventListener("DOMContentLoaded", function () {
     initDeleteModal();
     initRecherche();
     initExportDropdown();
     initAnalyseIA();
+    initChatbotIA();
     initPresidentAlertes();
     initMeilleurPresident();
     initTopMediaUploader();
