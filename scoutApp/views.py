@@ -1,6 +1,7 @@
-from django.http import Http404
+from django.http import Http404, JsonResponse
 from django.shortcuts import render
 from django.urls import reverse_lazy
+from django.views.decorators.http import require_POST
 from django.views.generic import CreateView, DeleteView, DetailView, ListView, UpdateView
 
 from equipeApp.models import Equipe
@@ -9,8 +10,9 @@ from joueurApp.models import Joueur, Performance
 from utilisateurApp.permissions import AccesRequisMixin, acces_requis
 from utilisateurApp.roles import peut_gerer_scouting, peut_voir_recrutement, peut_voir_scouting
 
-from .forms import RapportScoutingForm, RecommandationForm, ScoutForm
+from .forms import BrouillonIAForm, RapportScoutingForm, RecommandationForm, ScoutForm
 from .models import RapportScouting, Recommandation, Scout
+from .redaction_ia import NOTES, rediger
 from .services import (
     POSTES,
     analyser_profondeur_effectif,
@@ -19,6 +21,8 @@ from .services import (
     evaluer_rapports_par_joueur,
     recommander_joueurs,
 )
+from .stats_demo import joueurs_demo
+from .similarite import APPARITIONS_MIN, MINUTES_MIN, ids_comparables, trouver_similaires
 
 
 class LectureScoutingMixin(AccesRequisMixin):
@@ -184,8 +188,39 @@ def recrutement(request):
                 len(groupe["candidats"]) for groupe in groupes_candidats
             ) if equipe else 0,
             "groupes_candidats": groupes_candidats if equipe else [],
+            "comparables": ids_comparables(),
+            "joueurs_demo": joueurs_demo(),
         },
     )
+
+
+@acces_requis(peut_voir_recrutement, "Le recrutement est réservé aux scouts, aux entraîneurs et à la direction.")
+def similaires(request):
+    """Joueurs similaires : profils les plus proches d'un joueur choisi (scoutApp/similarite.py)."""
+    joueurs = list(
+        Joueur.objects.filter(is_active=True).select_related("equipe").order_by("equipe__nom", "nom", "prenom")
+    )
+    cible = None
+    joueur_id = request.GET.get("joueur", "").strip()
+    if joueur_id:
+        if not joueur_id.isdecimal():
+            raise Http404
+        cible = next((joueur for joueur in joueurs if joueur.pk == int(joueur_id)), None)
+        if cible is None:
+            raise Http404
+    # On ne propose que les joueurs comparables ; un lien direct vers un autre joueur explique pourquoi c'est impossible
+    comparables = ids_comparables()
+    proposes = [joueur for joueur in joueurs if joueur.pk in comparables]
+    return render(request, "scoutApp/similaires.html", {
+        "joueurs": proposes,
+        "nombre_exclus": len(joueurs) - len(proposes),
+        "joueurs_demo": joueurs_demo(),
+        "apparitions_min": APPARITIONS_MIN,
+        "minutes_min": MINUTES_MIN,
+        "cible": cible,
+        "analyse": trouver_similaires(cible) if cible else None,
+        "peut_gerer": peut_gerer_scouting(request.user),
+    })
 
 
 class ScoutDetailView(LectureScoutingMixin, DetailView):
@@ -238,6 +273,21 @@ class RapportScoutingCreateView(GestionScoutingMixin, CreateView):
             if joueur:
                 initial["joueur"] = joueur
         return initial
+
+
+@acces_requis(peut_gerer_scouting, "Seuls les scouts et l'administrateur peuvent modifier le scouting.")
+@require_POST
+def brouillon_ia(request):
+    """Brouillon du champ « Observations » (scoutApp/redaction_ia.py). N'enregistre rien."""
+    form = BrouillonIAForm(request.POST)
+    if not form.is_valid():
+        champ, erreurs = next(iter(form.errors.items()))
+        return JsonResponse({"erreur": f"{form.fields[champ].label or champ.replace('_', ' ').capitalize()} : {erreurs[0]}"}, status=400)
+    donnees = form.cleaned_data
+    texte, source, erreur = rediger(
+        donnees["joueur"], {champ: donnees[champ] for champ in NOTES}, donnees["remarques"],
+    )
+    return JsonResponse({"texte": texte, "source": source, "erreur": erreur})
 
 
 class RapportScoutingUpdateView(GestionScoutingMixin, UpdateView):

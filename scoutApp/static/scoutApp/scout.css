@@ -1363,3 +1363,104 @@
     justify-content: space-between;
   }
 }
+
+/* Joueurs similaires (IA) */
+.scout-similar-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.scout-recruit-form.scout-similar-form {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.scout-similar-bar {
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(16, 60, 40, .1);
+}
+
+.scout-similar-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #1f7a3f;
+}
+
+.scout-similar-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.scout-similar-table th,
+.scout-similar-table td {
+  padding: 6px 4px;
+  border-bottom: 1px solid rgba(16, 60, 40, .1);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.scout-similar-table th:first-child {
+  text-align: left;
+  font-weight: 500;
+}
+
+.scout-similar-sample,
+.scout-similar-note {
+  opacity: .75;
+}
+
+.scout-similar-note {
+  margin-top: 16px;
+}
+
+@media (max-width: 640px) {
+  .scout-recruit-form.scout-similar-form {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Rapport : rédaction assistée par l'IA */
+.scout-redaction {
+  margin: 4px 0 20px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: rgba(31, 122, 63, .07);
+  font-size: 13px;
+}
+
+.scout-redaction-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.scout-redaction p {
+  margin: 10px 0 0;
+}
+
+.scout-redaction-etat:empty {
+  display: none;
+}
+
+.scout-redaction-etat {
+  font-weight: 600;
+}
+
+.scout-redaction-etat.is-error {
+  color: #b3261e;
+}
+
+.scout-demo {
+  display: inline-block;
+  margin: 6px 0;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #fff1d6;
+  color: #7a4b00;
+  font-size: 11px;
+  font-weight: 700;
+}

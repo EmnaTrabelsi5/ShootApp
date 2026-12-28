@@ -1,5 +1,5 @@
 {% extends "scoutApp/base.html" %}
-{% load footlab %}
+{% load footlab static %}
 {% block title %}{% if object %}Modifier le rapport{% else %}Nouveau rapport{% endif %} • YALLA{% endblock %}
 {% block content %}
 <header class="scout-page-heading">
@@ -18,6 +18,14 @@
   <form method="post" class="scout-form">
     {% csrf_token %}
     {{ form.as_p }}
+    <div class="scout-redaction" data-redaction-ia data-url="{% url 'scoutApp:rapport-brouillon-ia' %}">
+      <div class="scout-redaction-actions">
+        <button class="btn btn-ghost" type="button" data-redaction-lancer>{% icon "clipboard" %}<span>Rédiger avec l'IA</span></button>
+        <button class="btn btn-ghost" type="button" data-redaction-annuler hidden><span>Reprendre mes remarques</span></button>
+      </div>
+      <p>Écrivez quelques remarques, puis laissez l'IA proposer un rapport à partir de vos notes et des statistiques. Le nom du joueur et de son club n'est pas envoyé ; n'écrivez pas d'information privée.</p>
+      <p class="scout-redaction-etat" data-redaction-etat role="status"></p>
+    </div>
     <div class="form-actions-bar">
       <a class="btn btn-ghost" href="{% url 'scoutApp:rapport-list' %}">Annuler</a>
       <button class="btn btn-primary" type="submit">{% icon "check" %}<span>Enregistrer le rapport</span></button>
@@ -25,3 +33,4 @@
   </form>
 </section>
 {% endblock %}
+{% block extra_js %}<script src="{% static 'scoutApp/redaction.js' %}?v=2"></script>{% endblock %}

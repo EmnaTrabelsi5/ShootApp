@@ -6,6 +6,8 @@ from django.utils import timezone
 from equipeApp.outils import erreurs_image, telephone_international
 from utilisateurApp.models import Utilisateur
 
+from joueurApp.models import Joueur
+
 from .models import RapportScouting, Recommandation, Scout
 
 
@@ -175,6 +177,17 @@ class RapportScoutingForm(forms.ModelForm):
             "evaluation_mentale": forms.NumberInput(attrs={"min": 0, "max": 10, "step": "0.1"}),
             "observations": forms.Textarea(attrs={"rows": 5}),
         }
+
+
+class BrouillonIAForm(forms.Form):
+    """Ce que le bouton « Rédiger avec l'IA » envoie : rien n'est enregistré."""
+
+    joueur = forms.ModelChoiceField(queryset=Joueur.objects.filter(is_active=True).select_related("equipe"))
+    evaluation_technique = forms.FloatField(min_value=0, max_value=10)
+    evaluation_physique = forms.FloatField(min_value=0, max_value=10)
+    evaluation_tactique = forms.FloatField(min_value=0, max_value=10)
+    evaluation_mentale = forms.FloatField(min_value=0, max_value=10)
+    remarques = forms.CharField(required=False, max_length=3000)
 
 
 class RecommandationForm(forms.ModelForm):
