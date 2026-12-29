@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import RapportScouting, Recommandation, Scout
+from .models import RapportScouting, Recommandation, Scout, SuiviJoueur
 
 
 @admin.register(Scout)
@@ -40,3 +40,9 @@ class RecommandationAdmin(admin.ModelAdmin):
     )
     list_filter = ("statut", "date_creation")
     search_fields = ("joueur__nom", "joueur__prenom", "justification")
+
+@admin.register(SuiviJoueur)
+class SuiviJoueurAdmin(admin.ModelAdmin):
+    list_display = ("joueur", "statut", "auteur", "date_maj")
+    list_filter = ("statut",)
+    search_fields = ("joueur__nom", "joueur__prenom", "note")

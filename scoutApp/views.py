@@ -1,9 +1,10 @@
 import json
 
+from django.contrib import messages
 from django.http import Http404, JsonResponse
-from django.shortcuts import render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
-from django.urls import reverse_lazy
+from django.urls import reverse, reverse_lazy
 from django.views.decorators.http import require_POST
 from django.views.generic import CreateView, DeleteView, DetailView, ListView, UpdateView
 
@@ -13,8 +14,8 @@ from joueurApp.models import Joueur, Performance
 from utilisateurApp.permissions import AccesRequisMixin, acces_requis
 from utilisateurApp.roles import peut_gerer_scouting, peut_voir_recrutement, peut_voir_scouting
 
-from .forms import BrouillonIAForm, RapportScoutingForm, RecommandationForm, ScoutForm
-from .models import RapportScouting, Recommandation, Scout
+from .forms import BrouillonIAForm, RapportScoutingForm, RecommandationForm, ScoutForm, SuiviForm
+from .models import RapportScouting, Recommandation, Scout, SuiviJoueur
 from .recherche_ia import LONGUEUR_MESSAGE, repondre
 from .redaction_ia import NOTES, rediger
 from .services import (
@@ -193,6 +194,8 @@ def recrutement(request):
             ) if equipe else 0,
             "groupes_candidats": groupes_candidats if equipe else [],
             "comparables": ids_comparables(),
+            "statuts_suivi": statuts_suivi(),
+            "peut_gerer": peut_gerer_scouting(request.user),
             "joueurs_demo": joueurs_demo(),
         },
     )
@@ -224,6 +227,7 @@ def similaires(request):
         "cible": cible,
         "analyse": trouver_similaires(cible) if cible else None,
         "peut_gerer": peut_gerer_scouting(request.user),
+        "statuts_suivi": statuts_suivi(),
     })
 
 
@@ -247,11 +251,68 @@ def assistant_question(request):
     reponse = repondre(message, precedents)
     html = render_to_string("scoutApp/_assistant_reponse.html", {
         "r": reponse, "joueurs_demo": joueurs_demo(), "peut_gerer": peut_gerer_scouting(request.user),
+        "statuts_suivi": statuts_suivi(),
     }, request=request)
     return JsonResponse({
         "html": html, "filtres": reponse["filtres"], "compris": reponse["compris"],
         "total": reponse["total"], "source": reponse["source"],
     })
+
+
+def statuts_suivi():
+    """{id du joueur (texte, pour get_item): libellé du statut}, pour les boutons « Suivre » (_suivre.html)."""
+    return {str(suivi.joueur_id): suivi.get_statut_display() for suivi in SuiviJoueur.objects.only("joueur_id", "statut")}
+
+
+def _page_suivi(request, form, status=200):
+    suivis = list(SuiviJoueur.objects.select_related("joueur__equipe", "auteur"))
+    return render(request, "scoutApp/suivi.html", {
+        "form": form,
+        "statuts": SuiviJoueur.Statut.choices,
+        "colonnes": [
+            {"code": code, "label": label, "suivis": [s for s in suivis if s.statut == code]}
+            for code, label in SuiviJoueur.Statut.choices
+        ],
+        "peut_gerer": peut_gerer_scouting(request.user),
+    }, status=status)
+
+
+@acces_requis(peut_voir_recrutement, "Le recrutement est réservé aux scouts, aux entraîneurs et à la direction.")
+def suivi(request):
+    """US 6.8 : joueurs ciblés, une colonne par statut. ?joueur=ID prépare le formulaire."""
+    instance = None
+    joueur_id = request.GET.get("joueur", "").strip()
+    if joueur_id:
+        if not joueur_id.isdecimal():
+            raise Http404
+        joueur = get_object_or_404(Joueur, pk=joueur_id)
+        instance = SuiviJoueur.objects.filter(joueur=joueur).first() or SuiviJoueur(joueur=joueur)
+    return _page_suivi(request, SuiviForm(instance=instance))
+
+
+@acces_requis(peut_gerer_scouting, "Seuls les scouts et l'administrateur peuvent modifier le scouting.")
+@require_POST
+def suivi_enregistrer(request):
+    """Ajoute un joueur au suivi, ou change son statut et sa note s'il y est déjà."""
+    joueur_id = request.POST.get("joueur", "")
+    instance = SuiviJoueur.objects.filter(joueur_id=joueur_id).first() if joueur_id.isdecimal() else None
+    form = SuiviForm(request.POST, instance=instance)
+    if not form.is_valid():
+        return _page_suivi(request, form, status=400)
+    form.instance.auteur = request.user
+    enregistre = form.save()
+    messages.success(request, f"{enregistre.joueur} : {enregistre.get_statut_display()}.")
+    return redirect(f"{reverse('scoutApp:suivi')}#suivi-{enregistre.joueur_id}")
+
+
+@acces_requis(peut_gerer_scouting, "Seuls les scouts et l'administrateur peuvent modifier le scouting.")
+@require_POST
+def suivi_retirer(request, pk):
+    """Retire le joueur du suivi. Sa fiche et ses rapports sont conservés."""
+    retire = get_object_or_404(SuiviJoueur.objects.select_related("joueur"), pk=pk)
+    retire.delete()
+    messages.success(request, f"{retire.joueur} n'est plus suivi.")
+    return redirect("scoutApp:suivi")
 
 
 class ScoutDetailView(LectureScoutingMixin, DetailView):

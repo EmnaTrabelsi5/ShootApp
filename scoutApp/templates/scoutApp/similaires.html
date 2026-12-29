@@ -90,6 +90,7 @@
       <div class="scout-recruit-actions">
         {% if peut_gerer %}<a class="scout-recruit-action-primary" href="{% url 'scoutApp:rapport-create' %}?joueur={{ resultat.joueur.pk }}">{% icon "clipboard" %}<span>Créer un rapport</span></a>{% endif %}
         <a class="scout-recruit-action-secondary" href="?joueur={{ resultat.joueur.pk }}">{% icon "search" %}<span>Ses similaires</span></a>
+        {% include "scoutApp/_suivre.html" with joueur_id=resultat.joueur.pk %}
       </div>
     </article>
     {% endfor %}

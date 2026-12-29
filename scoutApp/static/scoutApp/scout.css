@@ -1576,3 +1576,146 @@
   font-size: 12px;
   opacity: .75;
 }
+
+/* Suivi des joueurs ciblés */
+.scout-recruit-action-secondary.is-suivi {
+  border-color: var(--coach-green);
+  color: var(--coach-green);
+}
+
+.scout-suivi-ajout {
+  margin-bottom: 18px;
+}
+
+.scout-suivi-form {
+  display: grid;
+  grid-template-columns: 2fr 1fr 2fr auto;
+  gap: 12px;
+  align-items: end;
+  margin-top: 12px;
+}
+
+.scout-suivi-form p {
+  min-width: 0;
+  margin: 0;
+}
+
+.scout-suivi-form .errorlist {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: #b3261e;
+  font-size: 13px;
+}
+
+.scout-suivi-tableau {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+.scout-suivi-colonne {
+  --etape: #64748b;
+  min-width: 0;
+  padding: 12px;
+  border-top: 4px solid var(--etape);
+  border-radius: 14px;
+  background: var(--surface-2);
+}
+
+.scout-suivi-colonne.is-preselectionne { --etape: #d97706; }
+.scout-suivi-colonne.is-recommande { --etape: #2563eb; }
+.scout-suivi-colonne.is-recrute { --etape: #16a34a; }
+.scout-suivi-colonne.is-rejete { --etape: #e11d48; }
+
+.scout-suivi-colonne h2 {
+  display: flex;
+  justify-content: space-between;
+  margin: 0 0 10px;
+  font-size: 15px;
+}
+
+.scout-suivi-carte {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 10px;
+  padding: 12px;
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+  background: #fff;
+  overflow-wrap: anywhere;
+  scroll-margin-top: 90px;
+}
+
+.scout-suivi-carte:target {
+  border-color: var(--coach-green);
+}
+
+.scout-suivi-carte h3,
+.scout-suivi-carte p {
+  margin: 0;
+  font-size: 14px;
+}
+
+.scout-suivi-carte p {
+  font-size: 13px;
+}
+
+.scout-suivi-carte small,
+.scout-suivi-vide {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.scout-suivi-statut,
+.scout-suivi-liens {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+
+.scout-suivi-statut select {
+  flex: 1 1 100px;
+  min-width: 0;
+}
+
+.scout-suivi-statut select,
+.scout-suivi-statut button {
+  min-height: 34px;
+  padding: 4px 8px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: #fff;
+  font: inherit;
+  font-size: 12px;
+}
+
+.scout-suivi-statut button {
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.scout-suivi-liens a,
+.scout-suivi-liens button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--coach-green);
+  font: inherit;
+  font-size: 12px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.scout-suivi-liens button {
+  color: #b3261e;
+}
+
+@media (max-width: 1100px) {
+  .scout-suivi-tableau { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .scout-suivi-form { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 600px) {
+  .scout-suivi-tableau { grid-template-columns: 1fr; }
+}

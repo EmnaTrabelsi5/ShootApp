@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
@@ -64,3 +65,33 @@ class Recommandation(models.Model):
 
     def __str__(self):
         return f"Recommandation {self.joueur} ({self.score_compatibilite})"
+
+
+class SuiviJoueur(models.Model):
+    """Étape d'un joueur ciblé dans le processus de recrutement (US 6.8). Une seule ligne par joueur."""
+
+    class Statut(models.TextChoices):
+        A_OBSERVER = "A_OBSERVER", "À observer"
+        PRESELECTIONNE = "PRESELECTIONNE", "Présélectionné"
+        RECOMMANDE = "RECOMMANDE", "Recommandé"
+        RECRUTE = "RECRUTE", "Recruté"
+        REJETE = "REJETE", "Rejeté"
+
+    # Joueur 1 --est suivi par-- 0..1 SuiviJoueur
+    joueur = models.OneToOneField(
+        "joueurApp.Joueur", on_delete=models.CASCADE, related_name="suivi_scouting"
+    )
+    statut = models.CharField(max_length=20, choices=Statut.choices, default=Statut.A_OBSERVER)
+    note = models.CharField(max_length=300, blank=True)
+    auteur = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    date_maj = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "suivi de joueur"
+        verbose_name_plural = "suivis de joueurs"
+        ordering = ["-date_maj"]
+
+    def __str__(self):
+        return f"{self.joueur} : {self.get_statut_display()}"
