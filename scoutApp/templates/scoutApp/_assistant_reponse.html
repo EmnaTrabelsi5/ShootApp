@@ -1,0 +1,36 @@
+{% load footlab %}{% if r.compris %}
+<p><strong>{% if r.total %}{{ r.total }} joueur{{ r.total|pluralize }} trouvé{{ r.total|pluralize }}{% if r.total > r.resultats|length %}, voici les {{ r.resultats|length }} premiers{% endif %}.{% else %}Aucun joueur ne correspond à tous ces filtres.{% endif %}</strong></p>
+<p class="scout-chat-filtres"><span>J'ai compris :</span>{% for filtre in r.compris %}<b>{{ filtre }}</b>{% endfor %}</p>
+{% if r.suggestion %}<p>Sans le filtre « {{ r.suggestion.libelle }} », il y en aurait {{ r.suggestion.nombre }}.</p>{% endif %}
+{% else %}
+<p><strong>Je n'ai trouvé aucun filtre dans cette demande.</strong> Précisez un poste, une statistique (buts, passes, tirs, cartons, temps de jeu, buts encaissés), un club ou une nationalité.</p>
+{% endif %}
+{% if r.ignores %}<p>Non pris en compte : {{ r.ignores|join:", " }}.</p>{% endif %}
+{% if r.resultats %}
+<div class="scout-chat-resultats">
+  {% for resultat in r.resultats %}
+  <article class="scout-chat-joueur">
+    <div class="scout-recruit-player">
+      <span class="scout-recruit-avatar">{{ resultat.joueur.initiales }}</span>
+      <div>
+        <h4>{{ resultat.joueur.prenom }} {{ resultat.joueur.nom }}</h4>
+        <small>{{ resultat.joueur.get_poste_display }} · {{ resultat.joueur.equipe|default:"Sans équipe" }}{% if resultat.joueur.age %} · {{ resultat.joueur.age }} ans{% endif %}</small>
+      </div>
+    </div>
+    {% if resultat.mesures %}
+    <table class="scout-similar-table">
+      <thead><tr><th scope="col">Critère</th><th scope="col">Joueur</th><th scope="col">Médiane du poste</th></tr></thead>
+      <tbody>{% for mesure in resultat.mesures %}<tr><th scope="row">{{ mesure.libelle }}</th><td>{{ mesure.valeur }}</td><td>{{ mesure.mediane }}</td></tr>{% endfor %}</tbody>
+    </table>
+    {% endif %}
+    {% if resultat.joueur.pk in joueurs_demo %}<span class="scout-demo">Statistiques de démonstration (inventées)</span>{% endif %}
+    <div class="scout-recruit-actions">
+      {% if peut_gerer %}<a class="scout-recruit-action-primary" href="{% url 'scoutApp:rapport-create' %}?joueur={{ resultat.joueur.pk }}">{% icon "clipboard" %}<span>Créer un rapport</span></a>{% endif %}
+      {% if resultat.profil %}<a class="scout-recruit-action-secondary" href="{% url 'scoutApp:similaires' %}?joueur={{ resultat.joueur.pk }}">{% icon "search" %}<span>Similaires</span></a>{% endif %}
+    </div>
+  </article>
+  {% endfor %}
+</div>
+{% endif %}
+{% for remarque in r.remarques %}<p class="scout-chat-note">{{ remarque }}</p>{% endfor %}
+{% if r.source == "secours" %}<p class="scout-chat-note">Réponse par mots-clés, sans IA : {{ r.erreur }}</p>{% endif %}

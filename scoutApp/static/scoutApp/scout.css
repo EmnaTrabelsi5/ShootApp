@@ -1464,3 +1464,115 @@
   font-size: 11px;
   font-weight: 700;
 }
+
+/* Assistant scouting (chat) */
+.scout-chat-exemples,
+.scout-chat-form,
+.scout-chat-filtres {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.scout-chat [hidden] {
+  display: none;
+}
+
+.scout-chat-exemples button {
+  padding: 9px 14px;
+  border: 1px solid rgba(16, 60, 40, .18);
+  border-radius: 999px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.scout-chat-exemples button:hover {
+  background: rgba(31, 122, 63, .08);
+}
+
+.scout-chat-fil {
+  display: grid;
+  gap: 12px;
+}
+
+.scout-chat-fil:not(:empty) {
+  margin-bottom: 16px;
+}
+
+.scout-chat-exemples:not([hidden]) {
+  margin-bottom: 16px;
+}
+
+.scout-chat-bulle {
+  min-width: 0;
+  padding: 12px 16px;
+  border-radius: 16px;
+  background: rgba(31, 122, 63, .07);
+  font-size: 14px;
+  scroll-margin-top: 90px;
+}
+
+.scout-chat-bulle.is-user {
+  justify-self: end;
+  max-width: 80%;
+  background: #1f7a3f;
+  color: #fff;
+}
+
+.scout-chat-bulle.is-error {
+  color: #b3261e;
+}
+
+.scout-chat-bulle p {
+  margin: 0 0 10px;
+}
+
+.scout-chat-filtres {
+  align-items: center;
+}
+
+.scout-chat-filtres b {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #fff;
+  font-size: 12px;
+}
+
+.scout-chat-resultats {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.scout-chat-joueur {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 14px;
+  background: #fff;
+}
+
+.scout-chat-joueur .scout-recruit-actions {
+  margin-top: auto;
+}
+
+.scout-chat-form input[type="text"] {
+  flex: 1 1 260px;
+  min-width: 0;
+  padding: 12px 16px;
+  border: 1px solid rgba(16, 60, 40, .2);
+  border-radius: 12px;
+  background: #fff;
+  font: inherit;
+}
+
+.scout-chat-note {
+  margin: 10px 0 0;
+  font-size: 12px;
+  opacity: .75;
+}

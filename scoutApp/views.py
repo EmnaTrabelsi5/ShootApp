@@ -1,5 +1,8 @@
+import json
+
 from django.http import Http404, JsonResponse
 from django.shortcuts import render
+from django.template.loader import render_to_string
 from django.urls import reverse_lazy
 from django.views.decorators.http import require_POST
 from django.views.generic import CreateView, DeleteView, DetailView, ListView, UpdateView
@@ -12,6 +15,7 @@ from utilisateurApp.roles import peut_gerer_scouting, peut_voir_recrutement, peu
 
 from .forms import BrouillonIAForm, RapportScoutingForm, RecommandationForm, ScoutForm
 from .models import RapportScouting, Recommandation, Scout
+from .recherche_ia import LONGUEUR_MESSAGE, repondre
 from .redaction_ia import NOTES, rediger
 from .services import (
     POSTES,
@@ -21,8 +25,8 @@ from .services import (
     evaluer_rapports_par_joueur,
     recommander_joueurs,
 )
-from .stats_demo import joueurs_demo
 from .similarite import APPARITIONS_MIN, MINUTES_MIN, ids_comparables, trouver_similaires
+from .stats_demo import joueurs_demo
 
 
 class LectureScoutingMixin(AccesRequisMixin):
@@ -220,6 +224,33 @@ def similaires(request):
         "cible": cible,
         "analyse": trouver_similaires(cible) if cible else None,
         "peut_gerer": peut_gerer_scouting(request.user),
+    })
+
+
+@acces_requis(peut_voir_recrutement, "Le recrutement est réservé aux scouts, aux entraîneurs et à la direction.")
+def assistant(request):
+    """Page de l'assistant : chercher des joueurs avec une phrase (scoutApp/recherche_ia.py)."""
+    return render(request, "scoutApp/assistant.html", {"longueur_message": LONGUEUR_MESSAGE})
+
+
+@acces_requis(peut_voir_recrutement, "Le recrutement est réservé aux scouts, aux entraîneurs et à la direction.")
+@require_POST
+def assistant_question(request):
+    """Une question de la page de l'assistant. N'enregistre rien."""
+    message = request.POST.get("message", "").strip()
+    if not message or len(message) > LONGUEUR_MESSAGE:
+        return JsonResponse({"erreur": f"Écrivez une demande de {LONGUEUR_MESSAGE} caractères maximum."}, status=400)
+    try:
+        precedents = json.loads(request.POST.get("filtres") or "{}")
+    except (ValueError, RecursionError):
+        precedents = {}
+    reponse = repondre(message, precedents)
+    html = render_to_string("scoutApp/_assistant_reponse.html", {
+        "r": reponse, "joueurs_demo": joueurs_demo(), "peut_gerer": peut_gerer_scouting(request.user),
+    }, request=request)
+    return JsonResponse({
+        "html": html, "filtres": reponse["filtres"], "compris": reponse["compris"],
+        "total": reponse["total"], "source": reponse["source"],
     })
 
 
