@@ -27,6 +27,7 @@ from .models import ConversationTactique
 from .rapport_ia import remettre_les_noms
 
 BANC_MAX = 9
+BANC_MIN = 7               # l'éditeur de composition affiche « Banc (7 à 9) »
 QUESTIONS_MAX = 10           # par conversation, pour protéger le quota gratuit de Gemini
 QUESTION_LONGUEUR = 400
 TEXTE_MAX = 700
@@ -36,7 +37,10 @@ POSTES_PROCHES = {
     "MG": {"PG", "AG", "MOG"}, "MD": {"PD", "AD", "MOD"}, "MOG": {"MG", "AG"}, "MOD": {"MD", "AD"},
     "AG": {"MG", "MOG"}, "AD": {"MD", "MOD"}, "MC": {"MDC", "MOC"}, "MDC": {"MC"}, "MOC": {"MC"},
 }
-FORME_INCONNUE = 5.5         # proposition de secours : note d'un joueur qui n'a pas joué récemment
+FORME_INCONNUE = 5.5
+RAISON_LONGUEUR = 160        # « Pourquoi lui ? » : une phrase courte par joueur
+# Minutes jouées en match sur les 7 derniers jours : au-delà, le joueur est chargé (2 matchs = 180 min)
+CHARGE_ELEVEE, CHARGE_FORTE = 150, 210         # proposition de secours : note d'un joueur qui n'a pas joué récemment
 
 CONSIGNE = (
     "Tu es l'adjoint d'un entraîneur de football. Tu écris en français, avec des mots simples. "
@@ -46,11 +50,12 @@ CONSIGNE = (
 )
 FORMAT = """Réponds uniquement avec un objet JSON de cette forme :
 {
-  "reponse": "1 à 4 phrases adressées à l'entraîneur : tes choix, ou la réponse à sa question",
+  "reponse": "1 ou 2 phrases courtes (40 mots au maximum) adressées à l'entraîneur : l'idée principale de tes choix, ou la réponse à sa question",
   "dispositif": "4-4-2",
   "titulaires": [{"joueur": "J1", "poste": "GB"}],
   "banc": ["J12"],
   "plan_de_jeu": ["exactement 3 phrases"],
+  "raisons": {"J4": "une phrase courte : pourquoi ce titulaire est choisi"},
   "points_attention": ["1 à 3 phrases sur l'adversaire"]
 }
 Règles :
@@ -66,7 +71,11 @@ Règles :
 - Côtés : si tu parles de défendre un côté, c'est "notre_cote_a_renforcer" (déjà calculé, ne le déduis pas).
 - plan_de_jeu : des consignes concrètes pour les joueurs, adaptées à l'adversaire et à la demande de l'entraîneur.
   Ne récite pas les chiffres. Ne liste pas les titulaires dans "reponse" : ils sont déjà affichés.
-- banc : 9 joueurs au maximum, différents des titulaires, avec un gardien s'il en reste un.
+- reponse : va droit au but. Ne répète pas le plan de jeu ni les raisons, ils sont affichés à part.
+- raisons : pour 3 à 6 titulaires importants ou surprenants, une phrase courte (moins de 20 mots) qui
+  explique ton choix avec les données (forme, poste, adversaire). Pas besoin de tous les titulaires.
+- banc : de 7 à 9 joueurs (tous les autres disponibles s'il en reste moins de 7), différents des titulaires,
+  avec un gardien s'il en reste un.
 - Écris le code d'un joueur seul, comme un prénom : « J4 marque ». Ne l'explique pas.
 - Écris les nombres à la française : 2,06 et 44 %. xG = buts qu'une équipe marque en moyenne avec ses occasions."""
 
@@ -212,11 +221,26 @@ def verifier_equipe(proposition, disponibles):
         return "Un joueur est choisi deux fois."
     if len(proposition["banc"]) > BANC_MAX:
         return f"Le banc ne peut pas dépasser {BANC_MAX} joueurs."
+    minimum = banc_minimum(disponibles)
+    if len(proposition["banc"]) < minimum:
+        return f"Il faut au moins {minimum} remplaçants sur le banc."
     if any(pk not in disponibles for pk in tous):
         return "Un joueur choisi n'est pas disponible."
     if any((disponibles[pk]["poste"] == "GB") != (poste == "GB") for pk, poste in titulaires.items()):
         return "Le poste GB est réservé à un gardien, et un gardien ne joue que là."
     return ""
+
+
+def banc_minimum(disponibles):
+    """7 remplaçants, ou tous les joueurs qui restent quand l'effectif est trop court."""
+    return max(0, min(BANC_MIN, len(disponibles) - 11))
+
+
+def choisir_capitaine(titulaires, joueurs):
+    """Le titulaire de champ qui a le plus joué ces derniers matchs (puis le plus en forme).
+    L'éditeur de composition exige un capitaine pour valider l'équipe."""
+    champ = [t["joueur_id"] for t in titulaires if t["poste"] != "GB"] or [t["joueur_id"] for t in titulaires]
+    return max(champ, key=lambda pk: (joueurs[pk]["minutes"], joueurs[pk]["forme"] or 0))
 
 
 def sait_jouer(j, poste):
@@ -266,9 +290,26 @@ def lire_proposition(brut, dossier):
     if calcule and len(mal_places) > len(hors_de_leur_role(calcule[1], dispositif, dossier.disponibles)):
         details = ", ".join(f"{dossier.codes[t['joueur_id']]} en {t['poste']}" for t in mal_places)
         raise ErreurIA(f"Joueurs placés hors de leur rôle : {details}. Pars du onze calculé de ce dispositif.")
+    proposition["raisons"] = lire_raisons(brut.get("raisons"), proposition, dossier, texte)
     proposition["plan_de_jeu"] = phrases("plan_de_jeu", 3)
     proposition["points_attention"] = phrases("points_attention", 1)
     return texte(brut.get("reponse")), proposition
+
+
+def lire_raisons(brut, proposition, dossier, texte):
+    """{id du joueur: phrase} pour « Pourquoi lui ? ». Facultatif : une raison mal écrite est
+    simplement ignorée (le site affiche toujours ses propres explications chiffrées)."""
+    titulaires = {t["joueur_id"] for t in proposition["titulaires"]}
+    raisons = {}
+    for code, phrase in (brut.items() if isinstance(brut, dict) else []):
+        pk = dossier.ids.get(str(code))
+        try:
+            propre = texte(phrase)
+        except ErreurIA:
+            continue
+        if pk in titulaires and len(propre) <= RAISON_LONGUEUR:
+            raisons[str(pk)] = propre
+    return raisons
 
 
 # ---------------------------------------------------------------------------
@@ -385,7 +426,7 @@ def proposition_de_secours(dossier):
         attention.append(f"{fiche['nom']} se crée {nombre_fr(fiche['xg_pour'])} xG par match.")
     return ("Voici les joueurs les plus en forme à leur poste habituel, choisis par des règles simples.", {
         "dispositif": dispositif, "titulaires": titulaires, "banc": [j["id"] for j in banc[:BANC_MAX]],
-        "plan_de_jeu": plan, "points_attention": attention or ["Peu d'informations sur cet adversaire."],
+        "plan_de_jeu": plan, "points_attention": attention or ["Peu d'informations sur cet adversaire."], "raisons": {},
     })
 
 
@@ -416,6 +457,10 @@ def discuter(dossier, conversation, question):
     reponse, proposition = demander_a_gemini(dossier, conversation, question)
     if proposition != conversation.proposition:
         conversation.composition = None      # le brouillon déjà créé ne correspond plus
+    # Pour surligner ce qui a changé ; rien à surligner si l'IA garde la même équipe
+    change = [proposition.get(k) for k in ("dispositif", "titulaires", "banc")] != \
+        [conversation.proposition.get(k) for k in ("dispositif", "titulaires", "banc")]
+    conversation.proposition_precedente = conversation.proposition if change else None
     conversation.messages = [*conversation.messages, {"auteur": "entraineur", "texte": question},
                              {"auteur": "ia", "texte": reponse}]
     conversation.proposition = proposition
@@ -441,10 +486,13 @@ def ouvrir_brouillon(conversation, dossier, utilisateur):
             equipe=conversation.equipe, match=conversation.match, cree_par=utilisateur,
             entraineur=Entraineur.objects.filter(pk=utilisateur.pk).first(),
             dispositif=proposition["dispositif"], statut=Composition.Statut.BROUILLON,
-            consignes=consignes, notes_tactiques=consignes,
+            consignes=consignes, notes_tactiques=consignes,     # l'éditeur garde aussi les deux champs égaux
         )
+        capitaine = choisir_capitaine(proposition["titulaires"], dossier.disponibles)
         CompositionSlot.objects.bulk_create(
-            [CompositionSlot(composition=composition, joueur_id=t["joueur_id"], poste_code=t["poste"])
+            [CompositionSlot(composition=composition, joueur_id=t["joueur_id"], poste_code=t["poste"],
+                             role=CompositionSlot.RoleSpecifique.CAPITAINE if t["joueur_id"] == capitaine
+                             else CompositionSlot.RoleSpecifique.AUCUN)
              for t in proposition["titulaires"]]
             + [CompositionSlot(composition=composition, joueur_id=pk, poste_code=f"BANC_{n}", est_titulaire=False, ordre_banc=n)
                for n, pk in enumerate(proposition["banc"], 1)])
@@ -453,20 +501,119 @@ def ouvrir_brouillon(conversation, dossier, utilisateur):
     return composition
 
 
-def dessiner_equipe(proposition, dossier):
-    """Positions des 11 titulaires sur le terrain (120 x 80, attaque vers la droite) et banc."""
+def niveau_de_charge(minutes):
+    """(code pour la couleur, texte) des minutes jouées en match sur les 7 derniers jours."""
+    if minutes >= CHARGE_FORTE:
+        return "forte", "Très chargé"
+    if minutes >= CHARGE_ELEVEE:
+        return "elevee", "Chargé"
+    return "ok", "Reposé"
+
+
+def raisons_du_choix(j, poste, dossier):
+    """« Pourquoi lui ? » : des phrases calculées avec nos chiffres (toujours vraies, même sans IA)."""
+    raisons = []
+    if poste["label"] in j["postes"]:
+        raisons.append("Joue d'habitude à ce poste." if j["postes"][0] == poste["label"] else "A déjà joué à ce poste.")
+    elif POSTES_PROCHES.get(poste["label"], set()) & set(j["postes"]):
+        raisons.append("Poste proche de ses habitudes.")
+    elif sait_jouer(j, poste):
+        raisons.append(f"{j['poste_texte']} placé à un poste de sa ligne.")
+    else:
+        raisons.append("Hors de son poste habituel.")
+    if j["forme"] is not None:
+        meme_ligne = sorted((x["forme"] for x in dossier.disponibles.values()
+                             if x["poste"] == j["poste"] and x["forme"] is not None), reverse=True)
+        if j["forme"] in meme_ligne:          # un joueur devenu absent n'est plus dans la liste
+            rang = meme_ligne.index(j["forme"]) + 1
+            raisons.append(f"Forme : {nombre_fr(j['forme'], 1)}/10, {'meilleure note' if rang == 1 else f'{rang}e note'} "
+                           f"de sa ligne ({j['poste_texte'].lower()}).")
+        else:
+            raisons.append(f"Forme : {nombre_fr(j['forme'], 1)}/10.")
+    else:
+        raisons.append("Pas de note récente.")
+    raisons.append(f"{j['minutes']} min jouées sur les 5 derniers matchs.")
+    return raisons
+
+
+def changements(conversation, dossier):
+    """Ce que la dernière réponse du coach IA a changé, pour le surligner. None si rien n'a changé."""
+    avant = getattr(conversation, "proposition_precedente", None)
+    if not avant:
+        return None
+    apres = conversation.proposition
+    poste_avant = {t["joueur_id"]: t["poste"] for t in avant["titulaires"]}
+    poste_apres = {t["joueur_id"]: t["poste"] for t in apres["titulaires"]}
+
+    def nom(pk):
+        return dossier.par_id[pk]["nom"] if pk in dossier.par_id else "Joueur parti du club"
+    resultat = {
+        "dispositif": (avant["dispositif"], apres["dispositif"]) if avant["dispositif"] != apres["dispositif"] else None,
+        "entrants": [nom(pk) for pk in poste_apres if pk not in poste_avant],
+        "sortants": [nom(pk) for pk in poste_avant if pk not in poste_apres],
+        "deplaces": [nom(pk) for pk, poste in poste_apres.items() if pk in poste_avant and poste_avant[pk] != poste],
+        "ids": {pk for pk, poste in poste_apres.items() if poste_avant.get(pk) != poste},
+    }
+    return resultat if (resultat["dispositif"] or resultat["ids"] or set(avant["banc"]) != set(apres["banc"])) else None
+
+
+def dessiner_equipe(proposition, dossier, nouveaux=frozenset()):
+    """Positions des 11 titulaires sur le terrain (120 x 80, attaque vers la droite), leur fiche
+    « Pourquoi lui ? », et le banc. `nouveaux` : titulaires changés par la dernière réponse de l'IA."""
     places = {s["poste_code"]: s for s in FORMATIONS[proposition["dispositif"]]["slots"]}
+    raisons_ia = proposition.get("raisons", {})
 
     def fiche(pk):
         j = dossier.par_id.get(pk)
         if j is None:
             return {"nom": "Joueur parti du club", "nom_court": "?", "numero": None, "absence": "Plus dans l'effectif"}
         return {**j, "nom_court": j["nom"].split()[-1]}
-    return {
-        "titulaires": [{
-            **fiche(t["joueur_id"]), "poste_choisi": places[t["poste"]]["label"],
+
+    connus = [t for t in proposition["titulaires"] if t["joueur_id"] in dossier.par_id]
+    capitaine = choisir_capitaine(connus, dossier.par_id) if connus else None
+    titulaires = []
+    for t in proposition["titulaires"]:
+        poste, joueur = places[t["poste"]], fiche(t["joueur_id"])
+        details = {}
+        if t["joueur_id"] in dossier.par_id:
+            charge, charge_texte = niveau_de_charge(joueur["charge"])
+            details = {"raisons": raisons_du_choix(joueur, poste, dossier), "raison_ia": raisons_ia.get(str(t["joueur_id"]), ""),
+                       "charge_niveau": charge, "charge_texte": charge_texte}
+        titulaires.append({
+            **joueur, **details, "poste_choisi": poste["label"], "nouveau": t["joueur_id"] in nouveaux,
+            "gardien": t["poste"] == "GB", "capitaine": t["joueur_id"] == capitaine,
             # Le terrain de formations.py est vertical, en % : on le couche vers la droite
-            "x": round((100 - places[t["poste"]]["y"]) * 1.2, 1), "y": round(places[t["poste"]]["x"] * 0.8, 1),
-        } for t in proposition["titulaires"]],
-        "banc": [fiche(pk) for pk in proposition["banc"]],
-    }
+            "x": round((100 - poste["y"]) * 1.2, 1), "y": round(poste["x"] * 0.8, 1),
+        })
+    return {"titulaires": titulaires, "banc": [fiche(pk) for pk in proposition["banc"]]}
+
+
+def etapes_de_preparation(dossier, conversation, composition, plus_valable=""):
+    """Les 4 étapes de la page « Préparer le match », avec un résumé et un état :
+    « faite », « en_cours » (la première étape pas encore faite) ou « a_faire »."""
+    forme = dossier.fiche_adversaire.get("forme") or []
+    absents = sum(1 for j in dossier.joueurs if j["absence"])
+    if not conversation:
+        onze, onze_fait = "Pas encore de proposition", False
+    elif plus_valable:
+        onze, onze_fait = "À refaire : un joueur n'est plus disponible", False
+    else:
+        onze, onze_fait = f"{conversation.proposition['dispositif']} proposé", True
+    if composition is None:
+        compo, compo_faite = "Pas encore de composition", False
+    else:
+        compo = f"{composition.get_statut_display()} « {composition.nom} »"
+        compo_faite = composition.statut == Composition.Statut.VALIDEE
+    etapes = [
+        {"numero": 1, "ancre": "onglet-adversaire", "titre": "L'adversaire", "faite": True,
+         "resume": " ".join(r["lettre"] for r in forme) if forme else "Aucun match enregistré"},
+        {"numero": 2, "ancre": "onglet-effectif", "titre": "Nos joueurs", "faite": True,
+         "resume": f"{len(dossier.joueurs) - absents} disponible{'s' if len(dossier.joueurs) - absents > 1 else ''}"
+                   f"{f', {absents} absent' + ('s' if absents > 1 else '') if absents else ''}"},
+        {"numero": 3, "ancre": "proposition", "titre": "Le onze du coach IA", "faite": onze_fait, "resume": onze},
+        {"numero": 4, "ancre": "etape-composition", "titre": "La composition", "faite": compo_faite, "resume": compo},
+    ]
+    courante = next((e for e in etapes if not e["faite"]), None)
+    for e in etapes:
+        e["etat"] = "faite" if e["faite"] else "en_cours" if e is courante else "a_faire"
+    return etapes

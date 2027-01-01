@@ -1363,3 +1363,359 @@
     justify-content: space-between;
   }
 }
+
+/* Joueurs similaires (IA) */
+.scout-similar-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.scout-recruit-form.scout-similar-form {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.scout-similar-bar {
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(16, 60, 40, .1);
+}
+
+.scout-similar-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #1f7a3f;
+}
+
+.scout-similar-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.scout-similar-table th,
+.scout-similar-table td {
+  padding: 6px 4px;
+  border-bottom: 1px solid rgba(16, 60, 40, .1);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.scout-similar-table th:first-child {
+  text-align: left;
+  font-weight: 500;
+}
+
+.scout-similar-sample,
+.scout-similar-note {
+  opacity: .75;
+}
+
+.scout-similar-note {
+  margin-top: 16px;
+}
+
+@media (max-width: 640px) {
+  .scout-recruit-form.scout-similar-form {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Rapport : rédaction assistée par l'IA */
+.scout-redaction {
+  margin: 4px 0 20px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: rgba(31, 122, 63, .07);
+  font-size: 13px;
+}
+
+.scout-redaction-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.scout-redaction p {
+  margin: 10px 0 0;
+}
+
+.scout-redaction-etat:empty {
+  display: none;
+}
+
+.scout-redaction-etat {
+  font-weight: 600;
+}
+
+.scout-redaction-etat.is-error {
+  color: #b3261e;
+}
+
+.scout-demo {
+  display: inline-block;
+  margin: 6px 0;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #fff1d6;
+  color: #7a4b00;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* Assistant scouting (chat) */
+.scout-chat-exemples,
+.scout-chat-form,
+.scout-chat-filtres {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.scout-chat [hidden] {
+  display: none;
+}
+
+.scout-chat-exemples button {
+  padding: 9px 14px;
+  border: 1px solid rgba(16, 60, 40, .18);
+  border-radius: 999px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.scout-chat-exemples button:hover {
+  background: rgba(31, 122, 63, .08);
+}
+
+.scout-chat-fil {
+  display: grid;
+  gap: 12px;
+}
+
+.scout-chat-fil:not(:empty) {
+  margin-bottom: 16px;
+}
+
+.scout-chat-exemples:not([hidden]) {
+  margin-bottom: 16px;
+}
+
+.scout-chat-bulle {
+  min-width: 0;
+  padding: 12px 16px;
+  border-radius: 16px;
+  background: rgba(31, 122, 63, .07);
+  font-size: 14px;
+  scroll-margin-top: 90px;
+}
+
+.scout-chat-bulle.is-user {
+  justify-self: end;
+  max-width: 80%;
+  background: #1f7a3f;
+  color: #fff;
+}
+
+.scout-chat-bulle.is-error {
+  color: #b3261e;
+}
+
+.scout-chat-bulle p {
+  margin: 0 0 10px;
+}
+
+.scout-chat-filtres {
+  align-items: center;
+}
+
+.scout-chat-filtres b {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #fff;
+  font-size: 12px;
+}
+
+.scout-chat-resultats {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.scout-chat-joueur {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 14px;
+  background: #fff;
+}
+
+.scout-chat-joueur .scout-recruit-actions {
+  margin-top: auto;
+}
+
+.scout-chat-form input[type="text"] {
+  flex: 1 1 260px;
+  min-width: 0;
+  padding: 12px 16px;
+  border: 1px solid rgba(16, 60, 40, .2);
+  border-radius: 12px;
+  background: #fff;
+  font: inherit;
+}
+
+.scout-chat-note {
+  margin: 10px 0 0;
+  font-size: 12px;
+  opacity: .75;
+}
+
+/* Suivi des joueurs ciblés */
+.scout-recruit-action-secondary.is-suivi {
+  border-color: var(--coach-green);
+  color: var(--coach-green);
+}
+
+.scout-suivi-ajout {
+  margin-bottom: 18px;
+}
+
+.scout-suivi-form {
+  display: grid;
+  grid-template-columns: 2fr 1fr 2fr auto;
+  gap: 12px;
+  align-items: end;
+  margin-top: 12px;
+}
+
+.scout-suivi-form p {
+  min-width: 0;
+  margin: 0;
+}
+
+.scout-suivi-form .errorlist {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: #b3261e;
+  font-size: 13px;
+}
+
+.scout-suivi-tableau {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+.scout-suivi-colonne {
+  --etape: #64748b;
+  min-width: 0;
+  padding: 12px;
+  border-top: 4px solid var(--etape);
+  border-radius: 14px;
+  background: var(--surface-2);
+}
+
+.scout-suivi-colonne.is-preselectionne { --etape: #d97706; }
+.scout-suivi-colonne.is-recommande { --etape: #2563eb; }
+.scout-suivi-colonne.is-recrute { --etape: #16a34a; }
+.scout-suivi-colonne.is-rejete { --etape: #e11d48; }
+
+.scout-suivi-colonne h2 {
+  display: flex;
+  justify-content: space-between;
+  margin: 0 0 10px;
+  font-size: 15px;
+}
+
+.scout-suivi-carte {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 10px;
+  padding: 12px;
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+  background: #fff;
+  overflow-wrap: anywhere;
+  scroll-margin-top: 90px;
+}
+
+.scout-suivi-carte:target {
+  border-color: var(--coach-green);
+}
+
+.scout-suivi-carte h3,
+.scout-suivi-carte p {
+  margin: 0;
+  font-size: 14px;
+}
+
+.scout-suivi-carte p {
+  font-size: 13px;
+}
+
+.scout-suivi-carte small,
+.scout-suivi-vide {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.scout-suivi-statut,
+.scout-suivi-liens {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+
+.scout-suivi-statut select {
+  flex: 1 1 100px;
+  min-width: 0;
+}
+
+.scout-suivi-statut select,
+.scout-suivi-statut button {
+  min-height: 34px;
+  padding: 4px 8px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: #fff;
+  font: inherit;
+  font-size: 12px;
+}
+
+.scout-suivi-statut button {
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.scout-suivi-liens a,
+.scout-suivi-liens button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--coach-green);
+  font: inherit;
+  font-size: 12px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.scout-suivi-liens button {
+  color: #b3261e;
+}
+
+@media (max-width: 1100px) {
+  .scout-suivi-tableau { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .scout-suivi-form { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 600px) {
+  .scout-suivi-tableau { grid-template-columns: 1fr; }
+}

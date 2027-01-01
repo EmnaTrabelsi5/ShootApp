@@ -1,9 +1,10 @@
 {% load footlab l10n %}
 {# Onglet « Analyse du match ». Variables : match, dessins (dessins.py), mention_statsbomb ou erreur_analyse #}
 {# « localize off » dans les SVG : leurs coordonnées doivent garder un point (60.5), pas une virgule #}
+<div class="labo">
 {% include "competitionApp/_rapport.html" %}
 {% if not dessins %}
-<section class="classement-card" aria-label="Analyse du match">
+<section class="labo-carte" aria-label="Analyse du match">
   <div class="timeline-head">
     <h3 class="timeline-title">{% icon "eye" %}<span>Analyse du match</span></h3>
   </div>
@@ -17,44 +18,45 @@
 </section>
 {% else %}
 
-{# ---------- 1. Trois chiffres clés ---------- #}
-<div class="analyse-cartes">
-  <article class="kpi-card">
-    <span class="kpi-label">Qualité des occasions (xG)</span>
-    <span class="kpi-num analyse-duel">
-      {% for e in dessins.equipes %}{% if not forloop.first %}<i>–</i>{% endif %}<b class="pastille-{{ e.cote }}">{{ e.xg }}</b>{% endfor %}
-    </span>
-    <span class="kpi-sub">xG : nombre de buts qu'une équipe marque en moyenne avec ces occasions</span>
-  </article>
-  <article class="kpi-card">
-    <span class="kpi-label">Score réel</span>
-    <span class="kpi-num">{{ match.score_domicile|default_if_none:"?" }} – {{ match.score_exterieur|default_if_none:"?" }}</span>
-    <span class="kpi-sub">{{ dessins.phrase }}</span>
-  </article>
-  {% if dessins.joueur_cle %}
-  <article class="kpi-card">
-    <span class="kpi-label">Joueur clé</span>
-    <span class="kpi-num">{{ dessins.joueur_cle.note|floatformat:1 }}<small>/10</small></span>
-    <span class="kpi-sub"><strong>{{ dessins.joueur_cle.nom }}</strong> · {{ dessins.joueur_cle.equipe }}</span>
-  </article>
-  {% endif %}
-</div>
+{# Les trois chiffres clés sont dans le tableau du rapport (_rapport.html) #}
 
 {# ---------- 2. Carte des tirs ---------- #}
-<section class="classement-card" aria-label="Carte des tirs">
+<section class="labo-carte" aria-label="Carte des tirs" data-filtres-tirs>
   <div class="timeline-head">
     <h3 class="timeline-title">{% icon "flag" %}<span>Carte des tirs</span></h3>
+    {% if dessins.tirs %}
+    {# Filtres : tout se fait dans la page (competitions.js), sans recharger #}
+    <div class="analyse-filtres">
+      <div class="segment" role="group" aria-label="Période">
+        <button type="button" class="is-active" data-filtre-periode="" aria-pressed="true">Tout le match</button>
+        <button type="button" data-filtre-periode="1" aria-pressed="false">1re mi-temps</button>
+        <button type="button" data-filtre-periode="2" aria-pressed="false">2e mi-temps</button>
+        {% if dessins.prolongation %}<button type="button" data-filtre-periode="prolongation" aria-pressed="false">Prolongation</button>{% endif %}
+      </div>
+      <label class="analyse-filtre-joueur">
+        <select data-filtre-joueur aria-label="Filtrer les tirs par joueur">
+          <option value="">Tous les joueurs</option>
+          {% for e in dessins.equipes %}
+          <optgroup label="{{ e.nom }}">
+            {% for t in dessins.tireurs %}{% if t.cote == e.cote %}<option value="{{ t.cle }}">{{ t.nom }} ({{ t.tirs }} tir{{ t.tirs|pluralize }})</option>{% endif %}{% endfor %}
+          </optgroup>
+          {% endfor %}
+        </select>
+      </label>
+    </div>
+    {% endif %}
   </div>
   <p class="analyse-aide">Chaque cercle est un tir. Plus il est grand, plus l'occasion était bonne. Un cercle plein entouré de noir est un but.</p>
-  <figure class="terrain terrain-large">
+  <figure class="terrain terrain-large terrain-nuit">
     {% localize off %}
     <svg viewBox="-2 -2 124 84" role="img" aria-label="Carte des {{ dessins.tirs|length }} tirs du match">
       {% include "competitionApp/_terrain.html" %}
       {% for t in dessins.tirs %}
-      <circle class="tir tir-{{ t.cote }}{% if t.but %} tir-but{% endif %}" cx="{{ t.x_commun }}" cy="{{ t.y_commun }}" r="{{ t.rayon }}"><title>{{ t.joueur }} ({{ t.equipe }}), {{ t.minute }}' : {{ t.resultat }}, xG {{ t.xg_texte }}</title></circle>
+      <circle class="tir tir-{{ t.cote }}{% if t.but %} tir-but{% endif %}" data-tir data-joueur="{{ t.cle_joueur }}" data-periode="{{ t.mi_temps }}" data-xg="{{ t.xg }}" data-cote="{{ t.cote }}" data-but="{% if t.but %}1{% endif %}" cx="{{ t.x_commun }}" cy="{{ t.y_commun }}" r="{{ t.rayon }}"><title>{{ t.joueur }} ({{ t.equipe }}), {{ t.minute }}' : {{ t.resultat }}, xG {{ t.xg_texte }}</title></circle>
       {% endfor %}
     </svg>
     {% endlocalize %}
+    <p class="analyse-filtre-resume" data-filtre-resume aria-live="polite" hidden></p>
     <figcaption class="analyse-legende">
       {% for e in dessins.equipes %}
       <span class="pastille-{{ e.cote }}">{% if e.cote == "exterieur" %}← {% endif %}{{ e.nom }} : {{ e.tirs }} tir{{ e.tirs|pluralize }}, {{ e.tirs_cadres }} cadré{{ e.tirs_cadres|pluralize }}{% if e.cote == "domicile" %} →{% endif %}</span>
@@ -72,7 +74,7 @@
       <thead><tr><th scope="col">Joueur</th><th scope="col">Équipe</th><th scope="col">Minute</th><th scope="col">Résultat</th><th scope="col">xG</th></tr></thead>
       <tbody>
         {% for t in dessins.tirs %}
-        <tr><td>{{ t.joueur }}</td><td>{{ t.equipe }}</td><td>{{ t.minute }}'</td><td>{% if t.but %}<strong>{{ t.resultat }}</strong>{% else %}{{ t.resultat }}{% endif %}</td><td>{{ t.xg_texte }}</td></tr>
+        <tr data-tir data-joueur="{{ t.cle_joueur }}" data-periode="{{ t.mi_temps }}"><td>{{ t.joueur }}</td><td>{{ t.equipe }}</td><td>{{ t.minute }}'</td><td>{% if t.but %}<strong>{{ t.resultat }}</strong>{% else %}{{ t.resultat }}{% endif %}</td><td>{{ t.xg_texte }}</td></tr>
         {% endfor %}
       </tbody>
     </table>
@@ -82,7 +84,7 @@
 </section>
 
 {# ---------- 3. Une équipe à la fois : heatmap et réseau de passes ---------- #}
-<section class="classement-card equipe-{{ dessins.cote }}" aria-label="Jeu de {{ dessins.equipe }}">
+<section class="labo-carte equipe-{{ dessins.cote }}" aria-label="Jeu de {{ dessins.equipe }}">
   <div class="timeline-head">
     <h3 class="timeline-title">{% icon "users" %}<span>Le jeu de {{ dessins.equipe }}</span></h3>
     <div class="segment" id="choix-equipe" data-garder-position role="group" aria-label="Équipe à afficher">
@@ -93,9 +95,9 @@
   </div>
 
   <div class="analyse-duo">
-    <figure class="terrain">
+    <figure class="terrain terrain-nuit">
       <h4>Où l'équipe a joué</h4>
-      <p class="analyse-aide">Plus la case est foncée, plus l'équipe y a eu le ballon.</p>
+      <p class="analyse-aide">Plus la case est lumineuse, plus l'équipe y a eu le ballon.</p>
       {% localize off %}
       <svg viewBox="-2 -2 124 84" role="img" aria-label="Zones de jeu de {{ dessins.equipe }}">
         {% for c in dessins.heatmap.cases %}
@@ -105,24 +107,26 @@
       </svg>
       {% endlocalize %}
       <figcaption>
-        <span class="analyse-sens">Sens d'attaque →</span>
+        <span class="analyse-sens">Sens d'attaque → <span class="chaleur-legende" aria-hidden="true">peu <i></i> beaucoup de ballons</span></span>
         {% if dessins.heatmap.phrase %}{{ dessins.equipe }} {{ dessins.heatmap.phrase }}.{% else %}Aucune action enregistrée.{% endif %}
       </figcaption>
     </figure>
 
-    <figure class="terrain">
+    <figure class="terrain terrain-uni">
       <h4>Qui joue avec qui</h4>
       <p class="analyse-aide">Chaque joueur est à peu près à sa position moyenne. Plus le trait est épais, plus ils se sont fait de passes (3 au minimum).</p>
       {% localize off %}
-      <svg viewBox="-2 -2 124 84" role="img" aria-label="Réseau de passes de {{ dessins.equipe }}">
+      <svg viewBox="-2 -2 124 84" role="group" aria-label="Réseau de passes de {{ dessins.equipe }} : choisissez un joueur pour voir ses passes" data-reseau>
         {% include "competitionApp/_terrain.html" %}
         {% for l in dessins.reseau.liens %}
-        <line class="lien" x1="{{ l.x1 }}" y1="{{ l.y1 }}" x2="{{ l.x2 }}" y2="{{ l.y2 }}" stroke-width="{{ l.epaisseur }}"><title>{{ l.titre }}</title></line>
+        <line class="lien" data-de="{{ l.de }}" data-vers="{{ l.vers }}" data-nombre="{{ l.nombre }}" x1="{{ l.x1 }}" y1="{{ l.y1 }}" x2="{{ l.x2 }}" y2="{{ l.y2 }}" stroke-width="{{ l.epaisseur }}" style="stroke-opacity: {{ l.opacite }}"><title>{{ l.titre }}</title></line>
         {% endfor %}
         {# Les noms d'abord : un nom ne cache jamais le numéro d'un autre joueur #}
-        {% for j in dessins.reseau.joueurs %}<text class="noeud-nom" x="{{ j.x }}" y="{{ j.y }}" dy="5.6">{{ j.nom_court }}</text>{% endfor %}
+        {% for j in dessins.reseau.joueurs %}<text class="noeud-nom" x="{{ j.x }}" y="{{ j.y }}" dy="{% if j.nom_dessus %}-4.1{% else %}5.6{% endif %}">{{ j.nom_court }}</text>{% endfor %}
         {% for j in dessins.reseau.joueurs %}
-        <g class="noeud{% if j.central %} noeud-central{% endif %}" transform="translate({{ j.x }} {{ j.y }})">
+        <g class="noeud noeud-choix{% if j.central %} noeud-central{% endif %}" transform="translate({{ j.x }} {{ j.y }})"
+           data-joueur-reseau="{{ j.id }}" data-nom="{{ j.nom }}" tabindex="0" role="button" aria-pressed="false"
+           aria-label="{{ j.nom }} : voir ses passes">
           <title>{{ j.nom }}{% if j.remplacant %}, puis {{ j.remplacant }}{% endif %} : {{ j.passes }} passes données ou reçues</title>
           <circle r="2.9"/>
           <text class="noeud-numero" y="1">{{ j.numero|default_if_none:"" }}</text>
@@ -132,6 +136,7 @@
       {% endlocalize %}
       <figcaption>
         <span class="analyse-sens">Sens d'attaque →</span>
+        <span class="analyse-filtre-resume" data-reseau-resume aria-live="polite" hidden></span>
         {% if dessins.reseau.central %}Joueur central : <strong>{{ dessins.reseau.central.nom }}</strong> ({{ dessins.reseau.central.passes }} passes données ou reçues).{% endif %}
         {% if dessins.reseau.jusqu_a %}Période : du début à la {{ dessins.reseau.jusqu_a }}<sup>e</sup> minute, avant un remplacement.{% else %}Période : tout le match.{% endif %}
         <span class="noeud-liste">{% for j in dessins.reseau.joueurs %}<span><b>{{ j.numero|default_if_none:"–" }}</b> {{ j.nom }}{% if j.remplacant %}, puis {{ j.remplacant }}{% endif %}</span>{% endfor %}</span>
@@ -141,7 +146,7 @@
 </section>
 
 {# ---------- 4. Notes des joueurs ---------- #}
-<section class="classement-card" aria-label="Notes des joueurs">
+<section class="labo-carte" aria-label="Notes des joueurs">
   <div class="timeline-head">
     <h3 class="timeline-title">{% icon "award" %}<span>Notes des joueurs</span></h3>
   </div>
@@ -155,7 +160,7 @@
         <summary>
           <span class="note-numero">{{ j.numero|default_if_none:"" }}</span>
           <span class="note-nom">{{ j.nom }}<small>{{ j.minutes }} min{% if not j.titulaire %} · entré en jeu{% endif %}</small></span>
-          <b class="note-valeur">{% if j.note is None %}–{% else %}{{ j.note|floatformat:1 }}{% endif %}</b>
+          <b class="note-valeur">{% if j.note is None %}–{% else %}{{ j.note|floatformat:1 }}{% endif %}</b>{% if j.note is not None %}<i class="note-jauge{% if j.note >= 7.5 %} is-haute{% elif j.note < 6 %} is-basse{% endif %}" style="--note: {% widthratio j.note 10 100 %}%" aria-hidden="true"></i>{% endif %}
         </summary>
         {% if j.note is None %}
         <p>Moins de 15 minutes jouées : pas de note.</p>
@@ -175,3 +180,4 @@
 </section>
 <p class="form-help">{{ mention_statsbomb }}</p>
 {% endif %}
+</div>

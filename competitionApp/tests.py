@@ -4,6 +4,7 @@ import shutil
 import tempfile
 import urllib.error
 from datetime import date, datetime, timedelta
+from urllib.parse import urlencode
 from pathlib import Path
 from unittest import mock, skipUnless
 
@@ -24,7 +25,7 @@ from utilisateurApp.models import Utilisateur
 from entraineurApp.ia_bilan import ErreurIA
 from entraineurApp.models import Composition, Entraineur
 
-from . import adversaire, analyse, coach_ia, controles, dessins, importation, rapport_ia, sources
+from . import adversaire, analyse, coach_ia, controles, dessins, importation, rapport_ia, sources, voix
 from .calendrier import libelle_saison, lundi_de, saison_de
 from .classement import calculer_classement
 from .models import (
@@ -65,6 +66,10 @@ class DonneesDeTest(TestCase):
         hors_ligne = mock.patch.object(sources, "telecharger", side_effect=sources.ErreurSource("hors ligne (test)"))
         hors_ligne.start()
         self.addCleanup(hors_ligne.stop)
+        # Ni Edge-TTS (voix du rapport)
+        sans_voix = mock.patch.object(voix, "ecrire_mp3", side_effect=OSError("voix coupée (test)"))
+        sans_voix.start()
+        self.addCleanup(sans_voix.stop)
         # Ni Gemini
         sans_ia = mock.patch.object(rapport_ia, "appeler_gemini", side_effect=ErreurIA("IA coupée (test)"))
         self.gemini = sans_ia.start()
@@ -751,6 +756,24 @@ class CalendrierSemaineTest(DonneesDeTest):
         self.assertTrue(pastilles["Terminé"]["actif"])
         self.assertIn("semaine=2026-11-16", pastilles["Tous"]["url"])
         self.assertNotIn("statut=", pastilles["Tous"]["url"])
+
+    def test_filtre_equipe_et_mon_equipe(self):
+        coach = Entraineur(email="coach.liste@devai.tn", nom="Coach", prenom="Liste", role=Utilisateur.Role.ENTRAINEUR, equipe=self.est)
+        coach.set_password("motdepasse123")
+        coach.save()
+        self.client.force_login(coach)
+        reponse = self.client.get(self.url, {"semaine": "2026-11-16"})
+        self.assertEqual(reponse.context["mes_equipes"], [self.est])           # « Mon équipe » en tête du menu
+        self.assertNotIn(self.est, reponse.context["equipes_filtre"])          # pas deux fois dans le menu
+        self.assertContains(reponse, "Seulement Espérance ST")
+        reponse = self.client.get(self.url, {"semaine": "2026-11-16", "equipe": self.est.pk})
+        self.assertEqual(len(reponse.context["match_list"]), 2)
+        self.assertContains(reponse, "Effacer les filtres")
+        reponse = self.client.get(self.url, {"semaine": "2026-11-16", "equipe": self.ess.pk})
+        self.assertEqual(list(reponse.context["match_list"]), [])
+        # Le statut est maintenant un menu déroulant
+        self.assertContains(reponse, '<select name="statut"')
+        self.assertContains(reponse, 'name="equipe"')
 
     def test_semaine_invalide_affiche_la_semaine_courante(self):
         reponse = self.client.get(self.url, {"semaine": "pas-une-date"})
@@ -2081,7 +2104,30 @@ class OngletAnalyseTest(AvecMatchStatsBomb):
         self.assertNotContains(reponse, 'fill-opacity="0,')                 # un SVG n'accepte pas la virgule
         self.assertContains(reponse, "Le jeu de Espérance ST")
         self.assertContains(reponse, '<b class="note-valeur">7,0</b>')
+        self.assertContains(reponse, 'class="labo-chiffres"')              # les chiffres clés dans le tableau du rapport
+        self.assertContains(reponse, 'class="note-jauge')
         self.assertContains(reponse, "+1</b>")
+
+    def test_filtres_de_la_carte_des_tirs(self):
+        self.client.force_login(self.utilisateur_joueur)
+        reponse = self.ouvrir()
+        self.assertContains(reponse, 'data-filtres-tirs')
+        self.assertContains(reponse, 'data-filtre-periode="1"')
+        self.assertContains(reponse, 'data-filtre-periode="2"')
+        self.assertNotContains(reponse, 'data-filtre-periode="prolongation"')   # match fini en 90 minutes
+        self.assertContains(reponse, 'data-periode="1"', count=2)              # le cercle et sa ligne du tableau
+        self.assertContains(reponse, "<option value=\"domicile-", count=1)
+        self.assertContains(reponse, "(1 tir)</option>")
+
+    def test_reseau_de_passes_cliquable(self):
+        self.client.force_login(self.utilisateur_joueur)
+        reponse = self.ouvrir()
+        self.assertContains(reponse, "data-reseau")
+        joueurs = reponse.context["dessins"]["reseau"]["joueurs"]
+        self.assertContains(reponse, "data-joueur-reseau=", count=len(joueurs))
+        for lien in reponse.context["dessins"]["reseau"]["liens"]:
+            self.assertContains(reponse, f'data-de="{lien["de"]}" data-vers="{lien["vers"]}"')
+            self.assertTrue(0.3 <= lien["opacite"] <= 0.95)
 
     def test_choix_de_l_equipe(self):
         self.client.force_login(self.utilisateur_joueur)
@@ -2116,6 +2162,27 @@ class OngletAnalyseTest(AvecMatchStatsBomb):
 # ---------------------------------------------------------------------------
 # Rapport de l'analyste IA
 # ---------------------------------------------------------------------------
+
+class FiltresAnalyseTest(SimpleTestCase):
+
+    def test_mi_temps(self):
+        self.assertEqual([dessins.mi_temps(m) for m in ("1", "45", "45+3", "46", "90+4", "91", "120")],
+                         ["1", "1", "1", "2", "2", "prolongation", "prolongation"])
+
+    def test_nom_au_dessus_quand_deux_joueurs_sont_proches(self):
+        joueurs = [{"id": 1, "x": 60, "y": 30}, {"id": 2, "x": 63, "y": 34},     # proches : 1 est plus haut
+                   {"id": 3, "x": 20, "y": 40}]                                   # seul
+        self.assertEqual(dessins.noms_au_dessus(joueurs), {1})
+
+    def test_tireurs_regroupes_et_tries(self):
+        tirs = [{"cote": "exterieur", "joueur_id": 7, "joueur": "B", "equipe": "CA"},
+                {"cote": "domicile", "joueur_id": 3, "joueur": "A", "equipe": "EST"},
+                {"cote": "exterieur", "joueur_id": 7, "joueur": "B", "equipe": "CA"},
+                {"cote": "domicile", "joueur_id": None, "joueur": "Inconnu", "equipe": "EST"}]
+        liste = dessins.tireurs(tirs)
+        self.assertEqual([(t["cle"], t["tirs"]) for t in liste],
+                         [("domicile-3", 1), ("domicile-Inconnu", 1), ("exterieur-7", 2)])
+
 
 class RemettreLesNomsTest(SimpleTestCase):
 
@@ -2160,6 +2227,40 @@ class RapportIATest(AvecMatchStatsBomb):
 
     def rapport(self):
         return RapportAnalyseIA.objects.get(match=self.match)
+
+    # --- Voix naturelle (Edge-TTS simulé) ---
+
+    @override_settings(MEDIA_ROOT=MEDIA_TEST)
+    def test_voix_naturelle_creee_avec_le_rapport(self):
+        def faux_mp3(texte, chemin):
+            self.texte_lu = texte
+            Path(chemin).write_bytes(b"ID3 faux mp3")
+        with mock.patch.object(voix, "ecrire_mp3", side_effect=faux_mp3):
+            page = self.generer(self.reponse_ia())
+        rapport = self.rapport()
+        self.assertTrue(rapport.audio.name.endswith(".mp3"))
+        self.assertContains(page, "data-voix-audio")
+        self.assertIn("Recommandations.", self.texte_lu)
+        # On lit le texte enregistré (avec les noms remis par rapport_ia), dans l'ordre de la page
+        self.assertTrue(self.texte_lu.startswith(rapport.contenu["titre"]))
+        self.assertIn(rapport.contenu["joueur_cle"]["raison"], self.texte_lu)
+        # Régénérer remplace le fichier au lieu d'en empiler
+        with mock.patch.object(voix, "ecrire_mp3", side_effect=faux_mp3):
+            self.generer(self.reponse_ia(titre="Nouveau titre"))
+        dossier = Path(self.rapport().audio.path).parent
+        self.assertEqual(len(list(dossier.glob(f"rapport_match_{self.match.pk}*.mp3"))), 1)
+
+    def test_sans_voix_naturelle_le_rapport_reste(self):
+        page = self.generer(self.reponse_ia())                 # Edge-TTS « coupé » par le setUp
+        rapport = self.rapport()
+        self.assertEqual((rapport.source, bool(rapport.audio)), ("gemini", False))
+        self.assertContains(page, "La voix du navigateur sera utilisée")
+        self.assertNotContains(page, "data-voix-audio")
+
+    def test_texte_a_lire(self):
+        texte = voix.texte_a_lire({"titre": "Victoire 2–1", "resume": "0,8 xG à la 45+2.", "moments_cles": [],
+                                   "joueur_cle": None, "recommandations": [{"equipe": "Leicester", "texte": "Presser."}]})
+        self.assertEqual(texte, "Victoire 2 à 1 0,8 x G à la 45 plus 2. Recommandations. Leicester. Presser.")
 
     def test_bonne_reponse_enregistree_et_affichee(self):
         page = self.generer(self.reponse_ia())
@@ -2254,6 +2355,34 @@ class RapportIATest(AvecMatchStatsBomb):
         self.client.logout()
         self.assertEqual(self.client.post(self.url).status_code, 302)
 
+    def test_entraineur_du_club_genere_le_premier_rapport(self):
+        coach = Entraineur(email="coach.est@devai.tn", nom="Coach", prenom="Un", role=Utilisateur.Role.ENTRAINEUR, equipe=self.est)
+        coach.set_password("motdepasse123")
+        coach.save()
+        autre = Entraineur(email="coach.autre@devai.tn", nom="Coach", prenom="Deux", role=Utilisateur.Role.ENTRAINEUR)
+        autre.set_password("motdepasse123")
+        autre.save()
+        # Un entraîneur d'un autre club ne voit pas le bouton et reçoit un refus
+        self.client.force_login(autre)
+        with self.en_ligne():
+            self.assertNotContains(self.client.get(self.match.get_absolute_url(), {"onglet": "analyse"}), self.url)
+        self.assertEqual(self.client.post(self.url).status_code, 403)
+        # L'entraîneur de l'Espérance voit « Générer le rapport » et peut le créer
+        self.client.force_login(coach)
+        with self.en_ligne():
+            page = self.client.get(self.match.get_absolute_url(), {"onglet": "analyse"})
+        self.assertContains(page, self.url)
+        self.assertContains(page, "Générer le rapport")
+        self.generer(self.reponse_ia())
+        self.assertEqual(self.rapport().cree_par_id, coach.pk)
+        # Une fois le rapport créé, il ne peut plus le régénérer (quota Gemini) : le bouton disparaît
+        with self.en_ligne():
+            page = self.client.get(self.match.get_absolute_url(), {"onglet": "analyse"})
+        self.assertNotContains(page, self.url)
+        self.gemini.reset_mock()
+        self.assertEqual(self.client.post(self.url).status_code, 403)
+        self.gemini.assert_not_called()
+
     def test_pas_de_rapport_pour_un_match_a_venir(self):
         Match.objects.filter(pk=self.match.pk).update(statut=Match.Statut.PROGRAMME)
         self.assertEqual(self.client.post(self.url).status_code, 404)
@@ -2334,7 +2463,9 @@ class CoachIATest(DonneesDeTest):
         self.assertEqual((conversation.source, conversation.auteur_id), ("gemini", self.coach.pk))
         self.assertEqual(conversation.proposition["titulaires"][0], {"joueur_id": self.joueurs[0].pk, "poste": "GB"})
         self.assertContains(page, "Je fais confiance à Ali NomestJ.")
-        self.assertContains(page, '<g class="noeud"', count=11)
+        self.assertContains(page, '<g class="noeud noeud-choix', count=11)
+        self.assertContains(page, 'class="prepa-fiche"', count=11)          # une fiche « Pourquoi lui ? » par titulaire
+        self.assertNotContains(page, "Dernière réponse du coach IA")
         self.assertNotContains(page, "IA indisponible")
 
     def test_mauvaises_propositions_refusees(self):
@@ -2353,6 +2484,7 @@ class CoachIATest(DonneesDeTest):
             "attaquant en défense": {"titulaires": [
                 bons[0], {"joueur": codes[9], "poste": "DG"}, *bons[2:9], {"joueur": codes[1], "poste": "BU1"}, bons[10]]},
             "titulaire aussi sur le banc": {"banc": [codes[0]]},
+            "banc trop court": {"banc": codes[11:13]},
             "dispositif inconnu": {"dispositif": "1-1-8"},
             "plan trop court": {"plan_de_jeu": ["Presser."]},
             "mauvaise forme": {"titulaires": "tous"},
@@ -2430,6 +2562,44 @@ class CoachIATest(DonneesDeTest):
         self.assertContains(page, "D&#x27;accord, plus prudent.")
         self.assertContains(page, "Encore 9 messages")
 
+    # --- « Pourquoi lui ? » et changements surlignés ---
+
+    def test_raisons_de_l_ia_et_raisons_calculees(self):
+        dossier = coach_ia.Dossier(self.match, self.est)
+        codes = [dossier.codes[j.pk] for j in self.joueurs]
+        raisons = {codes[9]: "Il marque contre les équipes qui défendent bas.", codes[12]: "Remplaçant.",
+                   "J99": "Inventé.", codes[1]: "x" * 300}
+        _, proposition = coach_ia.lire_proposition(json.loads(self.reponse_ia(raisons=raisons)), dossier)
+        # Seule la raison d'un titulaire, courte, est gardée (banc, joueur inventé et texte trop long ignorés)
+        self.assertEqual(proposition["raisons"], {str(self.joueurs[9].pk): "Il marque contre les équipes qui défendent bas."})
+        dessin = coach_ia.dessiner_equipe(proposition, dossier)
+        avant_centre = next(j for j in dessin["titulaires"] if j["id"] == self.joueurs[9].pk)
+        self.assertEqual(avant_centre["raison_ia"], "Il marque contre les équipes qui défendent bas.")
+        self.assertTrue(avant_centre["raisons"])                     # nos phrases chiffrées, toujours là
+        self.assertEqual(avant_centre["charge_niveau"], "ok")
+
+    def test_niveaux_de_charge(self):
+        self.assertEqual([coach_ia.niveau_de_charge(m)[0] for m in (0, 149, 150, 209, 210)],
+                         ["ok", "ok", "elevee", "elevee", "forte"])
+
+    def test_changements_surlignes_apres_une_reponse(self):
+        self.envoyer("proposer", self.reponse_ia())
+        dossier = coach_ia.Dossier(self.match, self.est)
+        codes = [dossier.codes[j.pk] for j in self.joueurs]
+        titulaires = [{"joueur": c, "poste": p} for c, p in zip(codes, self.POSTES_442)]
+        titulaires[10] = {"joueur": codes[13], "poste": "BU2"}           # l'attaquant n° 14 remplace le n° 11
+        banc = [codes[10], codes[11], codes[12]]
+        page = self.envoyer("message", self.reponse_ia(titulaires=titulaires, banc=banc), question="Plus de vitesse ?")
+        self.assertIsNotNone(self.conversation().proposition_precedente)
+        self.assertContains(page, "Dernière réponse du coach IA")
+        self.assertContains(page, f"Sort : {self.joueurs[10].prenom} {self.joueurs[10].nom}")
+        self.assertContains(page, f"Entre : {self.joueurs[13].prenom} {self.joueurs[13].nom}")
+        self.assertContains(page, "noeud-choix is-nouveau", count=1)
+        # Une réponse qui garde la même équipe : plus rien à surligner
+        page = self.envoyer("message", self.reponse_ia(titulaires=titulaires, banc=banc), question="Merci")
+        self.assertIsNone(self.conversation().proposition_precedente)
+        self.assertNotContains(page, "Dernière réponse du coach IA")
+
     def test_panne_pendant_la_discussion(self):
         self.envoyer("proposer", self.reponse_ia())
         avant = self.conversation().proposition
@@ -2459,7 +2629,14 @@ class CoachIATest(DonneesDeTest):
         self.envoyer("proposer", self.reponse_ia())
         page = self.envoyer("brouillon")
         composition = Composition.objects.get()
-        self.assertRedirects(page, reverse("entraineur:composition_editer", args=[composition.pk]))
+        editeur = reverse("entraineur:composition_editer", args=[composition.pk])
+        self.assertRedirects(page, f"{editeur}?{urlencode({'retour': f'{self.url}?equipe={self.est.pk}'})}")
+        # Le retour de l'éditeur ramène à la préparation, avec le fil d'Ariane du match
+        self.assertEqual((page.context["url_retour"], page.context["libelle_retour"]),
+                         (f"{self.url}?equipe={self.est.pk}", "Retour à la préparation"))
+        self.assertEqual([libelle for libelle, _ in page.context["fil_ariane"]][-1], "Préparer le match")
+        # Un capitaine est désigné : l'éditeur l'exige pour valider
+        self.assertEqual(composition.slots.filter(role="CAPITAINE", est_titulaire=True).count(), 1)
         self.assertEqual((composition.statut, composition.equipe, composition.match, composition.dispositif),
                          ("BROUILLON", self.est, self.match, "4-4-2"))
         self.assertEqual(composition.slots.filter(est_titulaire=True).count(), 11)
@@ -2467,6 +2644,69 @@ class CoachIATest(DonneesDeTest):
                          ["BANC_1", "BANC_2", "BANC_3"])
         self.envoyer("brouillon")
         self.assertEqual(Composition.objects.count(), 1)
+
+    def test_les_quatre_etapes(self):
+        def etats(page):
+            return [e["etat"] for e in page.context["etapes"]]
+        page = self.client.get(self.url, {"equipe": self.est.pk})
+        self.assertEqual(etats(page), ["faite", "faite", "en_cours", "a_faire"])
+        self.assertContains(page, "Proposer une équipe")
+        self.assertNotContains(page, 'id="discussion"')                    # pas encore de discussion
+        self.assertContains(page, 'id="onglet-adversaire"')                # l'adversaire et nos joueurs : en onglets
+        self.assertContains(page, 'id="onglet-effectif"')
+        self.assertNotContains(page, "Ouvrir dans l'éditeur")
+
+        page = self.envoyer("proposer", self.reponse_ia())
+        self.assertEqual(etats(page), ["faite", "faite", "faite", "en_cours"])
+        self.assertEqual(page.context["etapes"][2]["resume"], "4-4-2 proposé")
+        self.assertContains(page, 'class="salle salle-duo"')               # terrain et discussion côte à côte
+        self.assertContains(page, 'id="discussion"')
+        self.assertContains(page, 'id="onglet-plan"')
+        self.assertContains(page, "Ouvrir dans l'éditeur")
+
+        self.envoyer("brouillon")
+        page = self.client.get(self.url, {"equipe": self.est.pk})
+        composition = Composition.objects.get()
+        self.assertEqual(page.context["etapes"][3]["resume"], f"Brouillon « {composition.nom} »")
+        self.assertEqual(etats(page)[3], "en_cours")
+        Composition.objects.update(statut=Composition.Statut.VALIDEE)
+        page = self.client.get(self.url, {"equipe": self.est.pk})
+        self.assertEqual(etats(page), ["faite"] * 4)
+
+    def test_terrain_maillots_et_banc_a_glisser(self):
+        page = self.envoyer("proposer", self.reponse_ia())
+        dessin = page.context["dessin"]
+        self.assertContains(page, 'class="maillot"', count=11)
+        self.assertContains(page, "data-cible ", count=11)                  # chaque titulaire reçoit un remplaçant
+        self.assertContains(page, 'class="maillot-brassard"', count=1)      # un seul capitaine
+        self.assertEqual([j["gardien"] for j in dessin["titulaires"]].count(True), 1)
+        self.assertContains(page, 'data-banc="', count=len(self.conversation().proposition["banc"]))
+        self.assertContains(page, "glisser sur un titulaire", count=len(self.conversation().proposition["banc"]))
+        self.assertContains(page, 'class="prepa-suggestions"')
+        # La limite de messages atteinte, ce qui écrit un message disparaît
+        conversation = self.conversation()
+        conversation.messages = [{"auteur": "entraineur", "texte": "?"}] * coach_ia.QUESTIONS_MAX
+        conversation.save()
+        page = self.client.get(self.url, {"equipe": self.est.pk})
+        self.assertNotContains(page, "glisser sur un titulaire")
+        self.assertNotContains(page, 'class="prepa-suggestions"')
+        self.assertNotContains(page, "Autre poste ?")
+
+    def test_composition_deja_preparee_affichee(self):
+        self.envoyer("proposer", self.reponse_ia())
+        self.envoyer("brouillon")
+        page = self.client.get(self.url, {"equipe": self.est.pk})
+        self.assertContains(page, "Brouillon")
+        self.assertIn("retour=", page.context["composition_url"])
+
+    def test_retour_vers_un_autre_site_refuse(self):
+        self.envoyer("proposer", self.reponse_ia())
+        self.envoyer("brouillon")
+        composition = Composition.objects.get()
+        page = self.client.get(reverse("entraineur:composition_editer", args=[composition.pk]),
+                               {"retour": "https://pirate.example/"})
+        self.assertEqual((page.context["url_retour"], page.context["libelle_retour"]),
+                         (self.match.get_absolute_url(), "Retour au match"))
 
     def test_pas_de_brouillon_si_un_joueur_s_est_blesse(self):
         self.envoyer("proposer", self.reponse_ia())
@@ -2550,6 +2790,7 @@ class DroitsAccesTest(DonneesDeTest):
     TOUS = {"joueur", "scout", "entraineur", "autre_entraineur", "president", "staff", "admin"}
     GESTION = {"staff", "admin"}                                    # modifier les matchs et les données
     PREPARATION = {"entraineur", "president", "admin"}              # l'entraîneur d'un des deux clubs
+    RAPPORT = {"entraineur", "staff", "admin"}                      # premier rapport : aussi l'entraîneur d'un des clubs
     ADMIN = {"admin"}
 
     def setUp(self):
@@ -2583,7 +2824,7 @@ class DroitsAccesTest(DonneesDeTest):
             "modele_csv": (None, self.TOUS), "export_csv": (None, self.TOUS),
             "match_create": (None, self.GESTION), "match_update": (m, self.GESTION), "match_delete": (m, self.GESTION),
             "match_validation": (j, self.GESTION), "match_statistiques": (j, self.GESTION),
-            "match_performances": (j, self.GESTION), "rapport_generer": (j, self.GESTION),
+            "match_performances": (j, self.GESTION), "rapport_generer": (j, self.RAPPORT),
             "import_choix": (j, self.GESTION), "import_detail": (i, self.GESTION),
             "import_abandon": (i, self.GESTION), "import_annuler": (i, self.GESTION),
             "evenement_create": (m, self.GESTION), "evenement_update": (e, self.GESTION),

@@ -6,6 +6,8 @@
   <title>Connexion · YALLA</title>
   <link rel="icon" href="{% static 'img/yalla-logo.svg' %}">
   <link rel="stylesheet" href="{% static 'css/connexion.css' %}?v=2.0">
+  <link rel="stylesheet" href="{% static 'css/visage.css' %}?v=3">
+  <script src="{% static 'js/csrf-frais.js' %}?v=1"></script>
 </head>
 <body class="cx">
   <main class="cx-wrap">
@@ -57,6 +59,11 @@
           <button class="cx-submit" type="submit"><span>Entrer</span> <span aria-hidden="true">→</span></button>
         </form>
 
+        {% if visage_disponible %}
+        <button type="button" class="vs-ouvrir" id="vs-ouvrir">{% icon "camera" %}<span>Se connecter avec mon visage</span></button>
+        <p class="vs-manque" id="vs-manque" role="alert" hidden>Entre d'abord ton identifiant.</p>
+        {% endif %}
+
         <div class="cx-tabs" role="tablist" aria-label="Mode d'accès" style="margin-top: 16px; margin-bottom: 0;">
           <a href="{% url 'comptes:connexion' %}" class="cx-tab is-active" aria-current="page">Se connecter</a>
           <a href="{% url 'comptes:inscription' %}" class="cx-tab">Créer un compte</a>
@@ -77,6 +84,21 @@
       </div>
     </section>
   </main>
+
+  {% if visage_disponible %}
+  <dialog class="vs-dialogue" id="vs-dialogue" aria-labelledby="vs-titre" data-debut="{% url 'comptes:visage_debut' %}" data-image="{% url 'comptes:visage_image' %}">
+    <h2 id="vs-titre">Connexion par visage</h2>
+    <div class="vs-cadre"><video muted playsinline></video><span class="vs-fleche" aria-hidden="true"></span></div>
+    <p class="vs-consigne" id="vs-consigne" role="status"></p>
+    <p class="vs-note">Si le visage n'est pas reconnu, une photo est envoyée par mail à l'administrateur.</p>
+    <progress value="0" max="5" aria-label="Progression"></progress>
+    <div class="vs-actions">
+      <button type="button" class="vs-btn" id="vs-fermer">Utiliser mon mot de passe</button>
+      <button type="button" class="vs-btn is-plein" id="vs-reessayer" hidden>Réessayer</button>
+    </div>
+  </dialog>
+  <script src="{% static 'js/visage.js' %}?v=3" defer></script>
+  {% endif %}
 
   <script>
     (() => {

@@ -486,3 +486,63 @@ class AppelsTelegramTests(TestCase):
             for texte in (textes.vocal(nature, "Sami", s, s), textes.message(nature, "Sami", s, s)):
                 for interdit in ("؟", "?", "جاوب", "مانع", "وجيعة", "باش تجي", "empêchement", "Réponds"):
                     self.assertNotIn(interdit, texte)
+
+
+class TactiqueIATests(TestCase):
+    """Tactique en 3D : page, droits d'accès et agent (l'appel réseau est toujours simulé)."""
+
+    def setUp(self):
+        creer = get_user_model().objects.create_user
+        self.coach = creer(email="coach3d@yalla.tn", password="motdepasse123", nom="Test", prenom="Coach", role="ENTRAINEUR")
+        self.joueur = creer(email="joueur3d@yalla.tn", password="motdepasse123", nom="Test", prenom="Joueur", role="JOUEUR")
+        self.url = reverse("seances:tactique_ia")
+
+    def demander(self, messages):
+        return self.client.post(self.url, json.dumps({"messages": messages}), content_type="application/json")
+
+    def test_page_reservee_au_coach(self):
+        self.assertEqual(self.client.get(reverse("seances:tactique")).status_code, 302)
+        self.client.force_login(self.joueur)
+        self.assertRedirects(self.client.get(reverse("seances:tactique")), reverse("seances:planning"))
+        self.assertNotContains(self.client.get(reverse("seances:planning")), reverse("seances:tactique"))
+        self.assertEqual(self.demander([{"role": "user", "content": "une-deux"}]).status_code, 403)
+        self.client.force_login(self.coach)
+        self.assertContains(self.client.get(reverse("seances:tactique")), 'id="cadre"')
+        self.assertContains(self.client.get(reverse("seances:planning")), reverse("seances:tactique"))
+
+    def test_agent_ajoute_la_consigne_et_garde_la_cle(self):
+        from unittest.mock import patch
+        from . import agent_tactique
+        self.client.force_login(self.coach)
+        with patch.object(agent_tactique.config, "openrouter_cles", return_value=["cle-secrete"]), \
+                patch.object(agent_tactique, "_appeler", return_value='{"titre": "Une-deux"}') as appel:
+            r = self.demander([{"role": "user", "content": "une-deux"}])
+        self.assertEqual(r.json(), {"ok": True, "texte": '{"titre": "Une-deux"}'})
+        conversation = appel.call_args.args[2]
+        self.assertEqual([m["role"] for m in conversation], ["system", "user"])
+        self.assertIn("adjoint tactique", conversation[0]["content"])
+        self.assertNotIn("cle-secrete", r.content.decode())
+
+    def test_modele_de_secours(self):
+        from unittest.mock import patch
+        from urllib.error import URLError
+        from . import agent_tactique
+        self.client.force_login(self.coach)
+        with patch.object(agent_tactique.config, "openrouter_cles", return_value=["c"]), \
+                patch.object(agent_tactique, "modeles", return_value=["a", "b"]), \
+                patch.object(agent_tactique, "_appeler", side_effect=[URLError("panne"), "ok"]) as appel, \
+                self.assertLogs(agent_tactique.log, "WARNING"):
+            self.assertEqual(self.demander([{"role": "user", "content": "une-deux"}]).json()["texte"], "ok")
+        self.assertEqual([c.args[1] for c in appel.call_args_list], ["a", "b"])
+
+    def test_erreurs_claires(self):
+        from unittest.mock import patch
+        from . import agent_tactique
+        self.client.force_login(self.coach)
+        self.assertEqual(self.client.get(self.url).status_code, 405)
+        for faux in (None, [], [{"role": "system", "content": "x"}], [{"role": "user", "content": "x" * 20000}]):
+            self.assertEqual(self.demander(faux).status_code, 400)
+        with patch.object(agent_tactique.config, "openrouter_cles", return_value=[]):
+            r = self.demander([{"role": "user", "content": "une-deux"}])
+        self.assertEqual(r.status_code, 503)
+        self.assertIn("clé", r.json()["erreur"])

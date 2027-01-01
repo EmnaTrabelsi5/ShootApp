@@ -8,6 +8,7 @@ from django.http import HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_http_methods
 
 from competitionApp.adversaire import SUSPENDU, absences, derniers_matchs, famille_jouee, postes_occupes, suspendus
@@ -19,6 +20,26 @@ from utilisateurApp.roles import peut_gerer_entraineurs
 
 from .formations import FORMATIONS, get_formation_slots
 from .models import Composition, CompositionSlot, Entraineur
+
+
+def _retour_et_fil(request, compo):
+    """D'où vient-on ? (adresse, texte du bouton) et le fil d'Ariane de l'éditeur.
+    « ?retour=… » (envoyé par la page « Préparer le match ») est accepté seulement s'il mène à ce site."""
+    retour = request.GET.get("retour", "")
+    fil = []
+    if compo and compo.match_id:
+        m = compo.match
+        fil = [("Matchs", reverse("competitionApp:match_list")),
+               (f"{m.equipe_domicile.nom} – {m.equipe_exterieur.nom}", m.get_absolute_url())]
+    if retour and retour.startswith("/") and url_has_allowed_host_and_scheme(
+            retour, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+        if compo and compo.match_id and "preparer" in retour:
+            fil.append(("Préparer le match", retour))
+            return retour, "Retour à la préparation", fil
+        return retour, "Retour", fil
+    if compo and compo.match_id:
+        return compo.match.get_absolute_url(), "Retour au match", fil
+    return reverse("entraineur:composition_liste"), "Mes compositions", fil
 
 
 def _coach_et_direction(user):
@@ -250,8 +271,12 @@ def composition_editer(request, pk=None):
             "competition": m.competition.nom if m.competition else "",
         }
 
+    url_retour, libelle_retour, fil = _retour_et_fil(request, compo)
     return render(request, "entraineurApp/composition_editer.html", {
         "compo": compo,
+        "url_retour": url_retour,
+        "libelle_retour": libelle_retour,
+        "fil_ariane": fil,
         "dispositifs": Composition.Dispositif.choices,
         "formations_json": json.dumps(FORMATIONS),
         "roles_json": json.dumps([

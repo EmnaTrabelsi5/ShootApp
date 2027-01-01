@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% load static footlab %}
+{% block title %}Gestion des comptes • YALLA{% endblock %}
+{% block nav_dashboard %}active{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/gestion-comptes.css' %}?v=3">{% endblock %}
+
+{% block content %}
+<div class="gc">
+  <header class="gc-tete">
+    <a href="{% url 'comptes:dashboard' %}" class="gc-btn">← Tableau de bord</a>
+    <a href="{% url 'comptes:alertes' %}" class="gc-btn">Alertes de visage{% if nb_alertes %} <span class="gc-etat is-suspendu" style="margin-left: 8px;">{{ nb_alertes }}</span>{% endif %}</a>
+    <h1 style="margin-top: 20px;">Gestion des comptes</h1>
+    <p>Suspendre bloque la connexion et garde les données. Supprimer efface le compte définitivement. Les mots de passe sont chiffrés : personne ne peut les lire.</p>
+  </header>
+
+  <section class="gc-carte">
+    <form method="get" class="gc-filtres">
+      <label>Recherche
+        <input type="search" name="q" value="{{ q }}" placeholder="Nom, e-mail ou numéro d'ID">
+      </label>
+      <label>Rôle
+        <select name="role">
+          <option value="">Tous ({{ total }})</option>
+          {% for code, libelle, nb in roles %}<option value="{{ code }}"{% if code == role %} selected{% endif %}>{{ libelle }} ({{ nb }})</option>{% endfor %}
+        </select>
+      </label>
+      <label>État
+        <select name="etat">
+          <option value="">Tous</option>
+          <option value="actif"{% if etat == "actif" %} selected{% endif %}>Actif</option>
+          <option value="suspendu"{% if etat == "suspendu" %} selected{% endif %}>Suspendu ({{ suspendus }})</option>
+        </select>
+      </label>
+      <button type="submit" class="gc-btn is-plein">Rechercher</button>
+    </form>
+
+    <p class="gc-total">{{ page.paginator.count }} compte{{ page.paginator.count|pluralize }}{% if q or role or etat %} · <a href="{% url 'comptes:gestion' %}">Effacer les filtres</a>{% endif %}</p>
+
+    <div class="gc-defile">
+      <table class="gc-table">
+        <thead><tr><th>ID</th><th>Nom</th><th>Identifiant (e-mail)</th><th>Rôle</th><th>État</th><th>Dernière connexion</th><th><span hidden>Actions</span></th></tr></thead>
+        <tbody>
+          {% for c in page %}
+          <tr>
+            <td>#{{ c.pk|stringformat:"d" }}</td>
+            <td><strong>{{ c.prenom }} {{ c.nom }}</strong></td>
+            <td class="gc-mail">{{ c.email }}</td>
+            <td>{{ c.get_role_display }}</td>
+            <td><span class="gc-etat{% if not c.is_active %} is-suspendu{% endif %}">{% if c.is_active %}Actif{% else %}Suspendu{% endif %}</span></td>
+            <td>{{ c.last_login|date:"d/m/Y H:i"|default:"Jamais" }}</td>
+            <td>
+              {% if c.modifiable %}
+              <div class="gc-actions">
+                <form method="post" action="{% url 'comptes:changer_etat' c.pk %}">
+                  {% csrf_token %}
+                  <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                  <button type="submit" class="gc-btn" name="etat" value="{% if c.is_active %}suspendu{% else %}actif{% endif %}" aria-label="{% if c.is_active %}Suspendre{% else %}Réactiver{% endif %} {{ c.prenom }} {{ c.nom }}">{% if c.is_active %}Suspendre{% else %}Réactiver{% endif %}</button>
+                </form>
+                <a class="gc-btn is-danger" href="{% url 'comptes:supprimer' c.pk %}" aria-label="Supprimer {{ c.prenom }} {{ c.nom }}">Supprimer</a>
+              </div>
+              {% elif c.pk == user.pk %}<div class="gc-actions">Votre compte</div>{% endif %}
+            </td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="7">Aucun compte ne correspond à cette recherche.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    {% if page.has_other_pages %}
+    <nav class="gc-pages" aria-label="Pages">
+      {% if page.has_previous %}<a class="gc-btn" href="?{% if parametres %}{{ parametres }}&amp;{% endif %}page={{ page.previous_page_number }}">Précédent</a>{% endif %}
+      <span>Page {{ page.number }} sur {{ page.paginator.num_pages }}</span>
+      {% if page.has_next %}<a class="gc-btn" href="?{% if parametres %}{{ parametres }}&amp;{% endif %}page={{ page.next_page_number }}">Suivant</a>{% endif %}
+    </nav>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

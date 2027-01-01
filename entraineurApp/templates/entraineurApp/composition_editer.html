@@ -9,248 +9,220 @@
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/entraineurs.css' %}">
 <style>
-  .tactic-wrap { max-width: 1320px; margin: 0 auto; padding: 34px 18px 56px; }
+  /* ===== Tableau tactique : éditeur de composition ===== */
+  .tactic-wrap { --vert: #064326; --vert-2: #0b6b3a; --lime: #d4ff3a; --fond: #f3f7f1; --trait: rgba(6, 67, 38, .14);
+    max-width: 1380px; margin: 0 auto; padding: 30px 18px 56px; color: #10231a; }
   .tactic-wrap .btn-outline {
-    background: #f3f7f1; color: #064326; border: 1.5px solid rgba(6, 67, 38, .22);
+    background: #fff; color: var(--vert); border: 1.5px solid rgba(6, 67, 38, .2);
     border-radius: 10px; padding: 8px 14px; font-weight: 700; font-size: .86rem;
-    text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer;
     transition: background .15s, border-color .15s, transform .12s;
   }
-  .tactic-wrap .btn-outline:hover { background: #e6f0e4; border-color: #064326; transform: translateY(-1px); }
+  .tactic-wrap .btn-outline:hover { background: #eef5ec; border-color: var(--vert); }
+  .tactic-wrap .btn-outline:disabled { opacity: .4; cursor: default; }
   .tactic-wrap .btn-primary {
-    background: #064326; color: #d4ff3a; border: 0; border-radius: 12px;
-    padding: 11px 16px; font-weight: 800; font-size: .95rem; letter-spacing: .02em;
-    box-shadow: 0 6px 16px rgba(6, 67, 38, .22);
-    transition: background .15s, transform .12s;
+    background: var(--vert); color: var(--lime); border: 0; border-radius: 12px;
+    padding: 12px 16px; font-weight: 800; font-size: .98rem; letter-spacing: .02em; cursor: pointer;
+    box-shadow: 0 8px 18px rgba(6, 67, 38, .24); transition: background .15s, transform .12s;
   }
-  .tactic-wrap .btn-primary:hover { background: #0b6b3a; transform: translateY(-1px); }
-  .tactic-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 20px; }
-  .tactic-eyebrow { margin: 0; font-size: .8rem; font-weight: 800; letter-spacing: .09em; text-transform: uppercase; color: #0b6b3a; }
-  .tactic-h1 { margin: 2px 0 0; font-family: 'Barlow Condensed', sans-serif; font-size: 2.1rem; font-weight: 900; color: #064326; }
+  .tactic-wrap .btn-primary:hover { background: var(--vert-2); transform: translateY(-1px); }
+  .tactic-wrap .btn-primary.is-bloque { background: #8aa595; color: #eef6f0; box-shadow: none; cursor: not-allowed; transform: none; }
+  .tactic-wrap :focus-visible { outline: 3px solid var(--vert-2); outline-offset: 2px; }
+
+  /* En-tête */
+  .tactic-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px; margin-bottom: 18px; }
+  .fil-ariane { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 6px; padding: 0; list-style: none; font-size: .8rem; color: #4b5563; }
+  .fil-ariane li + li::before { content: "›"; margin-right: 6px; color: #9ca3af; }
+  .fil-ariane a { color: var(--vert-2); font-weight: 700; text-decoration: none; }
+  .fil-ariane a:hover { text-decoration: underline; }
+  .tactic-eyebrow { margin: 0; font-size: .78rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--vert-2); }
+  .tactic-h1 { margin: 2px 0 0; font-family: 'Barlow Condensed', sans-serif; font-size: 2.3rem; font-weight: 900; line-height: 1; color: var(--vert); }
   .tactic-top-right { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-  .autosave-pill {
-    font-size: .8rem; font-weight: 700; color: #064326; background: #f3f7f1;
-    border: 1px solid rgba(6, 67, 38, .15); border-radius: 999px; padding: 6px 12px;
-  }
+  .autosave-pill { display: inline-flex; align-items: center; gap: 7px; font-size: .8rem; font-weight: 700; color: var(--vert); background: #fff; border: 1px solid var(--trait); border-radius: 999px; padding: 6px 12px; }
+  .autosave-pill::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #22c55e; }
+  .autosave-pill.is-modifie::before { background: #f59e0b; }
 
-  .tactic-layout { display: grid; grid-template-columns: 1.35fr 1fr; gap: 22px; align-items: start; }
-  @media (max-width: 980px) { .tactic-layout { grid-template-columns: 1fr; } }
+  .tactic-layout { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(330px, 1fr); gap: 22px; align-items: start; }
+  @media (max-width: 1020px) { .tactic-layout { grid-template-columns: minmax(0, 1fr); } }
+  .t-card { background: #fff; border: 1px solid var(--trait); border-radius: 22px; padding: 16px; box-shadow: 0 10px 28px rgba(6, 67, 38, .07); }
 
-  /* Terrain YALLA */
-  .pitch-card {
-    background: #fff; border: 1px solid rgba(6, 67, 38, .12); border-radius: 20px;
-    padding: 16px; box-shadow: 0 8px 24px rgba(6, 67, 38, .07);
-  }
-  .pitch-counters {
-    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
-    margin-bottom: 12px;
-  }
-  .counter-pill {
-    background: #f3f7f1; color: #064326; border: 1px solid rgba(6, 67, 38, .16);
-    padding: 5px 12px; border-radius: 999px; font-weight: 800; font-size: .85rem;
-  }
-  .counter-pill.is-ok { background: #064326; color: #d4ff3a; border-color: #064326; }
+  /* Barre d'outils au-dessus du terrain */
+  .pitch-tools { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; }
+  .formation-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .formation-chip { padding: 6px 12px; border: 1.5px solid var(--trait); border-radius: 999px; background: var(--fond); font: inherit; font-size: .84rem; font-weight: 800; color: var(--vert); cursor: pointer; transition: all .15s; }
+  .formation-chip:hover { border-color: var(--vert-2); }
+  .formation-chip[aria-pressed="true"] { background: var(--vert); border-color: var(--vert); color: var(--lime); }
+  .tool-btns { display: flex; gap: 6px; }
+  .tool-btn { display: grid; place-items: center; min-width: 36px; height: 36px; padding: 0 10px; border: 1.5px solid var(--trait); border-radius: 10px; background: #fff; font: inherit; font-size: .82rem; font-weight: 800; color: var(--vert); cursor: pointer; }
+  .tool-btn:hover:not(:disabled) { border-color: var(--vert-2); background: #eef5ec; }
+  .tool-btn:disabled { opacity: .35; cursor: default; }
+  .tool-btn[aria-pressed="true"] { background: var(--vert); color: var(--lime); border-color: var(--vert); }
 
-  .pitch-stage {
-    perspective: 1150px;
-    padding: 8px 6px 18px;
-    background: radial-gradient(circle at 50% 25%, rgba(212, 255, 58, .12), rgba(6, 67, 38, .04) 70%);
-    border-radius: 18px;
-  }
+  .compteurs { display: flex; flex-wrap: wrap; gap: 14px; margin-bottom: 10px; }
+  .compteur { flex: 1 1 160px; display: grid; gap: 5px; font-size: .8rem; font-weight: 800; color: var(--vert); }
+  .compteur span { display: flex; justify-content: space-between; }
+  .compteur i { display: block; height: 7px; border-radius: 4px; background: var(--fond); overflow: hidden; }
+  .compteur i::after { content: ""; display: block; height: 100%; width: var(--part, 0%); border-radius: 4px; background: #f59e0b; transition: width .3s; }
+  .compteur.is-ok i::after { background: #16a34a; }
+  .aide-geste { margin: 0 0 8px; font-size: .8rem; color: #4b5563; min-height: 1.2em; }
+  .aide-geste.is-mode { color: #92400e; font-weight: 700; }
+
+  /* Terrain */
+  .pitch-stage { perspective: 1150px; padding: 8px 6px 20px; border-radius: 18px; background: radial-gradient(circle at 50% 25%, rgba(212, 255, 58, .14), rgba(6, 67, 38, .03) 70%); }
   .yalla-pitch {
-    position: relative; width: 100%; aspect-ratio: 3 / 4; min-height: 560px;
-    border-radius: 18px; overflow: visible;
-    transform-style: preserve-3d;
-    transform: rotateX(20deg);
-    transform-origin: 50% 60%;
+    position: relative; width: 100%; aspect-ratio: 3 / 4; min-height: 560px; border-radius: 18px; overflow: visible;
+    transform-style: preserve-3d; transform: rotateX(20deg); transform-origin: 50% 60%;
     transition: transform .45s cubic-bezier(.22, 1, .36, 1), box-shadow .45s ease;
     background:
-      radial-gradient(circle at 50% 45%, rgba(212, 255, 58, .14) 0%, transparent 62%),
-      repeating-linear-gradient(0deg, #0b6b3a 0px, #0b6b3a 48px, #08572f 48px, #08572f 96px);
+      radial-gradient(circle at 50% 45%, rgba(212, 255, 58, .12) 0%, transparent 62%),
+      repeating-linear-gradient(0deg, #0e7a42 0px, #0e7a42 48px, #0b6b3a 48px, #0b6b3a 96px);
     border: 3px solid rgba(255, 255, 255, .92);
-    box-shadow: 0 28px 46px -14px rgba(6, 67, 38, .48), 0 10px 0 #05351e, inset 0 0 38px rgba(0, 0, 0, .24);
+    box-shadow: 0 28px 46px -14px rgba(6, 67, 38, .48), 0 10px 0 #05351e, inset 0 0 38px rgba(0, 0, 0, .22);
   }
-  .yalla-pitch.is-flat {
-    transform: rotateX(0deg);
-    box-shadow: 0 12px 26px rgba(6, 67, 38, .22), inset 0 0 36px rgba(0, 0, 0, .2);
-  }
-  .yalla-pitch .pitch-slot {
-    transform-origin: 50% 90%;
-    transform: translate3d(-50%, -75%, 24px) rotateX(-16deg);
-  }
-  .yalla-pitch.is-flat .pitch-slot {
-    transform: translate(-50%, -50%) rotateX(0deg);
-  }
-  .pitch-line-mid { position: absolute; top: 50%; left: 0; right: 0; height: 2px; background: rgba(255,255,255,.52); }
-  .pitch-circle { position: absolute; top: 50%; left: 50%; width: 112px; height: 112px; transform: translate(-50%, -50%); border-radius: 50%; border: 2px solid rgba(255,255,255,.52); }
-  .pitch-box-top { position: absolute; top: 0; left: 50%; width: 52%; height: 15%; transform: translateX(-50%); border: 2px solid rgba(255,255,255,.52); border-top: 0; }
-  .pitch-box-bot { position: absolute; bottom: 0; left: 50%; width: 52%; height: 15%; transform: translateX(-50%); border: 2px solid rgba(255,255,255,.52); border-bottom: 0; }
+  .yalla-pitch.is-flat { transform: rotateX(0deg); box-shadow: 0 12px 26px rgba(6, 67, 38, .22), inset 0 0 36px rgba(0, 0, 0, .2); }
+  .pitch-line-mid { position: absolute; top: 50%; left: 0; right: 0; height: 2px; background: rgba(255, 255, 255, .55); }
+  .pitch-circle { position: absolute; top: 50%; left: 50%; width: 112px; height: 112px; transform: translate(-50%, -50%); border-radius: 50%; border: 2px solid rgba(255, 255, 255, .55); }
+  .pitch-box-top, .pitch-box-bot { position: absolute; left: 50%; width: 52%; height: 15%; transform: translateX(-50%); border: 2px solid rgba(255, 255, 255, .55); }
+  .pitch-box-top { top: 0; border-top: 0; }
+  .pitch-box-bot { bottom: 0; border-bottom: 0; }
+  .pitch-six-top, .pitch-six-bot { position: absolute; left: 50%; width: 24%; height: 6%; transform: translateX(-50%); border: 2px solid rgba(255, 255, 255, .55); }
+  .pitch-six-top { top: 0; border-top: 0; }
+  .pitch-six-bot { bottom: 0; border-bottom: 0; }
 
-  @keyframes slotPop {
-    0% { opacity: .4; }
-    100% { opacity: 1; }
-  }
+  /* Un poste sur le terrain : un maillot */
   .pitch-slot {
-    position: absolute; transform: translate(-50%, -50%);
-    width: 92px; min-height: 102px; border-radius: 14px;
-    border: 2px dashed rgba(212, 255, 58, .7);
-    background: rgba(6, 67, 38, .48); backdrop-filter: blur(4px);
-    color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center;
-    padding: 5px 4px; cursor: pointer; text-align: center; user-select: none;
-    transition: left .35s cubic-bezier(.22,1,.36,1), top .35s cubic-bezier(.22,1,.36,1), transform .2s ease, box-shadow .18s ease;
+    position: absolute; transform: translate(-50%, -50%); width: 86px; min-height: 92px;
+    display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 2px;
+    color: #fff; text-align: center; user-select: none; cursor: pointer; touch-action: none;
+    transition: left .35s cubic-bezier(.22,1,.36,1), top .35s cubic-bezier(.22,1,.36,1), transform .2s ease, filter .15s;
   }
-  .pitch-slot:hover { filter: brightness(1.08); }
-  .pitch-slot.is-over { border-color: #d4ff3a; background: rgba(212, 255, 58, .28); }
-  .pitch-slot.is-filled {
-    border: 1.5px solid #d4ff3a;
-    background: linear-gradient(165deg, #064326 0%, #0b6b3a 100%);
-    box-shadow: 0 12px 22px rgba(0, 0, 0, .42), inset 0 1px 0 rgba(255, 255, 255, .22);
-    border-radius: 14px;
-    padding: 6px 5px;
-    animation: slotPop .25s ease-out;
-  }
-  .fut-top {
-    width: 100%; display: flex; justify-content: space-between; align-items: center;
-    font-family: 'Barlow Condensed', sans-serif; font-weight: 800; font-size: .78rem;
-    color: #d4ff3a; letter-spacing: .04em; padding: 0 3px;
-  }
-  .fut-avatar {
-    width: 38px; height: 38px; border-radius: 50%; margin: 4px 0;
-    background: rgba(255, 255, 255, .14); border: 2px solid #d4ff3a;
-    color: #fff; font-family: 'Barlow Condensed', sans-serif; font-weight: 900; font-size: .95rem;
-    display: flex; align-items: center; justify-content: center; overflow: hidden;
-  }
-  .fut-avatar img { width: 100%; height: 100%; object-fit: cover; }
-  .fut-name {
-    font-family: 'Barlow Condensed', sans-serif; font-size: .85rem; font-weight: 800;
-    letter-spacing: .03em; color: #fff; max-width: 80px; overflow: hidden;
-    text-overflow: ellipsis; white-space: nowrap;
-  }
-  .slot-pos { font-family: 'Barlow Condensed', sans-serif; font-weight: 800; font-size: .78rem; letter-spacing: .06em; color: #d4ff3a; }
-  .slot-num {
-    width: 30px; height: 30px; border-radius: 50%; background: #d4ff3a; color: #064326;
-    font-family: 'Barlow Condensed', sans-serif; font-weight: 900; font-size: 1rem;
-    display: flex; align-items: center; justify-content: center; margin: 3px 0;
-  }
-  .slot-name { font-size: .74rem; font-weight: 700; line-height: 1.1; max-width: 78px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .slot-clear {
-    position: absolute; top: -7px; right: -7px; width: 20px; height: 20px; border-radius: 50%;
-    border: 0; background: #ef4444; color: #fff; font-weight: 800; font-size: .75rem; cursor: pointer;
-    display: flex; align-items: center; justify-content: center;
-  }
-  .slot-role-badge {
-    position: absolute; top: -8px; left: -6px; min-width: 22px; height: 22px; padding: 0 5px;
-    border-radius: 999px; background: #d4ff3a; color: #064326; font-weight: 900; font-size: .72rem;
-    display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 6px rgba(0,0,0,.3);
-  }
-  .slot-warn-badge {
-    position: absolute; bottom: -7px; right: -6px; width: 20px; height: 20px; border-radius: 50%;
-    background: #f97316; color: #fff; font-weight: 900; font-size: .72rem;
-    display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 6px rgba(0,0,0,.3);
-  }
+  .yalla-pitch .pitch-slot { transform-origin: 50% 90%; transform: translate3d(-50%, -75%, 24px) rotateX(-16deg); }
+  .yalla-pitch.is-flat .pitch-slot { transform: translate(-50%, -50%) rotateX(0deg); }
+  .slot-vide { display: grid; place-items: center; width: 58px; height: 58px; border-radius: 50%; border: 2px dashed rgba(255, 255, 255, .7); background: rgba(6, 67, 38, .35); font-family: 'Barlow Condensed', sans-serif; font-weight: 800; font-size: .95rem; color: #fff; transition: all .15s; }
+  .pitch-slot:hover .slot-vide { border-color: var(--lime); color: var(--lime); }
+  .maillot-wrap { position: relative; width: 62px; height: 58px; filter: drop-shadow(0 8px 8px rgba(0, 0, 0, .35)); transition: transform .15s; }
+  .maillot-wrap svg { width: 100%; height: 100%; display: block; }
+  .maillot-fond { fill: #fff; stroke: var(--vert); stroke-width: 2; stroke-linejoin: round; }
+  .maillot-bande { fill: var(--vert); }
+  .is-gardien .maillot-fond { fill: #facc15; }
+  .is-gardien .maillot-bande { fill: #a16207; }
+  .maillot-num { position: absolute; inset: 14px 0 0; text-align: center; font-family: 'Barlow Condensed', sans-serif; font-weight: 900; font-size: 1.35rem; line-height: 1; color: var(--vert); pointer-events: none; }
+  .pitch-slot:hover .maillot-wrap { transform: translateY(-3px) scale(1.05); }
+  .slot-nom { max-width: 92px; padding: 2px 7px; border-radius: 6px; background: rgba(6, 30, 18, .78); font-family: 'Barlow Condensed', sans-serif; font-size: .86rem; font-weight: 800; letter-spacing: .02em; line-height: 1.15; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .slot-pos { font-family: 'Barlow Condensed', sans-serif; font-size: .74rem; font-weight: 800; letter-spacing: .06em; color: var(--lime); text-shadow: 0 1px 2px rgba(0, 0, 0, .5); }
+  .slot-role-badge { position: absolute; top: -6px; left: -8px; min-width: 22px; height: 22px; padding: 0 5px; border-radius: 6px; background: var(--lime); color: var(--vert); font-weight: 900; font-size: .72rem; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 6px rgba(0,0,0,.3); }
+  .slot-warn-badge { position: absolute; bottom: -2px; right: -8px; width: 20px; height: 20px; border-radius: 50%; background: #f97316; color: #fff; font-weight: 900; font-size: .72rem; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 6px rgba(0,0,0,.3); }
+  .slot-absent-badge { position: absolute; top: -6px; right: -8px; width: 20px; height: 20px; border-radius: 50%; background: #dc2626; color: #fff; font-weight: 900; font-size: .72rem; display: flex; align-items: center; justify-content: center; }
 
-  /* Banc des remplaçants */
-  .bench-box {
-    margin-top: 16px; padding-top: 14px; border-top: 1px solid rgba(6, 67, 38, .12);
-  }
-  .bench-grid {
-    display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 10px; margin-top: 10px;
-  }
-  .bench-slot {
-    position: relative; min-height: 78px; border-radius: 12px;
-    border: 2px dashed rgba(6, 67, 38, .25); background: #f3f7f1;
-    display: flex; flex-direction: column; align-items: center; justify-content: center;
-    padding: 8px 6px; text-align: center; cursor: pointer; transition: border-color .15s, background .15s;
-  }
-  .bench-slot.is-over { border-color: #0b6b3a; background: #e3f3e6; }
-  .bench-slot.is-filled {
-    border: 2px solid #064326; background: #064326; color: #fff;
-  }
-  .bench-move {
-    display: flex; gap: 4px; margin-top: 4px;
-  }
-  .bench-move button {
-    border: 0; background: rgba(255,255,255,.18); color: #d4ff3a; border-radius: 5px;
-    width: 20px; height: 18px; font-size: .7rem; cursor: pointer; font-weight: 800;
-  }
+  /* Pendant un glisser-déposer ou une sélection : les postes deviennent des cibles */
+  .is-cible-active .pitch-slot.is-compatible .slot-vide { border-color: var(--lime); background: rgba(212, 255, 58, .25); color: var(--lime); animation: cible 1.1s ease-in-out infinite alternate; }
+  .is-cible-active .pitch-slot.is-compatible .maillot-wrap { filter: drop-shadow(0 0 6px rgba(212, 255, 58, .9)); }
+  .is-cible-active .pitch-slot.is-incompatible { filter: saturate(.6) brightness(.85); }
+  .pitch-slot.is-over .slot-vide, .pitch-slot.is-over .maillot-wrap { transform: scale(1.15); }
+  .pitch-slot.is-over .slot-vide { border-style: solid; border-color: var(--lime); background: rgba(212, 255, 58, .4); }
+  .pitch-slot.is-source { opacity: .35; }
+  .pitch-slot.is-pose .maillot-wrap { animation: pose .45s ease-out; }
+  @keyframes cible { to { box-shadow: 0 0 0 6px rgba(212, 255, 58, .2); } }
+  @keyframes pose { 0% { transform: scale(1.35); } 100% { transform: scale(1); } }
 
-  /* Panneau droit */
-  .side-card {
-    background: #fff; border: 1px solid rgba(6, 67, 38, .12); border-radius: 20px;
-    padding: 20px; box-shadow: 0 10px 28px rgba(6, 67, 38, .08);
-    position: sticky; top: 84px;
-  }
-  .form-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
-  .f-field { margin-bottom: 10px; }
-  .f-field label { display: block; font-size: .76rem; font-weight: 800; color: #064326; margin-bottom: 4px; text-transform: uppercase; letter-spacing: .04em; }
-  .f-field input, .f-field select, .f-field textarea {
-    width: 100%; padding: 8px 10px; border-radius: 10px; border: 1px solid rgba(6, 67, 38, .2); font: inherit; font-size: .9rem;
-  }
+  /* Le fantôme qui suit le pointeur */
+  .drag-fantome { position: fixed; left: 0; top: 0; z-index: 2000; pointer-events: none; display: flex; align-items: center; gap: 8px; padding: 7px 12px 7px 7px; border-radius: 999px; background: var(--vert, #064326); color: #fff; font-weight: 800; font-size: .86rem; box-shadow: 0 12px 26px rgba(0, 0, 0, .3); }
+  .drag-fantome b { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #d4ff3a; color: #064326; font-size: .85rem; }
+  body.is-glisse { cursor: grabbing; user-select: none; }
 
-  .err-box {
-    display: none; background: #fef2f2; border: 1px solid #fecaca; color: #991b1b;
-    border-radius: 12px; padding: 10px 12px; margin-bottom: 12px; font-size: .86rem;
-  }
+  /* Banc */
+  .bench-box { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--trait); }
+  .bench-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+  .bench-head strong { font-family: 'Barlow Condensed', sans-serif; font-size: 1.2rem; color: var(--vert); }
+  .bench-head small { color: #4b5563; }
+  .bench-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; margin-top: 10px; }
+  .bench-slot { position: relative; min-height: 64px; border-radius: 12px; border: 2px dashed rgba(6, 67, 38, .22); background: var(--fond); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 6px; text-align: center; cursor: pointer; touch-action: none; transition: border-color .15s, background .15s, transform .15s; }
+  .bench-slot.is-filled { border: 2px solid var(--vert); background: #fff; }
+  .bench-slot .banc-num { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 7px; background: var(--vert); color: var(--lime); font-family: 'Barlow Condensed', sans-serif; font-weight: 900; font-size: .95rem; }
+  .bench-slot .banc-nom { max-width: 100%; font-size: .78rem; font-weight: 800; color: var(--vert); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bench-slot .banc-poste { font-size: .68rem; font-weight: 700; color: #6b7280; }
+  .bench-slot .banc-vide { font-size: .74rem; font-weight: 700; color: #6b7280; }
+  .is-cible-active .bench-slot { border-color: var(--vert-2); }
+  .bench-slot.is-over { background: #e3f3e6; border-style: solid; transform: scale(1.04); }
+  .bench-slot .slot-role-badge { top: -8px; left: -6px; }
+
+  /* Panneau de droite */
+  .side-col { display: grid; gap: 16px; position: sticky; top: 84px; }
+  @media (max-width: 1020px) { .side-col { position: static; } }
+  .side-titre { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 0 0 10px; font-family: 'Barlow Condensed', sans-serif; font-size: 1.3rem; font-weight: 900; color: var(--vert); }
+
+  /* Validation : une liste de contrôle */
+  .checklist { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 6px; }
+  .checklist li { display: flex; align-items: center; gap: 9px; font-size: .86rem; font-weight: 600; color: #374151; }
+  .checklist li::before { content: ""; flex: none; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; border: 2px solid #d1d5db; }
+  .checklist li.is-ok { color: var(--vert); }
+  .checklist li.is-ok::before { content: "✓"; border-color: #16a34a; background: #16a34a; color: #fff; font-size: .7rem; font-weight: 900; }
+  .checklist li.is-ko::before { content: "!"; border-color: #f59e0b; background: #fff7e6; color: #b45309; font-size: .72rem; font-weight: 900; }
+  .save-actions { display: grid; gap: 8px; }
+  .save-actions .btn-primary { width: 100%; }
+  .save-row { display: flex; gap: 8px; }
+  .save-row .btn-outline { flex: 1; }
+  .err-box { display: none; background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; border-radius: 12px; padding: 10px 12px; margin-bottom: 12px; font-size: .86rem; }
   .err-box.is-open { display: block; }
-  .err-box ul { margin: 4px 0 0 18px; padding: 0; }
-
-  .save-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
-  .export-bar { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px solid #f3f7f1; }
-
-  .squad-list {
-    display: grid; grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
-    gap: 10px; max-height: 360px; overflow-y: auto; padding-right: 4px; margin-top: 10px;
-  }
-  .squad-card {
-    background: linear-gradient(155deg, #064326 0%, #0b6b3a 100%);
-    color: #fff; border-radius: 12px; padding: 10px 8px; cursor: grab;
-    border: 1.5px solid rgba(212, 255, 58, .55);
-    display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px;
-    transition: transform .14s ease, box-shadow .14s ease, border-color .14s ease;
-    box-shadow: 0 4px 10px rgba(6, 67, 38, .16);
-  }
-  .squad-card:hover { transform: translateY(-2px); border-color: #d4ff3a; box-shadow: 0 8px 18px rgba(6, 67, 38, .24); }
-  .squad-card.is-used {
-    background: #eef4ef; color: #064326; border: 1.5px dashed rgba(6, 67, 38, .25);
-    box-shadow: none; opacity: .45; cursor: not-allowed; pointer-events: none;
-  }
-  .squad-card.is-used .squad-top { color: #0b6b3a; }
-  .squad-card.is-used .squad-avatar { background: #064326; color: #d4ff3a; }
-  .squad-top { width: 100%; display: flex; justify-content: space-between; font-family: 'Barlow Condensed', sans-serif; font-weight: 800; color: #d4ff3a; font-size: .88rem; }
-  .squad-avatar {
-    width: 38px; height: 38px; border-radius: 50%; background: rgba(255,255,255,.15);
-    display: flex; align-items: center; justify-content: center; font-weight: 800; overflow: hidden;
-  }
-  .squad-avatar img { width: 100%; height: 100%; object-fit: cover; }
-
-  /* Joueurs absents */
+  .err-box ul, .warn-box ul { margin: 4px 0 0 18px; padding: 0; }
   .warn-box { display: none; margin-bottom: 12px; padding: 10px 14px; border-radius: 12px; border: 1px solid #f59e0b; background: #fffbeb; color: #78350f; font-size: .85rem; }
   .warn-box.is-open { display: block; }
-  .warn-box ul { margin: 4px 0 0; padding-left: 18px; }
-  .squad-absence { font-size: .72rem; font-weight: 700; color: #b91c1c; line-height: 1.15; }
-  .squad-vide { grid-column: 1 / -1; margin: 0; font-size: .85rem; color: #4b5563; }
+  .valider-manque { display: none; }
 
-  /* Popover menu rôles */
-  .role-popover {
-    position: fixed; z-index: 1400; display: none; min-width: 210px;
-    background: #fff; border: 1px solid rgba(6, 67, 38, .2); border-radius: 14px;
-    padding: 8px; box-shadow: 0 14px 36px rgba(0, 0, 0, .22);
-  }
+  /* Effectif : des lignes groupées par poste */
+  .squad-filtres { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  .squad-filtre { padding: 4px 10px; border: 1.5px solid var(--trait); border-radius: 999px; background: #fff; font: inherit; font-size: .78rem; font-weight: 800; color: var(--vert); cursor: pointer; }
+  .squad-filtre[aria-pressed="true"] { background: var(--vert); border-color: var(--vert); color: var(--lime); }
+  .squad-search { width: 100%; margin-bottom: 8px; padding: 8px 12px; border-radius: 10px; border: 1px solid #d1d5db; font: inherit; font-size: .86rem; }
+  .squad-list { max-height: 430px; overflow-y: auto; margin: 0 -6px; padding: 0 6px; }
+  .squad-groupe { margin: 10px 0 4px; font-size: .72rem; font-weight: 900; letter-spacing: .08em; text-transform: uppercase; color: #6b7280; }
+  .squad-groupe:first-child { margin-top: 0; }
+  .squad-row { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 12px; border: 1.5px solid transparent; cursor: grab; touch-action: pan-y; user-select: none; transition: background .12s, border-color .12s; }
+  .squad-row:hover { background: var(--fond); }
+  .squad-row.is-selection { border-color: #f59e0b; background: #fff7e6; }
+  .squad-row.is-used { cursor: default; }
+  .squad-row.is-used .squad-num { background: var(--fond); color: #6b7280; }
+  .squad-row.is-used .squad-nom { color: #6b7280; }
+  .squad-num { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; background: var(--vert); color: var(--lime); font-family: 'Barlow Condensed', sans-serif; font-weight: 900; font-size: 1rem; overflow: hidden; }
+  .squad-num img { width: 100%; height: 100%; object-fit: cover; }
+  .squad-info { flex: 1; min-width: 0; display: grid; line-height: 1.2; }
+  .squad-nom { font-size: .88rem; font-weight: 800; color: #10231a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .squad-poste { font-size: .74rem; color: #6b7280; }
+  .squad-etat { flex: none; font-size: .7rem; font-weight: 800; padding: 2px 8px; border-radius: 999px; }
+  .squad-etat.is-place { background: #dcfce7; color: #166534; }
+  .squad-etat.is-banc { background: #e0f2fe; color: #075985; }
+  .squad-etat.is-absent { background: #fee2e2; color: #991b1b; }
+  .squad-vide { margin: 0; font-size: .85rem; color: #4b5563; }
+  .squad-list.is-over { outline: 2px dashed #dc2626; outline-offset: 2px; border-radius: 12px; background: #fef2f2; }
+
+  /* Infos de la feuille */
+  .infos summary { cursor: pointer; list-style: none; }
+  .infos summary::-webkit-details-marker { display: none; }
+  .infos summary .side-titre::after { content: "▾"; font-size: 1rem; }
+  .infos[open] summary .side-titre::after { content: "▴"; }
+  .form-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+  .f-field { margin-bottom: 10px; }
+  .f-field label { display: block; font-size: .74rem; font-weight: 800; color: var(--vert); margin-bottom: 4px; text-transform: uppercase; letter-spacing: .04em; }
+  .f-field input, .f-field select, .f-field textarea { width: 100%; padding: 8px 10px; border-radius: 10px; border: 1px solid rgba(6, 67, 38, .2); font: inherit; font-size: .9rem; }
+  .export-bar { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 10px; border-top: 1px solid var(--fond); }
+  .export-bar span { font-size: .8rem; font-weight: 800; color: var(--vert); align-self: center; margin-right: auto; }
+  .export-bar .btn-outline { padding: 6px 10px; font-size: .78rem; }
+
+  /* Menu du joueur (rôle, retirer, banc) */
+  .role-popover { position: fixed; z-index: 1400; display: none; min-width: 220px; background: #fff; border: 1px solid rgba(6, 67, 38, .2); border-radius: 14px; padding: 8px; box-shadow: 0 14px 36px rgba(0, 0, 0, .22); }
   .role-popover.is-open { display: block; }
-  .role-popover-title { font-size: .78rem; font-weight: 800; color: #064326; padding: 4px 8px 6px; border-bottom: 1px solid #f3f7f1; margin-bottom: 4px; }
-  .role-opt {
-    display: flex; align-items: center; justify-content: space-between; width: 100%;
-    border: 0; background: transparent; padding: 7px 9px; border-radius: 8px;
-    font: inherit; font-size: .85rem; font-weight: 600; color: #1f2937; cursor: pointer; text-align: left;
-  }
+  .role-popover-title { font-size: .8rem; font-weight: 800; color: var(--vert, #064326); padding: 4px 8px 6px; border-bottom: 1px solid #f3f7f1; margin-bottom: 4px; }
+  .role-opt { display: flex; align-items: center; justify-content: space-between; width: 100%; border: 0; background: transparent; padding: 7px 9px; border-radius: 8px; font: inherit; font-size: .85rem; font-weight: 600; color: #1f2937; cursor: pointer; text-align: left; }
   .role-opt:hover:not(:disabled) { background: #f3f7f1; color: #064326; }
   .role-opt:disabled { opacity: .4; cursor: not-allowed; }
   .role-opt.is-active { background: #064326; color: #d4ff3a; }
+  .role-sep { height: 1px; margin: 4px 0; background: #f3f7f1; }
+  .role-opt.is-danger { color: #b91c1c; }
 
-  /* Zone d'export hors écran */
-  #export-stage {
-    position: fixed; left: -9999px; top: 0; width: 1080px;
-    background: #f3f7f1; color: #064326; padding: 36px; font-family: system-ui, sans-serif;
+  #export-stage { position: fixed; left: -9999px; top: 0; width: 1080px; background: #f3f7f1; color: #064326; padding: 36px; font-family: system-ui, sans-serif; }
+  @media (prefers-reduced-motion: reduce) {
+    .pitch-slot, .yalla-pitch, .maillot-wrap { transition: none; }
+    .is-cible-active .pitch-slot.is-compatible .slot-vide, .pitch-slot.is-pose .maillot-wrap { animation: none; }
   }
 </style>
 {% endblock %}
@@ -259,142 +231,160 @@
 <div class="tactic-wrap">
   <div class="tactic-top">
     <div>
+      {% if fil_ariane %}
+      <ol class="fil-ariane" aria-label="Vous êtes ici">
+        {% for libelle, url in fil_ariane %}<li><a href="{{ url }}">{{ libelle }}</a></li>{% endfor %}
+        <li aria-current="page">Composition</li>
+      </ol>
+      {% endif %}
       <p class="tactic-eyebrow">Tableau tactique · Feuille de match</p>
       <h1 class="tactic-h1" id="page-title">{% if compo %}{{ compo.nom }}{% else %}NOUVELLE COMPOSITION{% endif %}</h1>
     </div>
     <div class="tactic-top-right">
-      <span class="autosave-pill" id="autosave-status">
+      <span class="autosave-pill" id="autosave-status" aria-live="polite">
         {% if compo %}Enregistré à {{ compo.updated_at|date:"H:i" }}{% else %}Nouveau brouillon{% endif %}
       </span>
-      <a href="{% url 'entraineur:composition_liste' %}" class="btn btn-outline">← Mes compositions</a>
+      <a href="{{ url_retour }}" class="btn btn-outline">← {{ libelle_retour }}</a>
     </div>
   </div>
 
   <div class="tactic-layout">
-    {# ---------- Colonne gauche : Terrain + Banc ---------- #}
-    <div class="pitch-card">
-      <div class="pitch-counters">
-        <div style="display:flex; gap:8px; flex-wrap:wrap;">
-          <span class="counter-pill" id="pill-titulaires">Titulaires 0/11</span>
-          <span class="counter-pill" id="pill-banc">Banc 0/9</span>
+    {# ---------- Colonne gauche : terrain et banc ---------- #}
+    <div class="t-card" id="zone-terrain">
+      <div class="pitch-tools">
+        <div class="formation-chips" role="group" aria-label="Dispositif">
+          {% for code, label in dispositifs %}<button type="button" class="formation-chip" data-dispositif="{{ code }}" title="{{ label }}" aria-pressed="false">{{ code }}</button>{% endfor %}
         </div>
-        <div style="display:flex; align-items:center; gap:8px;">
-          <span style="font-size:.8rem; color:#4b5563;">Cliquez sur un joueur placé pour son rôle</span>
-          <button type="button" id="btn-toggle-3d" class="btn btn-outline" style="padding:5px 10px; font-size:.78rem;">Vue 3D : ON</button>
+        <div class="tool-btns">
+          <button type="button" class="tool-btn" id="btn-annuler" title="Annuler (Ctrl+Z)" aria-label="Annuler" disabled>↶</button>
+          <button type="button" class="tool-btn" id="btn-retablir" title="Rétablir (Ctrl+Y)" aria-label="Rétablir" disabled>↷</button>
+          <button type="button" class="tool-btn" id="btn-vider" title="Vider le terrain et le banc">Vider</button>
+          <button type="button" class="tool-btn" id="btn-toggle-3d" aria-pressed="true" title="Vue en perspective">3D</button>
         </div>
       </div>
 
+      <div class="compteurs">
+        <div class="compteur" id="pill-titulaires"><span><b>Titulaires</b><em>0/11</em></span><i></i></div>
+        <div class="compteur" id="pill-banc"><span><b>Banc</b><em>0/9</em></span><i></i></div>
+      </div>
+      <p class="aide-geste" id="aide-geste" aria-live="polite">Glissez un joueur de l'effectif sur un poste. Glissez un joueur placé sur un autre pour les échanger. Cliquez sur un joueur placé pour son rôle.</p>
+
       <div class="pitch-stage">
         <div class="yalla-pitch" id="yalla-pitch">
-          <div class="pitch-box-top"></div>
+          <div class="pitch-box-top"></div><div class="pitch-six-top"></div>
           <div class="pitch-line-mid"></div>
           <div class="pitch-circle"></div>
-          <div class="pitch-box-bot"></div>
+          <div class="pitch-box-bot"></div><div class="pitch-six-bot"></div>
         </div>
       </div>
 
       <div class="bench-box">
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <strong style="font-family:'Barlow Condensed', sans-serif; font-size:1.2rem; color:#064326;">BANC DES REMPLAÇANTS (7 à 9)</strong>
-          <small style="color:#4b5563;">Glisser depuis l'effectif ou réordonner</small>
+        <div class="bench-head">
+          <strong>BANC DES REMPLAÇANTS (7 à 9)</strong>
+          <small>Glissez pour remplir ou réordonner</small>
         </div>
         <div class="bench-grid" id="bench-grid"></div>
       </div>
     </div>
 
-    {# ---------- Colonne droite : Métadonnées, Sauvegarde, Export, Effectif ---------- #}
-    <div class="side-card">
-      <div class="err-box" id="err-box">
-        <strong>Impossible d'enregistrer :</strong>
-        <ul id="err-list"></ul>
-      </div>
-      <div class="warn-box" id="warn-box" role="status">
-        <strong>Joueurs non disponibles :</strong>
-        <ul id="warn-list"></ul>
-        Vous pouvez garder un brouillon, mais pas valider.
+    {# ---------- Colonne droite : validation, effectif, informations ---------- #}
+    <div class="side-col">
+      <div class="t-card">
+        <h2 class="side-titre">Feuille de match</h2>
+        <div class="err-box" id="err-box" role="alert">
+          <strong>Impossible d'enregistrer :</strong>
+          <ul id="err-list"></ul>
+        </div>
+        <div class="warn-box" id="warn-box" role="status">
+          <strong>Joueurs non disponibles :</strong>
+          <ul id="warn-list"></ul>
+          Vous pouvez garder un brouillon, mais pas valider.
+        </div>
+        <ul class="checklist" id="checklist" aria-live="polite"></ul>
+        <div class="save-actions">
+          <button type="button" id="btn-primary-save" class="btn btn-primary" aria-describedby="checklist">Valider la composition</button>
+          <ul class="valider-manque" id="valider-manque"></ul>
+          <div class="save-row">
+            <button type="button" id="btn-draft-save" class="btn btn-outline">Enregistrer le brouillon</button>
+            <a href="{{ url_retour }}" class="btn btn-outline">← Retour</a>
+          </div>
+        </div>
       </div>
 
-      <div class="form-grid-2">
-        <div class="f-field">
-          <label for="f-nom">Nom</label>
-          <input type="text" id="f-nom" value="{{ compo.nom|default:'Feuille de match' }}">
+      <div class="t-card">
+        <h2 class="side-titre">Effectif <small style="font-family:inherit; font-size:.8rem; color:#6b7280;" id="squad-compte"></small></h2>
+        <input type="search" id="squad-search" class="squad-search" placeholder="Chercher un joueur…" aria-label="Chercher un joueur">
+        <div class="squad-filtres" role="group" aria-label="Filtrer l'effectif">
+          <button type="button" class="squad-filtre" data-filtre="" aria-pressed="true">Tous</button>
+          <button type="button" class="squad-filtre" data-filtre="GB" aria-pressed="false">Gardiens</button>
+          <button type="button" class="squad-filtre" data-filtre="DEF" aria-pressed="false">Défenseurs</button>
+          <button type="button" class="squad-filtre" data-filtre="MIL" aria-pressed="false">Milieux</button>
+          <button type="button" class="squad-filtre" data-filtre="ATT" aria-pressed="false">Attaquants</button>
+          <button type="button" class="squad-filtre" data-filtre="libres" aria-pressed="false">Non placés</button>
+        </div>
+        <div class="squad-list" id="squad-list" aria-label="Effectif : glisser un joueur ici le retire de la feuille"></div>
+        <p class="aide-geste" style="margin:8px 0 0;">Double-clic sur un joueur : il va au premier poste libre de sa ligne.</p>
+      </div>
+
+      <details class="t-card infos" {% if not compo %}open{% endif %}>
+        <summary><h2 class="side-titre">Informations</h2></summary>
+        <div class="form-grid-2">
+          <div class="f-field">
+            <label for="f-nom">Nom</label>
+            <input type="text" id="f-nom" value="{{ compo.nom|default:'Feuille de match' }}">
+          </div>
+          <div class="f-field">
+            <label for="f-dispositif">Dispositif</label>
+            <select id="f-dispositif">
+              {% for code, label in dispositifs %}
+              <option value="{{ code }}" {% if compo and compo.dispositif == code %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+        <div class="form-grid-2">
+          <div class="f-field">
+            <label for="f-equipe">Équipe</label>
+            <select id="f-equipe" {% if not est_direction or compo %}disabled{% endif %}>
+              {% for eq in equipes %}
+              <option value="{{ eq.pk }}" {% if equipe_active and equipe_active.pk == eq.pk %}selected{% endif %}>{{ eq.nom }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="f-field">
+            <label for="f-match">Match (optionnel)</label>
+            <select id="f-match">
+              <option value="">Aucun match lié</option>
+              {% for m in matchs %}
+              <option value="{{ m.pk }}" {% if compo and compo.match_id == m.pk %}selected{% endif %}>
+                {{ m.equipe_domicile.nom }} vs {{ m.equipe_exterieur.nom }} ({{ m.date_heure|date:"d/m" }})
+              </option>
+              {% endfor %}
+            </select>
+          </div>
         </div>
         <div class="f-field">
-          <label for="f-dispositif">Dispositif</label>
-          <select id="f-dispositif">
-            {% for code, label in dispositifs %}
-            <option value="{{ code }}" {% if compo and compo.dispositif == code %}selected{% endif %}>{{ label }}</option>
-            {% endfor %}
-          </select>
+          <label for="f-consignes">Consignes tactiques</label>
+          <textarea id="f-consignes" rows="3" placeholder="Pressing haut, relance courte...">{{ compo.consignes|default:'' }}</textarea>
         </div>
-      </div>
-
-      <div class="form-grid-2">
-        <div class="f-field">
-          <label for="f-equipe">Équipe</label>
-          <select id="f-equipe" {% if not est_direction or compo %}disabled{% endif %}>
-            {% for eq in equipes %}
-            <option value="{{ eq.pk }}" {% if equipe_active and equipe_active.pk == eq.pk %}selected{% endif %}>{{ eq.nom }}</option>
-            {% endfor %}
-          </select>
+        <div class="export-bar">
+          <span>Exporter :</span>
+          <button type="button" class="btn btn-outline js-export" data-fmt="png-social">PNG 1080×1350</button>
+          <button type="button" class="btn btn-outline js-export" data-fmt="png-a4">PNG A4</button>
+          <button type="button" class="btn btn-outline js-export" data-fmt="pdf-a4">PDF A4</button>
         </div>
-        <div class="f-field">
-          <label for="f-match">Match (optionnel)</label>
-          <select id="f-match">
-            <option value="">Aucun match lié</option>
-            {% for m in matchs %}
-            <option value="{{ m.pk }}" {% if compo and compo.match_id == m.pk %}selected{% endif %}>
-              {{ m.equipe_domicile.nom }} vs {{ m.equipe_exterieur.nom }} ({{ m.date_heure|date:"d/m" }})
-            </option>
-            {% endfor %}
-          </select>
-        </div>
-      </div>
-
-      <div class="f-field">
-        <label for="f-consignes">Consignes tactiques</label>
-        <textarea id="f-consignes" rows="2" placeholder="Pressing haut, relance courte...">{{ compo.consignes|default:'' }}</textarea>
-      </div>
-
-      <div class="save-actions">
-        <button type="button" id="btn-primary-save" class="btn btn-primary" style="width:100%;">
-          Enregistrer le brouillon
-        </button>
-        <div style="display:flex; gap:8px;">
-          <button type="button" id="btn-draft-save" class="btn btn-outline" style="flex:1;">
-            Sauvegarder en brouillon
-          </button>
-          <a href="{% url 'entraineur:composition_liste' %}" class="btn btn-outline">
-            ← Retour
-          </a>
-        </div>
-      </div>
-
-      <div class="export-bar">
-        <span style="font-size:.8rem; font-weight:800; color:#064326; align-self:center; margin-right:auto;">Exporter :</span>
-        <button type="button" class="btn btn-outline js-export" data-fmt="png-social">PNG 1080×1350</button>
-        <button type="button" class="btn btn-outline js-export" data-fmt="png-a4">PNG A4</button>
-        <button type="button" class="btn btn-outline js-export" data-fmt="pdf-a4">PDF A4</button>
-      </div>
-
-      <div style="margin-top:16px; padding-top:12px; border-top:1px solid #f3f7f1;">
-        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-          <strong style="font-family:'Barlow Condensed', sans-serif; font-size:1.2rem; color:#064326;">EFFECTIF</strong>
-          <input type="search" id="squad-search" placeholder="Filtrer un joueur..." style="padding:5px 10px; border-radius:8px; border:1px solid #d1d5db; font-size:.82rem; width:150px;">
-        </div>
-        <div class="squad-list" id="squad-list"></div>
-      </div>
+      </details>
     </div>
   </div>
 </div>
 
-{# ---------- Popover Rôles ---------- #}
-<div class="role-popover" id="role-popover">
+{# ---------- Menu d'un joueur placé ---------- #}
+<div class="role-popover" id="role-popover" role="menu">
   <div class="role-popover-title" id="role-popover-title">Rôle du joueur</div>
   <div id="role-popover-options"></div>
 </div>
 
-{# ---------- Stage Export PNG / PDF ---------- #}
+{# ---------- Zone d'export PNG / PDF (hors écran) ---------- #}
 <div id="export-stage"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
@@ -408,6 +398,7 @@
   const MATCH_INFO = {{ match_info_json|safe }};
   const CSRF = "{{ csrf_token }}";
   const BENCH_SIZE = 9;
+  const FAMILLES = [["GB", "Gardiens"], ["DEF", "Défenseurs"], ["MIL", "Milieux"], ["ATT", "Attaquants"]];
 
   const ROLE_BADGES = {
     "CAPITAINE": "©",
@@ -425,333 +416,534 @@
   // Etat : { poste_code: { joueur_id, role } } et banc : [ { joueur_id, role }, ... ]
   const starters = {};
   const bench = [];
-  SLOTS_INIT.forEach(s => {
-    if (s.est_titulaire) {
-      starters[s.poste_code] = { joueur_id: s.joueur_id, role: s.role || "" };
-    } else {
-      bench.push({ joueur_id: s.joueur_id, role: s.role || "" });
-    }
-  });
+  SLOTS_INIT.filter(s => s.est_titulaire).forEach(s => { starters[s.poste_code] = { joueur_id: s.joueur_id, role: s.role || "" }; });
+  SLOTS_INIT.filter(s => !s.est_titulaire).sort((a, b) => (a.ordre_banc || 0) - (b.ordre_banc || 0))
+    .forEach(s => bench.push({ joueur_id: s.joueur_id, role: s.role || "" }));
 
-  const pitchEl = document.getElementById("yalla-pitch");
-  const benchEl = document.getElementById("bench-grid");
-  const squadEl = document.getElementById("squad-list");
-  const dispEl = document.getElementById("f-dispositif");
-  const nomEl = document.getElementById("f-nom");
-  const eqEl = document.getElementById("f-equipe");
-  const matchEl = document.getElementById("f-match");
-  const consEl = document.getElementById("f-consignes");
-  const pillTit = document.getElementById("pill-titulaires");
-  const pillBanc = document.getElementById("pill-banc");
-  const btnPrimary = document.getElementById("btn-primary-save");
-  const btnDraft = document.getElementById("btn-draft-save");
-  const autosaveEl = document.getElementById("autosave-status");
-  const errBox = document.getElementById("err-box");
-  const errList = document.getElementById("err-list");
-  const warnBox = document.getElementById("warn-box");
-  const warnList = document.getElementById("warn-list");
-  const popover = document.getElementById("role-popover");
-  const popTitle = document.getElementById("role-popover-title");
-  const popOpts = document.getElementById("role-popover-options");
-  const searchEl = document.getElementById("squad-search");
+  const $ = id => document.getElementById(id);
+  const pitchEl = $("yalla-pitch"), benchEl = $("bench-grid"), squadEl = $("squad-list"), zoneTerrain = $("zone-terrain");
+  const dispEl = $("f-dispositif"), nomEl = $("f-nom"), eqEl = $("f-equipe"), matchEl = $("f-match"), consEl = $("f-consignes");
+  const pillTit = $("pill-titulaires"), pillBanc = $("pill-banc"), aideEl = $("aide-geste"), checklistEl = $("checklist");
+  const btnPrimary = $("btn-primary-save"), btnDraft = $("btn-draft-save"), autosaveEl = $("autosave-status");
+  const errBox = $("err-box"), errList = $("err-list"), warnBox = $("warn-box"), warnList = $("warn-list");
+  const popover = $("role-popover"), popTitle = $("role-popover-title"), popOpts = $("role-popover-options");
+  const searchEl = $("squad-search"), btnUndo = $("btn-annuler"), btnRedo = $("btn-retablir");
+  const AIDE = aideEl.textContent;
+
+  // Les noms viennent de la base : on les échappe toujours avant de les mettre dans du HTML
+  const esc = t => String(t ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
   let dirty = false;
-  function markDirty() { dirty = true; }
-  [nomEl, dispEl, eqEl, matchEl, consEl].forEach(el => el && el.addEventListener("input", markDirty));
+  function markDirty() { dirty = true; autosaveEl.classList.add("is-modifie"); }
+  [nomEl, eqEl, matchEl, consEl].forEach(el => el && el.addEventListener("input", markDirty));
 
-  function findJoueur(id) {
-    return JOUEURS.find(j => String(j.id) === String(id));
+  function aide(texte, mode = false) {
+    aideEl.textContent = texte || AIDE;
+    aideEl.classList.toggle("is-mode", mode);
   }
 
+  /* ---------- Annuler / rétablir ---------- */
+  const histoire = [], futur = [];
+  const photo = () => JSON.stringify({ s: starters, b: bench, d: dispEl.value });
+  function restaurer(p) {
+    const o = JSON.parse(p);
+    Object.keys(starters).forEach(k => delete starters[k]);
+    Object.assign(starters, o.s);
+    bench.splice(0, bench.length, ...o.b);
+    dispEl.value = o.d;
+  }
+  function changer(fn) {                    // toute modification passe par ici : elle peut être annulée
+    histoire.push(photo());
+    if (histoire.length > 80) histoire.shift();
+    futur.length = 0;
+    fn();
+    markDirty();
+    render();
+  }
+  function annuler() { if (!histoire.length) return; futur.push(photo()); restaurer(histoire.pop()); markDirty(); render(); aide("Action annulée."); }
+  function retablir() { if (!futur.length) return; histoire.push(photo()); restaurer(futur.pop()); markDirty(); render(); aide("Action rétablie."); }
+  btnUndo.addEventListener("click", annuler);
+  btnRedo.addEventListener("click", retablir);
+  document.addEventListener("keydown", e => {
+    if (e.target.closest("input, textarea, select")) return;
+    const k = e.key.toLowerCase();
+    if ((e.ctrlKey || e.metaKey) && k === "z" && !e.shiftKey) { e.preventDefault(); annuler(); }
+    else if ((e.ctrlKey || e.metaKey) && (k === "y" || (k === "z" && e.shiftKey))) { e.preventDefault(); retablir(); }
+    else if (e.key === "Escape") { annulerSelection(); popover.classList.remove("is-open"); }
+  });
+
+  function findJoueur(id) { return JOUEURS.find(j => String(j.id) === String(id)); }
   // Raison de l'absence ("" si le joueur est disponible). La suspension compte si un match est choisi.
-  function absenceDe(j) {
-    return j.absence || (matchEl.value ? j.suspension : "");
-  }
-
-  // Remplit une liste avec du texte simple (jamais du HTML)
+  function absenceDe(j) { return j.absence || (matchEl.value ? j.suspension : ""); }
   function remplirListe(liste, textes) {
-    liste.replaceChildren(...textes.map(t => {
-      const li = document.createElement("li");
-      li.textContent = t;
-      return li;
-    }));
+    liste.replaceChildren(...textes.map(t => { const li = document.createElement("li"); li.textContent = t; return li; }));
   }
-
+  function formationActive() { return FORMATIONS[dispEl.value] || FORMATIONS["4-3-3"]; }
   function removeJoueurEverywhere(joueurId) {
-    for (const [k, v] of Object.entries(starters)) {
-      if (String(v.joueur_id) === String(joueurId)) delete starters[k];
-    }
+    for (const [k, v] of Object.entries(starters)) if (String(v.joueur_id) === String(joueurId)) delete starters[k];
     const idx = bench.findIndex(b => String(b.joueur_id) === String(joueurId));
     if (idx !== -1) bench.splice(idx, 1);
   }
-
   function usedIds() {
     const ids = new Set();
     Object.values(starters).forEach(v => ids.add(String(v.joueur_id)));
     bench.forEach(b => ids.add(String(b.joueur_id)));
     return ids;
   }
+  function placeDe(id) {
+    if (Object.values(starters).some(v => String(v.joueur_id) === String(id))) return "titulaire";
+    return bench.some(b => String(b.joueur_id) === String(id)) ? "banc" : "";
+  }
+  const sansCapitanat = r => (r === "CAPITAINE" || r === "VICE_CAPITAINE") ? "" : (r || "");
 
-  function canValidate() {
-    const layout = (FORMATIONS[dispEl.value] || FORMATIONS["4-3-3"]).slots;
-    const validCodes = new Set(layout.map(s => s.poste_code));
-    const activeStarters = Object.entries(starters).filter(([code]) => validCodes.has(code));
-    const hasCap = activeStarters.some(([, v]) => v.role === "CAPITAINE");
-    const hasGb = Boolean(starters["GB"]);
-    return activeStarters.length === 11 && hasGb && hasCap;
+  // Ce qui manque pour pouvoir valider (mêmes règles que le serveur)
+  function manquesPourValider() {
+    const validCodes = new Set(formationActive().slots.map(s => s.poste_code));
+    const actifs = Object.entries(starters).filter(([code]) => validCodes.has(code));
+    const manques = [];
+    if (actifs.length !== 11) manques.push(`Placer 11 titulaires (actuellement ${actifs.length}/11).`);
+    if (!starters["GB"]) manques.push("Placer un gardien au poste GB.");
+    if (!actifs.some(([, v]) => v.role === "CAPITAINE")) manques.push("Désigner un capitaine (cliquez sur un titulaire).");
+    JOUEURS.filter(j => usedIds().has(String(j.id)) && absenceDe(j))
+      .forEach(j => manques.push(`${j.nom} n'est pas disponible : ${absenceDe(j)}.`));
+    return manques;
+  }
+  function canValidate() { return !manquesPourValider().length; }
+
+  /* ---------- Changer de dispositif sans perdre les joueurs ---------- */
+  function changerDispositif(code) {
+    if (code === dispEl.value || !FORMATIONS[code]) { dispEl.value = code; render(); return; }
+    changer(() => {
+      const anciens = Object.entries(starters).map(([poste, v]) => ({ poste, ...v }));
+      Object.keys(starters).forEach(k => delete starters[k]);
+      dispEl.value = code;
+      const slots = FORMATIONS[code].slots;
+      const libres = slots.map(s => s.poste_code);
+      const prendre = poste => { const i = libres.indexOf(poste); if (i === -1) return false; libres.splice(i, 1); return true; };
+      const reste = [];
+      anciens.forEach(a => prendre(a.poste) ? (starters[a.poste] = { joueur_id: a.joueur_id, role: a.role }) : reste.push(a));
+      reste.forEach(a => {                                     // même ligne d'abord, puis le banc
+        const j = findJoueur(a.joueur_id);
+        const slot = slots.find(s => libres.includes(s.poste_code) && j && s.famille === j.poste)
+          || slots.find(s => libres.includes(s.poste_code) && s.famille !== "GB");
+        if (slot) { prendre(slot.poste_code); starters[slot.poste_code] = { joueur_id: a.joueur_id, role: a.role }; }
+        else if (bench.length < BENCH_SIZE) bench.push({ joueur_id: a.joueur_id, role: sansCapitanat(a.role) });
+      });
+    });
+    aide(`Dispositif ${code} : les joueurs ont été replacés. Ctrl+Z pour revenir.`);
+  }
+  document.querySelectorAll("[data-dispositif]").forEach(b => b.addEventListener("click", () => changerDispositif(b.dataset.dispositif)));
+  let dispAffiche = dispEl.value;
+  dispEl.addEventListener("change", () => { const code = dispEl.value; dispEl.value = dispAffiche; changerDispositif(code); });
+
+  /* ---------- Déposer un joueur quelque part ---------- */
+  // src / cible : { type: "starter", poste_code } | { type: "bench", index } | { type: "squad" }
+  let dernierPose = null;
+  function roleDe(src) {
+    if (src.type === "starter" && starters[src.poste_code]) return starters[src.poste_code].role || "";
+    if (src.type === "bench" && bench[src.index]) return bench[src.index].role || "";
+    return "";
+  }
+  function deposer(jid, src, cible) {
+    jid = Number(jid);
+    const j = findJoueur(jid);
+    if (cible.type === "starter") {
+      if (src.type === "starter" && src.poste_code === cible.poste_code) return;
+      changer(() => {
+        const existant = starters[cible.poste_code] ? { ...starters[cible.poste_code] } : null;
+        const role = src.type === "bench" ? sansCapitanat(roleDe(src)) : roleDe(src);
+        removeJoueurEverywhere(jid);
+        starters[cible.poste_code] = { joueur_id: jid, role };
+        if (existant && existant.joueur_id !== jid) {         // le poste était pris : on échange
+          if (src.type === "starter") starters[src.poste_code] = existant;
+          else if (src.type === "bench") bench.splice(Math.min(src.index, bench.length), 0, { joueur_id: existant.joueur_id, role: sansCapitanat(existant.role) });
+        }
+      });
+      dernierPose = cible.poste_code;
+      const slot = formationActive().slots.find(s => s.poste_code === cible.poste_code);
+      aide(j && slot && j.poste !== slot.famille
+        ? `${j.nom} joue hors de son poste habituel (${j.poste_label}). Ctrl+Z pour annuler.`
+        : `${j ? j.nom : "Joueur"} placé en ${slot ? slot.label : cible.poste_code}.`);
+    } else if (cible.type === "bench") {
+      const i = cible.index;
+      if (src.type === "bench" && src.index === i) return;
+      if (src.type !== "bench" && !bench[i] && bench.length >= BENCH_SIZE) { aide("Le banc est complet (9 joueurs)."); return; }
+      changer(() => {
+        if (src.type === "bench") {                          // réordonner le banc
+          const existant = bench[i];
+          if (existant) { bench[i] = bench[src.index]; bench[src.index] = existant; }
+          else { const [e] = bench.splice(src.index, 1); bench.push(e); }
+          return;
+        }
+        const existant = bench[i] ? { ...bench[i] } : null;
+        const role = sansCapitanat(roleDe(src));
+        removeJoueurEverywhere(jid);
+        if (existant) {
+          bench[i] = { joueur_id: jid, role };
+          if (src.type === "starter") starters[src.poste_code] = { joueur_id: existant.joueur_id, role: existant.role };
+        } else {
+          bench.push({ joueur_id: jid, role });
+        }
+      });
+      aide(`${j ? j.nom : "Joueur"} sur le banc.`);
+    } else if (cible.type === "squad" && src.type !== "squad") {
+      changer(() => removeJoueurEverywhere(jid));
+      aide(`${j ? j.nom : "Joueur"} retiré de la feuille. Ctrl+Z pour annuler.`);
+    }
   }
 
+  // Double-clic dans l'effectif : premier poste libre de sa ligne, sinon le banc
+  function placerAuto(j) {
+    const slots = formationActive().slots;
+    const libre = slots.find(s => !starters[s.poste_code] && s.famille === j.poste)
+      || (j.poste !== "GB" && slots.find(s => !starters[s.poste_code] && s.famille !== "GB"));
+    if (libre) deposer(j.id, { type: "squad" }, { type: "starter", poste_code: libre.poste_code });
+    else if (bench.length < BENCH_SIZE) deposer(j.id, { type: "squad" }, { type: "bench", index: bench.length });
+    else aide("Plus de place : ni poste libre, ni place sur le banc.");
+  }
+
+  /* ---------- Les postes deviennent des cibles (glisser ou sélection) ---------- */
+  function activerCibles(jid) {
+    const j = findJoueur(jid);
+    zoneTerrain.classList.add("is-cible-active");
+    pitchEl.querySelectorAll(".pitch-slot").forEach(el => {
+      const ok = j && (el.dataset.famille === j.poste || (j.poste !== "GB" && el.dataset.famille !== "GB" && !el.classList.contains("is-filled")));
+      el.classList.toggle("is-compatible", !!j && el.dataset.famille === j.poste);
+      el.classList.toggle("is-incompatible", !!j && !ok);
+    });
+  }
+  function desactiverCibles() {
+    zoneTerrain.classList.remove("is-cible-active");
+    document.querySelectorAll(".is-compatible, .is-incompatible").forEach(el => el.classList.remove("is-compatible", "is-incompatible"));
+  }
+
+  // Sélection au clic (ou au clavier) : on choisit un joueur dans l'effectif, puis un poste
+  let selection = null;
+  function choisir(j) {
+    if (selection && selection.id === j.id) { annulerSelection(); return; }
+    selection = j;
+    render();
+    activerCibles(j.id);
+    aide(`${j.nom} : cliquez sur un poste ou une place du banc (Échap pour annuler).`, true);
+  }
+  function annulerSelection() {
+    if (!selection) return;
+    selection = null;
+    desactiverCibles();
+    render();
+    aide();
+  }
+  function utiliserSelection(cible) {
+    const j = selection;
+    selection = null;
+    desactiverCibles();
+    deposer(j.id, { type: "squad" }, cible);
+  }
+
+  /* ---------- Glisser-déposer : souris et doigt (Pointer Events) ---------- */
+  let vientDeGlisser = false;
+  function lireCible(el) {
+    const t = el.dataset.cible;
+    return t === "starter" ? { type: t, poste_code: el.dataset.code } : t === "bench" ? { type: t, index: Number(el.dataset.index) } : { type: "squad" };
+  }
+  function glissable(el, jid, src) {
+    el.addEventListener("pointerdown", e => {
+      if (e.button !== 0 || e.target.closest("button")) return;
+      const depart = { x: e.clientX, y: e.clientY };
+      let bouge = false, fantome = null, survol = null;
+      const j = findJoueur(jid);
+      const deplacer = ev => {
+        if (!bouge) {
+          if (Math.hypot(ev.clientX - depart.x, ev.clientY - depart.y) < 6) return;
+          bouge = true;
+          try { el.setPointerCapture(ev.pointerId); } catch (_) {}
+          popover.classList.remove("is-open");
+          if (selection) { selection = null; }
+          fantome = document.createElement("div");
+          fantome.className = "drag-fantome";
+          fantome.innerHTML = `<b>${esc(j ? j.numero : "?")}</b><span>${esc(j ? j.court : "")}</span>`;
+          document.body.appendChild(fantome);
+          document.body.classList.add("is-glisse");
+          el.classList.add("is-source");
+          activerCibles(jid);
+        }
+        ev.preventDefault();
+        fantome.style.transform = `translate(${ev.clientX + 12}px, ${ev.clientY + 12}px)`;
+        const sous = document.elementFromPoint(ev.clientX, ev.clientY);
+        const cible = sous && sous.closest("[data-cible]");
+        if (cible !== survol) {
+          if (survol) survol.classList.remove("is-over");
+          survol = cible;
+          if (survol) survol.classList.add("is-over");
+        }
+      };
+      const fin = ev => {
+        el.removeEventListener("pointermove", deplacer);
+        el.removeEventListener("pointerup", fin);
+        el.removeEventListener("pointercancel", fin);
+        if (!bouge) return;
+        vientDeGlisser = true;
+        setTimeout(() => { vientDeGlisser = false; }, 0);
+        fantome.remove();
+        document.body.classList.remove("is-glisse");
+        el.classList.remove("is-source");
+        if (survol) survol.classList.remove("is-over");
+        desactiverCibles();
+        if (ev.type === "pointerup" && survol) deposer(jid, src, lireCible(survol));
+        else render();
+      };
+      el.addEventListener("pointermove", deplacer);
+      el.addEventListener("pointerup", fin);
+      el.addEventListener("pointercancel", fin);
+    });
+  }
+  // Un élément cliquable doit aussi marcher au clavier (Entrée ou Espace)
+  function cliquable(el, action) {
+    el.addEventListener("click", e => { if (vientDeGlisser) return; e.stopPropagation(); action(e); });
+    el.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); action(e); } });
+  }
+
+  /* ---------- Menu d'un joueur placé : rôle, banc, retirer ---------- */
   function openRoleMenu(targetEl, context) {
-    // context: { type: 'starter', poste_code } | { type: 'bench', index }
     const entry = context.type === "starter" ? starters[context.poste_code] : bench[context.index];
     if (!entry) return;
     const j = findJoueur(entry.joueur_id);
     popTitle.textContent = j ? j.nom : "Rôle";
-    popOpts.innerHTML = "";
-    ROLES.forEach(r => {
+    popOpts.replaceChildren();
+    const option = (texte, badge, action, { actif = false, inactif = false, danger = false } = {}) => {
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = "role-opt" + (entry.role === r.code ? " is-active" : "");
-      const isCapRole = r.code === "CAPITAINE" || r.code === "VICE_CAPITAINE";
-      if (context.type === "bench" && isCapRole) btn.disabled = true;
-      btn.innerHTML = `<span>${r.label}</span><span>${ROLE_BADGES[r.code] || ""}</span>`;
-      btn.addEventListener("click", () => {
-        if (r.code === "CAPITAINE") {
-          Object.values(starters).forEach(v => { if (v.role === "CAPITAINE") v.role = ""; });
-        }
-        entry.role = entry.role === r.code ? "" : r.code;
-        popover.classList.remove("is-open");
-        markDirty();
-        render();
-      });
+      btn.setAttribute("role", "menuitem");
+      btn.className = "role-opt" + (actif ? " is-active" : "") + (danger ? " is-danger" : "");
+      btn.disabled = inactif;
+      btn.innerHTML = `<span>${esc(texte)}</span><span>${esc(badge)}</span>`;
+      btn.addEventListener("click", () => { popover.classList.remove("is-open"); action(); });
       popOpts.appendChild(btn);
+    };
+    ROLES.forEach(r => {
+      const isCapRole = r.code === "CAPITAINE" || r.code === "VICE_CAPITAINE";
+      option(r.label, ROLE_BADGES[r.code] || "", () => changer(() => {
+        if (r.code === "CAPITAINE") Object.values(starters).forEach(v => { if (v.role === "CAPITAINE") v.role = ""; });
+        entry.role = entry.role === r.code ? "" : r.code;
+      }), { actif: entry.role === r.code, inactif: context.type === "bench" && isCapRole });
     });
-    const rect = targetEl.getBoundingClientRect();
-    popover.style.left = Math.min(window.innerWidth - 225, rect.left) + "px";
-    popover.style.top = Math.min(window.innerHeight - 240, rect.bottom + 6) + "px";
-    popover.classList.add("is-open");
-  }
-
-  document.addEventListener("click", (e) => {
-    if (!popover.contains(e.target) && !e.target.closest(".pitch-slot, .bench-slot")) {
-      popover.classList.remove("is-open");
+    const sep = document.createElement("div"); sep.className = "role-sep"; popOpts.appendChild(sep);
+    if (context.type === "starter") {
+      option("Envoyer sur le banc", "↓", () => deposer(entry.joueur_id, context, { type: "bench", index: bench.length }), { inactif: bench.length >= BENCH_SIZE });
+      option("Retirer de la feuille", "×", () => deposer(entry.joueur_id, context, { type: "squad" }), { danger: true });
+    } else {
+      option("Retirer du banc", "×", () => deposer(entry.joueur_id, context, { type: "squad" }), { danger: true });
     }
+    const rect = targetEl.getBoundingClientRect();
+    popover.style.left = Math.max(8, Math.min(window.innerWidth - 235, rect.left)) + "px";
+    popover.style.top = Math.max(8, Math.min(window.innerHeight - 330, rect.bottom + 6)) + "px";
+    popover.classList.add("is-open");
+    const premier = popOpts.querySelector("button:not(:disabled)");
+    if (premier) premier.focus();
+  }
+  document.addEventListener("click", e => {
+    if (!popover.contains(e.target) && !e.target.closest(".pitch-slot, .bench-slot")) popover.classList.remove("is-open");
   });
 
+  /* ---------- Affichage ---------- */
+  const MAILLOT = `<svg viewBox="0 0 64 60" aria-hidden="true"><path class="maillot-fond" d="M22 3 L8 9 L2 23 L12 27 L14 21 L14 57 L50 57 L50 21 L52 27 L62 23 L56 9 L42 3 Q32 12 22 3 Z"/><path d="M22 3 Q32 12 42 3" fill="none" stroke="#064326" stroke-width="2.5"/></svg>`;
+  let filtreActif = "";
+
   function render() {
-    const formation = FORMATIONS[dispEl.value] || FORMATIONS["4-3-3"];
-    const layout = formation.slots;
+    const layout = formationActive().slots;
     const validCodes = new Set(layout.map(s => s.poste_code));
+    Object.keys(starters).forEach(code => { if (!validCodes.has(code)) delete starters[code]; });
+    dispAffiche = dispEl.value;
+    document.querySelectorAll("[data-dispositif]").forEach(b => b.setAttribute("aria-pressed", b.dataset.dispositif === dispEl.value ? "true" : "false"));
 
-    // Nettoie les slots qui n'existent plus dans le dispositif choisi
-    Object.keys(starters).forEach(code => {
-      if (!validCodes.has(code)) delete starters[code];
-    });
-
+    // Terrain
     pitchEl.querySelectorAll(".pitch-slot").forEach(el => el.remove());
     let titCount = 0;
-
     layout.forEach(slot => {
       const entry = starters[slot.poste_code];
       const j = entry ? findJoueur(entry.joueur_id) : null;
       if (j) titCount++;
-
       const el = document.createElement("div");
-      el.className = "pitch-slot" + (j ? " is-filled" : "");
+      el.className = "pitch-slot" + (j ? " is-filled" : "") + (slot.famille === "GB" ? " is-gardien" : "") + (dernierPose === slot.poste_code ? " is-pose" : "");
       el.style.left = slot.x + "%";
       el.style.top = slot.y + "%";
-
+      el.dataset.cible = "starter";
+      el.dataset.code = slot.poste_code;
+      el.dataset.famille = slot.famille;
+      el.tabIndex = 0;
+      el.setAttribute("role", "button");
       if (j) {
         const badge = ROLE_BADGES[entry.role] || "";
-        const mismatch = j.poste && j.poste !== slot.famille;
-        el.draggable = true;
-        el.addEventListener("dragstart", e => {
-          e.dataTransfer.setData("text/plain", String(j.id));
-          e.dataTransfer.setData("application/x-source-slot", JSON.stringify({ type: "starter", poste_code: slot.poste_code }));
-        });
+        const horsPoste = j.poste && j.poste !== slot.famille;
+        el.setAttribute("aria-label", `${slot.label} : ${j.nom}${badge ? " (" + badge + ")" : ""}. Entrée pour son rôle.`);
         el.innerHTML = `
-          ${badge ? `<span class="slot-role-badge">${badge}</span>` : ""}
-          <button type="button" class="slot-clear" title="Retirer">×</button>
-          <div class="fut-top"><span>${slot.label}</span><span>#${j.numero}</span></div>
-          <div class="fut-avatar">${j.photo ? `<img src="${j.photo}" alt="">` : j.initiales}</div>
-          <span class="fut-name">${j.court}</span>
-          ${mismatch ? `<span class="slot-warn-badge" title="Poste naturel : ${j.poste_label}">!</span>` : ""}
-        `;
-        el.querySelector(".slot-clear").addEventListener("click", (e) => {
-          e.stopPropagation();
-          delete starters[slot.poste_code];
-          markDirty();
-          render();
-        });
-        el.addEventListener("click", (e) => {
-          e.stopPropagation();
-          openRoleMenu(el, { type: "starter", poste_code: slot.poste_code });
-        });
+          ${badge ? `<span class="slot-role-badge">${esc(badge)}</span>` : ""}
+          ${absenceDe(j) ? `<span class="slot-absent-badge" title="${esc(absenceDe(j))}">✕</span>` : ""}
+          <div class="maillot-wrap">${MAILLOT}<span class="maillot-num">${esc(j.numero)}</span>
+            ${horsPoste ? `<span class="slot-warn-badge" title="Poste habituel : ${esc(j.poste_label)}">!</span>` : ""}</div>
+          <span class="slot-nom">${esc(j.court)}</span>
+          <span class="slot-pos">${esc(slot.label)}</span>`;
+        glissable(el, j.id, { type: "starter", poste_code: slot.poste_code });
+        cliquable(el, () => selection
+          ? utiliserSelection({ type: "starter", poste_code: slot.poste_code })
+          : openRoleMenu(el, { type: "starter", poste_code: slot.poste_code }));
       } else {
-        el.innerHTML = `<span class="slot-pos">${slot.label}</span><span style="font-size:.7rem;opacity:.75;margin-top:4px;">Déposer</span>`;
+        el.setAttribute("aria-label", `Poste ${slot.label} libre`);
+        el.innerHTML = `<span class="slot-vide">${esc(slot.label)}</span><span class="slot-pos">&nbsp;</span>`;
+        cliquable(el, () => selection
+          ? utiliserSelection({ type: "starter", poste_code: slot.poste_code })
+          : aide("Glissez un joueur de l'effectif ici, ou cliquez d'abord sur un joueur de l'effectif.", true));
       }
-
-      el.addEventListener("dragover", e => { e.preventDefault(); el.classList.add("is-over"); });
-      el.addEventListener("dragleave", () => el.classList.remove("is-over"));
-      el.addEventListener("drop", e => {
-        e.preventDefault();
-        el.classList.remove("is-over");
-        const jid = e.dataTransfer.getData("text/plain");
-        if (!jid) return;
-        const srcRaw = e.dataTransfer.getData("application/x-source-slot");
-        const existingTarget = starters[slot.poste_code] ? { ...starters[slot.poste_code] } : null;
-        const srcEntry = srcRaw ? JSON.parse(srcRaw) : null;
-
-        if (srcEntry && srcEntry.type === "starter" && srcEntry.poste_code === slot.poste_code) return;
-
-        const movingRole = (srcEntry && srcEntry.type === "starter" && starters[srcEntry.poste_code])
-          ? starters[srcEntry.poste_code].role
-          : (existingTarget ? existingTarget.role : "");
-
-        removeJoueurEverywhere(jid);
-        starters[slot.poste_code] = { joueur_id: Number(jid), role: movingRole || "" };
-
-        // Si la cible était déjà occupée et qu'on déplace depuis un autre slot, on échange les 2 joueurs
-        if (existingTarget && srcEntry) {
-          if (srcEntry.type === "starter") {
-            starters[srcEntry.poste_code] = { joueur_id: existingTarget.joueur_id, role: "" };
-          } else if (srcEntry.type === "bench" && bench.length < BENCH_SIZE) {
-            bench.splice(srcEntry.index, 0, { joueur_id: existingTarget.joueur_id, role: "" });
-          }
-        }
-        markDirty();
-        render();
-      });
       pitchEl.appendChild(el);
     });
+    dernierPose = null;
 
     // Banc (9 places)
-    benchEl.innerHTML = "";
+    benchEl.replaceChildren();
     for (let i = 0; i < BENCH_SIZE; i++) {
       const entry = bench[i];
       const j = entry ? findJoueur(entry.joueur_id) : null;
       const bEl = document.createElement("div");
       bEl.className = "bench-slot" + (j ? " is-filled" : "");
+      bEl.dataset.cible = "bench";
+      bEl.dataset.index = i;
+      bEl.tabIndex = 0;
+      bEl.setAttribute("role", "button");
       if (j) {
         const badge = ROLE_BADGES[entry.role] || "";
-        bEl.draggable = true;
-        bEl.addEventListener("dragstart", e => {
-          e.dataTransfer.setData("text/plain", String(j.id));
-          e.dataTransfer.setData("application/x-source-slot", JSON.stringify({ type: "bench", index: i }));
-        });
+        bEl.setAttribute("aria-label", `Remplaçant ${i + 1} : ${j.nom}. Entrée pour son rôle.`);
         bEl.innerHTML = `
-          ${badge ? `<span class="slot-role-badge">${badge}</span>` : ""}
-          <button type="button" class="slot-clear" title="Retirer">×</button>
-          <span style="font-size:.7rem; color:#d4ff3a; font-weight:800;">BANC ${i + 1} · ${j.poste}</span>
-          <strong style="font-size:.78rem;">#${j.numero} ${j.court}</strong>
-          <div class="bench-move">
-            <button type="button" data-dir="-1" title="Monter">◀</button>
-            <button type="button" data-dir="1" title="Descendre">▶</button>
-          </div>
-        `;
-        bEl.querySelector(".slot-clear").addEventListener("click", (e) => {
-          e.stopPropagation();
-          bench.splice(i, 1);
-          markDirty();
-          render();
-        });
-        bEl.querySelectorAll(".bench-move button").forEach(mv => {
-          mv.addEventListener("click", (e) => {
-            e.stopPropagation();
-            const targetIdx = i + Number(mv.dataset.dir);
-            if (targetIdx < 0 || targetIdx >= bench.length) return;
-            [bench[i], bench[targetIdx]] = [bench[targetIdx], bench[i]];
-            markDirty();
-            render();
-          });
-        });
-        bEl.addEventListener("click", (e) => {
-          e.stopPropagation();
-          openRoleMenu(bEl, { type: "bench", index: i });
-        });
+          ${badge ? `<span class="slot-role-badge">${esc(badge)}</span>` : ""}
+          ${absenceDe(j) ? `<span class="slot-absent-badge" title="${esc(absenceDe(j))}">✕</span>` : ""}
+          <span class="banc-num">${esc(j.numero)}</span>
+          <span class="banc-nom">${esc(j.court)}</span>
+          <span class="banc-poste">${i + 1} · ${esc(j.poste)}</span>`;
+        glissable(bEl, j.id, { type: "bench", index: i });
+        cliquable(bEl, () => selection ? utiliserSelection({ type: "bench", index: i }) : openRoleMenu(bEl, { type: "bench", index: i }));
       } else {
-        bEl.innerHTML = `<span style="font-size:.75rem; font-weight:700; color:#4b5563;">Remplaçant ${i + 1}</span>`;
+        bEl.setAttribute("aria-label", `Place ${i + 1} du banc, libre`);
+        bEl.innerHTML = `<span class="banc-vide">Remplaçant ${i + 1}</span>`;
+        cliquable(bEl, () => selection ? utiliserSelection({ type: "bench", index: i }) : aide("Glissez un joueur ici pour l'ajouter au banc.", true));
       }
-
-      bEl.addEventListener("dragover", e => { e.preventDefault(); bEl.classList.add("is-over"); });
-      bEl.addEventListener("dragleave", () => bEl.classList.remove("is-over"));
-      bEl.addEventListener("drop", e => {
-        e.preventDefault();
-        bEl.classList.remove("is-over");
-        const jid = e.dataTransfer.getData("text/plain");
-        if (!jid || bench.length >= BENCH_SIZE) return;
-        removeJoueurEverywhere(jid);
-        bench.splice(Math.min(i, bench.length), 0, { joueur_id: Number(jid), role: "" });
-        markDirty();
-        render();
-      });
       benchEl.appendChild(bEl);
     }
 
-    // Compteurs & bouton dynamique
-    pillTit.textContent = `Titulaires ${titCount}/11`;
+    // Compteurs
+    pillTit.querySelector("em").textContent = `${titCount}/11`;
+    pillTit.style.setProperty("--part", `${titCount / 11 * 100}%`);
     pillTit.classList.toggle("is-ok", titCount === 11);
-    pillBanc.textContent = `Banc ${bench.length}/9`;
+    pillBanc.querySelector("em").textContent = `${bench.length}/9`;
+    pillBanc.style.setProperty("--part", `${bench.length / 9 * 100}%`);
     pillBanc.classList.toggle("is-ok", bench.length >= 7);
+    btnUndo.disabled = !histoire.length;
+    btnRedo.disabled = !futur.length;
 
+    // Joueurs absents, liste de contrôle et bouton Valider
     const absents = JOUEURS.filter(j => usedIds().has(String(j.id)) && absenceDe(j));
     remplirListe(warnList, absents.map(j => `${j.nom} : ${absenceDe(j)}`));
     warnBox.classList.toggle("is-open", absents.length > 0);
+    const actifs = Object.entries(starters);
+    const controles = [
+      [titCount === 11, `11 titulaires (${titCount}/11)`],
+      [Boolean(starters["GB"]), "Un gardien au poste GB"],
+      [actifs.some(([, v]) => v.role === "CAPITAINE"), "Un capitaine désigné (cliquez sur un titulaire)"],
+      [!absents.length, absents.length ? `${absents.length} joueur${absents.length > 1 ? "s" : ""} non disponible${absents.length > 1 ? "s" : ""}` : "Tous les joueurs sont disponibles"],
+      [bench.length >= 7, `Au moins 7 remplaçants, conseillé (${bench.length}/9)`],
+    ];
+    checklistEl.replaceChildren(...controles.map(([ok, texte]) => {
+      const li = document.createElement("li");
+      li.className = ok ? "is-ok" : "is-ko";
+      li.textContent = texte;
+      return li;
+    }));
+    const ready = canValidate();
+    btnPrimary.classList.toggle("is-bloque", !ready);
+    btnPrimary.setAttribute("aria-disabled", ready ? "false" : "true");
+    remplirListe($("valider-manque"), ready ? [] : manquesPourValider());
 
-    const ready = canValidate() && !absents.length;
-    btnPrimary.textContent = ready ? "Valider la composition" : "Enregistrer le brouillon";
-    btnPrimary.dataset.targetStatut = ready ? "VALIDEE" : "BROUILLON";
-
-    // Effectif à droite
+    // Effectif, groupé par ligne
     const q = (searchEl.value || "").trim().toLowerCase();
-    const used = usedIds();
-    squadEl.innerHTML = JOUEURS.length ? "" : '<p class="squad-vide">Cette équipe n\'a aucun joueur enregistré.</p>';
-    JOUEURS.filter(j => !q || j.nom.toLowerCase().includes(q) || j.poste.toLowerCase().includes(q)).forEach(j => {
-      const isUsed = used.has(String(j.id));
-      const card = document.createElement("div");
-      card.className = "squad-card" + (isUsed ? " is-used" : "");
-      card.draggable = !isUsed;
-      card.innerHTML = `
-        <div class="squad-top"><span>${j.poste}</span><span>${isUsed ? "✓ Placé" : `#${j.numero}`}</span></div>
-        <div class="squad-avatar">${j.photo ? `<img src="${j.photo}" alt="">` : j.initiales}</div>
-        <div style="font-size:.78rem; font-weight:700; line-height:1.15;">${j.nom}</div>
-      `;
-      if (absenceDe(j)) {
-        const absence = document.createElement("div");
-        absence.className = "squad-absence";
-        absence.textContent = absenceDe(j);
-        card.appendChild(absence);
-      }
-      if (!isUsed) {
-        card.addEventListener("dragstart", e => e.dataTransfer.setData("text/plain", String(j.id)));
-      }
-      squadEl.appendChild(card);
+    const visibles = JOUEURS.filter(j =>
+      (!q || j.nom.toLowerCase().includes(q) || String(j.numero).includes(q) || j.poste.toLowerCase().includes(q))
+      && (!filtreActif || (filtreActif === "libres" ? !placeDe(j.id) : j.poste === filtreActif)));
+    $("squad-compte").textContent = `${usedIds().size} sur ${JOUEURS.length} placés`;
+    squadEl.replaceChildren();
+    squadEl.dataset.cible = "squad";
+    if (!JOUEURS.length) { squadEl.innerHTML = '<p class="squad-vide">Cette équipe n\'a aucun joueur enregistré.</p>'; return; }
+    if (!visibles.length) { squadEl.innerHTML = '<p class="squad-vide">Aucun joueur ne correspond.</p>'; return; }
+    FAMILLES.forEach(([famille, titre]) => {
+      const groupe = visibles.filter(j => j.poste === famille);
+      if (!groupe.length) return;
+      const h = document.createElement("p");
+      h.className = "squad-groupe";
+      h.textContent = `${titre} (${groupe.length})`;
+      squadEl.appendChild(h);
+      groupe.forEach(j => squadEl.appendChild(ligneEffectif(j)));
     });
+    const autres = visibles.filter(j => !FAMILLES.some(([f]) => f === j.poste));
+    autres.forEach(j => squadEl.appendChild(ligneEffectif(j)));
   }
 
+  function ligneEffectif(j) {
+    const place = placeDe(j.id);
+    const absence = absenceDe(j);
+    const row = document.createElement("div");
+    row.className = "squad-row" + (place ? " is-used" : "") + (selection && selection.id === j.id ? " is-selection" : "");
+    row.tabIndex = 0;
+    row.setAttribute("role", "button");
+    row.setAttribute("aria-label", `${j.nom}, ${j.poste_label}${place ? ", " + place : ""}${absence ? ", " + absence : ""}`);
+    const etat = absence ? `<span class="squad-etat is-absent" title="${esc(absence)}">Absent</span>`
+      : place === "titulaire" ? '<span class="squad-etat is-place">Titulaire</span>'
+      : place === "banc" ? '<span class="squad-etat is-banc">Banc</span>' : "";
+    row.innerHTML = `
+      <span class="squad-num">${j.photo ? `<img src="${esc(j.photo)}" alt="">` : esc(j.numero)}</span>
+      <span class="squad-info"><span class="squad-nom">${esc(j.nom)}</span><span class="squad-poste">#${esc(j.numero)} · ${esc(j.poste_label)}${absence ? " · " + esc(absence) : ""}</span></span>
+      ${etat}`;
+    if (place) {
+      // Un joueur déjà placé se déplace depuis le terrain ou le banc ; ici on peut le retirer en le glissant hors de la liste
+      const src = place === "titulaire"
+        ? { type: "starter", poste_code: Object.keys(starters).find(k => String(starters[k].joueur_id) === String(j.id)) }
+        : { type: "bench", index: bench.findIndex(b => String(b.joueur_id) === String(j.id)) };
+      glissable(row, j.id, src);
+    } else {
+      glissable(row, j.id, { type: "squad" });
+      cliquable(row, () => choisir(j));
+      row.addEventListener("dblclick", e => { e.preventDefault(); annulerSelection(); placerAuto(j); });
+    }
+    return row;
+  }
+
+  document.querySelectorAll("[data-filtre]").forEach(b => b.addEventListener("click", () => {
+    filtreActif = b.dataset.filtre;
+    document.querySelectorAll("[data-filtre]").forEach(x => x.setAttribute("aria-pressed", x === b ? "true" : "false"));
+    render();
+  }));
+  searchEl.addEventListener("input", render);
+  matchEl.addEventListener("change", render);
+  $("btn-vider").addEventListener("click", () => {
+    if (!usedIds().size) return;
+    changer(() => { Object.keys(starters).forEach(k => delete starters[k]); bench.length = 0; });
+    aide("Terrain et banc vidés. Ctrl+Z pour annuler.");
+  });
+  const btnToggle3d = $("btn-toggle-3d");
+  btnToggle3d.addEventListener("click", () => {
+    const plat = pitchEl.classList.toggle("is-flat");
+    btnToggle3d.setAttribute("aria-pressed", plat ? "false" : "true");
+  });
+
+  /* ---------- Enregistrement (inchangé) ---------- */
   function buildPayload(statut) {
     const slots = [];
     Object.entries(starters).forEach(([poste_code, v]) => {
       slots.push({ poste_code, joueur_id: v.joueur_id, est_titulaire: true, role: v.role || "" });
     });
     bench.forEach((b, idx) => {
-      slots.push({
-        poste_code: `BANC_${idx + 1}`,
-        joueur_id: b.joueur_id,
-        est_titulaire: false,
-        ordre_banc: idx + 1,
-        role: b.role || "",
-      });
+      slots.push({ poste_code: `BANC_${idx + 1}`, joueur_id: b.joueur_id, est_titulaire: false, ordre_banc: idx + 1, role: b.role || "" });
     });
     return {
-      id: compoId,
-      nom: nomEl.value,
-      dispositif: dispEl.value,
-      equipe_id: eqEl ? eqEl.value : null,
-      match_id: matchEl ? (matchEl.value || null) : null,
-      consignes: consEl.value,
-      statut,
-      slots,
+      id: compoId, nom: nomEl.value, dispositif: dispEl.value,
+      equipe_id: eqEl ? eqEl.value : null, match_id: matchEl ? (matchEl.value || null) : null,
+      consignes: consEl.value, statut, slots,
     };
   }
 
@@ -768,7 +960,7 @@
         remplirListe(errList, data.errors || ["Erreur inconnue."]);
         errBox.classList.add("is-open");
       } else {
-        autosaveEl.textContent = "Brouillon non enregistré : cliquez sur « Sauvegarder » pour voir pourquoi";
+        autosaveEl.textContent = "Brouillon non enregistré : cliquez sur « Enregistrer le brouillon » pour voir pourquoi";
       }
       return false;
     }
@@ -778,21 +970,27 @@
       window.history.replaceState(null, "", data.edit_url);
     }
     dirty = false;
+    autosaveEl.classList.remove("is-modifie");
     autosaveEl.textContent = `Enregistré à ${data.saved_at} · ${data.statut_label}`;
-    document.getElementById("page-title").textContent = nomEl.value || "COMPOSITION";
+    $("page-title").textContent = nomEl.value || "COMPOSITION";
     return true;
   }
 
+  const URL_RETOUR = "{{ url_retour|escapejs }}";
   btnPrimary.addEventListener("click", async () => {
-    const ok = await saveCompo(btnPrimary.dataset.targetStatut || "BROUILLON");
-    if (ok) window.location.href = "{% url 'entraineur:composition_liste' %}";
+    const manques = manquesPourValider();
+    if (manques.length) {                       // rien n'est envoyé : on explique ce qui manque
+      remplirListe(errList, manques);
+      errBox.classList.add("is-open");
+      return;
+    }
+    const ok = await saveCompo("VALIDEE");
+    if (ok) window.location.href = URL_RETOUR;
   });
   btnDraft.addEventListener("click", async () => {
     const ok = await saveCompo("BROUILLON");
-    if (ok) window.location.href = "{% url 'entraineur:composition_liste' %}";
+    if (ok) window.location.href = URL_RETOUR;
   });
-  dispEl.addEventListener("change", () => { markDirty(); render(); });
-  matchEl.addEventListener("change", render);
   // Changer d'équipe recharge l'éditeur avec les joueurs et les matchs de cette équipe
   let equipeAffichee = eqEl.value;
   eqEl.addEventListener("change", () => {
@@ -802,17 +1000,9 @@
     }
     window.location.href = `{% url 'entraineur:composition_creer' %}?equipe=${eqEl.value}`;
   });
-  searchEl.addEventListener("input", render);
-  const btnToggle3d = document.getElementById("btn-toggle-3d");
-  btnToggle3d.addEventListener("click", () => {
-    const isFlat = pitchEl.classList.toggle("is-flat");
-    btnToggle3d.textContent = isFlat ? "Vue 3D : OFF" : "Vue 3D : ON";
-  });
 
   // Autosave toutes les 30 secondes
-  setInterval(() => {
-    if (dirty) saveCompo("BROUILLON", true);
-  }, 30000);
+  setInterval(() => { if (dirty) saveCompo("BROUILLON", true); }, 30000);
 
   // Export PNG / PDF (client-side html2canvas + jsPDF)
   async function runExport(fmt) {

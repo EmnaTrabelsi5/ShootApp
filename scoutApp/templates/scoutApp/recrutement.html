@@ -12,7 +12,12 @@
     <h1>Plan de recrutement</h1>
     <p>Reliez les postes à renforcer aux profils joueurs repérés dans la base du club.</p>
   </div>
-  <a class="btn btn-ghost" href="{% url 'scoutApp:scout-list' %}">{% icon "binoculars" %}<span>Retour au scouting</span></a>
+  <div class="scout-similar-links">
+    <a class="btn btn-primary" href="{% url 'scoutApp:assistant' %}">{% icon "message" %}<span>Assistant IA</span></a>
+    <a class="btn btn-ghost" href="{% url 'scoutApp:suivi' %}">{% icon "eye" %}<span>Joueurs ciblés</span></a>
+    <a class="btn btn-ghost" href="{% url 'scoutApp:similaires' %}">{% icon "search" %}<span>Joueurs similaires (IA)</span></a>
+    <a class="btn btn-ghost" href="{% url 'scoutApp:scout-list' %}">{% icon "binoculars" %}<span>Retour au scouting</span></a>
+  </div>
 </header>
 
 <section class="scout-recruit-intro">
@@ -168,6 +173,7 @@
               </div>
               <div class="scout-recruit-evidence">
                 {% if candidat.performance %}
+                  {% if candidat.id in joueurs_demo %}<span class="scout-demo">Statistiques de démonstration (inventées)</span>{% endif %}
                   <span>
                     Fiches de match validées récentes (10 max) : {{ candidat.performance.matchs }}
                     · {{ candidat.performance.apparitions }} apparition{{ candidat.performance.apparitions|pluralize }}
@@ -204,6 +210,8 @@
               </footer>
               <div class="scout-recruit-actions">
                 <a class="scout-recruit-action-primary" href="{% url 'scoutApp:rapport-create' %}?joueur={{ candidat.id }}">{% icon "clipboard" %}<span>Créer un rapport</span></a>
+                {% if candidat.id in comparables %}<a class="scout-recruit-action-secondary" href="{% url 'scoutApp:similaires' %}?joueur={{ candidat.id }}">{% icon "search" %}<span>Similaires</span></a>{% endif %}
+                {% include "scoutApp/_suivre.html" with joueur_id=candidat.id %}
                 <button class="scout-recruit-action-secondary" type="button" data-compare-candidate aria-pressed="false">{% icon "layout" %}<span>Comparer</span></button>
               </div>
             </article>

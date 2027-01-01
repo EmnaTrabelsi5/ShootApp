@@ -71,12 +71,11 @@
 
 {{ jours_avec_matchs|json_script:"jours-avec-matchs" }}
 
-{# =================== FILTRES =================== #}
+{# =================== FILTRES : trois menus, appliqués dès qu'on change un choix =================== #}
 <section class="comp-toolbar" id="filtres-matchs" data-garder-position aria-label="Filtres des matchs">
   <form method="get" class="comp-filters" action="{% url 'competitionApp:match_list' %}">
-    {# On garde la semaine et le statut choisis quand on change de compétition #}
+    {# On garde la semaine choisie quand on change un filtre #}
     {% if request.GET.semaine %}<input type="hidden" name="semaine" value="{{ request.GET.semaine }}">{% endif %}
-    {% if statut_choisi %}<input type="hidden" name="statut" value="{{ statut_choisi }}">{% endif %}
     <div class="comp-select-wrap">
       {% icon "trophy" %}
       <select name="competition" class="comp-select" onchange="this.form.submit()" aria-label="Compétition">
@@ -86,16 +85,36 @@
         {% endfor %}
       </select>
     </div>
+    <div class="comp-select-wrap{% if equipe_choisie %} is-filtre{% endif %}">
+      {% icon "shield" %}
+      <select name="equipe" class="comp-select" onchange="this.form.submit()" aria-label="Équipe">
+        <option value="">Toutes les équipes</option>
+        {% if mes_equipes %}
+        <optgroup label="Mon équipe">
+          {% for e in mes_equipes %}<option value="{{ e.pk }}" {% if equipe_choisie == e.pk|stringformat:"s" %}selected{% endif %}>★ {{ e.nom }}</option>{% endfor %}
+        </optgroup>
+        {% endif %}
+        <optgroup label="{% if competition_choisie %}Équipes de la compétition{% else %}Toutes les équipes{% endif %}">
+          {% for e in equipes_filtre %}<option value="{{ e.pk }}" {% if equipe_choisie == e.pk|stringformat:"s" %}selected{% endif %}>{{ e.nom }}</option>{% endfor %}
+        </optgroup>
+      </select>
+    </div>
+    <div class="comp-select-wrap{% if statut_choisi %} is-filtre{% endif %}">
+      {% icon "flag" %}
+      <select name="statut" class="comp-select" onchange="this.form.submit()" aria-label="Statut du match">
+        {% for p in pastilles_statut %}
+          <option value="{{ p.code }}" {% if p.actif %}selected{% endif %}>{% if forloop.first %}Tous les statuts{% else %}{{ p.libelle }}{% endif %} ({{ p.nombre }})</option>
+        {% endfor %}
+      </select>
+    </div>
+    {% if mes_equipes and not equipe_choisie %}
+    {% with e=mes_equipes.0 %}<a class="btn btn-ghost filtre-mon-equipe" href="{{ url_mon_equipe }}">★ <span>Seulement {{ e.nom }}</span></a>{% endwith %}
+    {% endif %}
+    {% if competition_choisie or equipe_choisie or statut_choisi %}
+    <a class="btn btn-ghost filtre-effacer" href="{{ url_sans_filtres }}">{% icon "x" %}<span>Effacer les filtres</span></a>
+    {% endif %}
     <noscript><button type="submit" class="btn btn-ghost">Filtrer</button></noscript>
   </form>
-
-  <nav class="statut-pastilles" aria-label="Filtrer par statut">
-    {% for p in pastilles_statut %}
-      <a href="{{ p.url }}" class="pastille {% if p.actif %}is-active{% endif %}" {% if p.actif %}aria-current="true"{% endif %}>
-        {{ p.libelle }} <span class="pastille-nb">{{ p.nombre }}</span>
-      </a>
-    {% endfor %}
-  </nav>
 </section>
 
 {# =================== MATCHS DE LA SEMAINE, PAR JOUR =================== #}

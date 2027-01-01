@@ -321,3 +321,77 @@ class ComparaisonIA(models.Model):
 
     def __str__(self):
         return f"{self.coach_a} vs {self.coach_b} · {self.cree_le:%d/%m/%Y %H:%M}"
+
+
+class AuditStaffIA(models.Model):
+    """Analyse du staff d'un coach principal, vu comme un groupe (historique conservé)."""
+
+    principal = models.ForeignKey(Entraineur, on_delete=models.CASCADE, related_name="audits_staff")
+    contenu = models.JSONField(
+        help_text="resume, equilibre, vigilance, responsabiliser, accompagner, recrutement, actions, membres"
+    )
+    source = models.CharField(max_length=10, choices=BilanIA.Source.choices, default=BilanIA.Source.GEMINI)
+    cree_par = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    cree_le = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-cree_le"]
+        verbose_name = "audit IA du staff"
+        verbose_name_plural = "audits IA du staff"
+
+    def __str__(self):
+        return f"Audit du staff de {self.principal} · {self.cree_le:%d/%m/%Y %H:%M}"
+
+
+class DemandeRecrutement(models.Model):
+    """
+    Demande d'un coach principal pour faire entrer un profil libre dans son staff.
+    Parcours : le président du club décide, puis le candidat. Le rattachement n'a lieu
+    qu'après les deux accords (voir recrutement.py).
+    """
+
+    class Statut(models.TextChoices):
+        ATTENTE_PRESIDENT = "ATTENTE_PRESIDENT", "En attente du président"
+        ATTENTE_CANDIDAT = "ATTENTE_CANDIDAT", "En attente du candidat"
+        ACCEPTEE = "ACCEPTEE", "Recrutement confirmé"
+        REFUSEE_PRESIDENT = "REFUSEE_PRESIDENT", "Refusée par le président"
+        REFUSEE_CANDIDAT = "REFUSEE_CANDIDAT", "Refusée par le candidat"
+        ANNULEE = "ANNULEE", "Annulée"
+
+    OUVERTES = (Statut.ATTENTE_PRESIDENT, Statut.ATTENTE_CANDIDAT)
+
+    demandeur = models.ForeignKey(Entraineur, on_delete=models.CASCADE, related_name="demandes_envoyees")
+    candidat = models.ForeignKey(Entraineur, on_delete=models.CASCADE, related_name="demandes_recues")
+    equipe = models.ForeignKey("equipeApp.Equipe", on_delete=models.CASCADE, related_name="demandes_recrutement")
+    message = models.TextField(max_length=500, blank=True, help_text="Pourquoi ce profil est nécessaire")
+    statut = models.CharField(max_length=20, choices=Statut.choices, default=Statut.ATTENTE_PRESIDENT)
+    motif_refus = models.CharField(max_length=250, blank=True)
+    decide_par = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+",
+        help_text="Président ou administrateur qui a donné le premier avis",
+    )
+    cree_le = models.DateTimeField(default=timezone.now)
+    decision_president_le = models.DateTimeField(null=True, blank=True)
+    decision_candidat_le = models.DateTimeField(null=True, blank=True)
+    resultat_vu = models.BooleanField(default=False, help_text="Le demandeur a fermé le popup du résultat")
+
+    class Meta:
+        ordering = ["-cree_le"]
+        verbose_name = "demande de recrutement"
+        verbose_name_plural = "demandes de recrutement"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["demandeur", "candidat"],
+                condition=models.Q(statut__in=["ATTENTE_PRESIDENT", "ATTENTE_CANDIDAT"]),
+                name="demande_recrutement_ouverte_unique",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.demandeur} → {self.candidat} ({self.get_statut_display()})"
+
+    @property
+    def est_ouverte(self):
+        return self.statut in self.OUVERTES

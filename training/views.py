@@ -14,7 +14,7 @@ from .models import Atelier, Seance, TableauTactique
 import json
 from .exercices import EXERCICES, PAR_ID
 from .materiel import MATERIEL, materiel_affiche
-from . import regles
+from . import agent_tactique, regles
 from utilisateurApp.roles import (   # droits d'accès centralisés (séances par équipe)
     equipe_de_l_entraineur, joueurs_convocables_ids, peut_planifier_seances, peut_voir_seances,
     seances_modifiables, seances_visibles,
@@ -640,3 +640,25 @@ def tableau(request):
         return JsonResponse({"ok": True, "positions": propre})
     return JsonResponse({"positions": tab.positions})
 
+
+# ---------------------------------------------------------------- tactique en 3D (agent IA)
+def tactique(request):
+    """L'entraîneur écrit une tactique et la voit jouée en 3D avant de l'appliquer sur le terrain."""
+    if not peut_planifier_seances(request.user):
+        return _refuser(request, "La tactique en 3D est réservée aux entraîneurs et à l'administrateur.")
+    return render(request, "training/tactique.html")
+
+
+@require_POST
+def tactique_ia(request):
+    """Un tour de l'agent tacticien : la conversation (JSON) entre, le texte de l'IA sort."""
+    if not peut_planifier_seances(request.user):
+        return _refuser(request, "La tactique en 3D est réservée aux entraîneurs et à l'administrateur.")
+    try:
+        conversation = json.loads(request.body or b"{}").get("messages")
+    except (ValueError, AttributeError):
+        return JsonResponse({"ok": False, "erreur": "données invalides."}, status=400)
+    try:
+        return JsonResponse({"ok": True, "texte": agent_tactique.repondre(conversation)})
+    except agent_tactique.ErreurAgent as e:
+        return JsonResponse({"ok": False, "erreur": str(e)}, status=e.statut)

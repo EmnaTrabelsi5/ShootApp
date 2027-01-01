@@ -273,10 +273,50 @@
   }
 
   /* ---------- 5. Rapport de l'analyste ----------
-     La voix est celle du navigateur (speechSynthesis) : gratuite, sans serveur ni clé.
+     Voix naturelle : MP3 créé par le serveur (voix.py). Sinon, la voix du navigateur (speechSynthesis).
      Les boutons restent cachés si l'ordinateur n'a pas de voix française.
      Le texte est lu phrase par phrase : Chrome coupe les longues lectures. */
+  /* Voix naturelle : le fichier MP3 créé par le serveur (Edge-TTS, voix « Denise »).
+     S'il ne se charge pas, on passe à la voix du navigateur. Renvoie vrai si le MP3 est utilisé. */
+  function initVoixNaturelle(zone, lire, stop, secours) {
+    var audio = document.querySelector("[data-voix-audio]");
+    if (!audio || !audio.getAttribute("src")) return false;
+    var section = document.getElementById("rapport");
+    function changer(etat) {
+      lire.textContent = { arret: "Écouter", lecture: "Pause", pause: "Reprendre" }[etat];
+      stop.hidden = etat === "arret";
+      if (section) section.classList.toggle("is-en-lecture", etat === "lecture");
+    }
+    lire.addEventListener("click", function () {
+      if (audio.paused) {
+        var promesse = audio.play();
+        if (promesse && promesse.catch) promesse.catch(function () { changer("arret"); });
+        changer("lecture");
+      } else { audio.pause(); changer("pause"); }
+    });
+    stop.addEventListener("click", function () { audio.pause(); audio.currentTime = 0; changer("arret"); });
+    audio.addEventListener("ended", function () { changer("arret"); });
+    audio.addEventListener("error", function () {        // fichier introuvable : voix du navigateur
+      audio.remove();
+      var nouveauLire = lire.cloneNode(true), nouveauStop = stop.cloneNode(true);
+      lire.replaceWith(nouveauLire); stop.replaceWith(nouveauStop);
+      nouveauStop.hidden = true; nouveauLire.textContent = "Écouter";
+      zone.hidden = true;
+      secours();
+    });
+    window.addEventListener("pagehide", function () { audio.pause(); });
+    zone.hidden = false;
+    return true;
+  }
+
   function initVoix() {
+    var zone = document.querySelector("[data-voix-boutons]");
+    if (!zone) return;
+    if (initVoixNaturelle(zone, zone.querySelector("[data-voix-lire]"), zone.querySelector("[data-voix-stop]"), initVoixNavigateur)) return;
+    initVoixNavigateur();
+  }
+
+  function initVoixNavigateur() {
     var zone = document.querySelector("[data-voix-boutons]");
     var synthese = window.speechSynthesis;
     if (!zone || !synthese || !window.SpeechSynthesisUtterance) return;
@@ -285,8 +325,9 @@
     var voix = null, etat = "arret", lecture = 0, parole = null;
 
     function choisirVoix() {
-      function note(v) {   // d'abord la France, puis une voix installée sur l'ordinateur (sans Internet)
-        return (/^fr[-_]FR/i.test(v.lang) ? 2 : 0) + (v.localService ? 1 : 0);
+      function note(v) {   // la France d'abord, puis les voix « naturelles » (Edge, Google), moins robotiques
+        return (/^fr[-_]FR/i.test(v.lang) ? 4 : 0) + (/natural|neural|online/i.test(v.name) ? 2 : 0)
+          + (/google/i.test(v.name) ? 1 : 0);
       }
       voix = synthese.getVoices()
         .filter(function (v) { return /^fr\b/i.test(v.lang.replace("_", "-")); })
@@ -354,6 +395,320 @@
     if (synthese.addEventListener) synthese.addEventListener("voiceschanged", choisirVoix);
   }
 
+  /* ---------- 6. « Pourquoi lui ? » (page Préparer le match) ----------
+     Un clic (ou Entrée) sur un joueur du terrain affiche sa fiche à côté du terrain. */
+  function initPourquoi() {
+    document.querySelectorAll("[data-pourquoi]").forEach(function (zone) {
+      var ouverte = null;
+      function montrer(id) {
+        ouverte = ouverte === id ? null : id;              // un deuxième clic referme la fiche
+        zone.querySelectorAll(".prepa-fiche").forEach(function (f) { f.hidden = f.id !== ouverte; });
+        zone.querySelectorAll("[data-fiche]").forEach(function (el) {
+          el.classList.toggle("is-choisi", el.dataset.fiche === ouverte);
+          el.setAttribute("aria-pressed", el.dataset.fiche === ouverte ? "true" : "false");
+        });
+        zone.classList.toggle("has-fiche", !!ouverte);
+      }
+      zone.montrer = montrer;
+      zone.querySelectorAll("[data-fiche]").forEach(function (el) {
+        el.addEventListener("click", function () { if (!zone.vientDeGlisser) montrer(el.dataset.fiche); });
+        el.addEventListener("keydown", function (e) {
+          if (e.key === "Enter" || e.key === " ") { e.preventDefault(); montrer(el.dataset.fiche); }
+        });
+      });
+      zone.querySelectorAll("[data-fermer-fiche]").forEach(function (b) {
+        b.addEventListener("click", function () {
+          var id = ouverte; montrer(ouverte);
+          var noeud = id && zone.querySelector('[data-fiche="' + id + '"]');
+          if (noeud) noeud.focus();
+        });
+      });
+      document.addEventListener("keydown", function (e) { if (e.key === "Escape" && ouverte) montrer(ouverte); });
+      // Après une réponse de l'IA, on ouvre directement la fiche du premier joueur changé
+      var premier = zone.querySelector(".noeud-choix.is-nouveau");
+      if (premier) montrer(premier.dataset.fiche);
+    });
+  }
+
+  /* ---------- 6 bis. « Préparer le match » : étapes, onglets, discussion, glisser-déposer ---------- */
+  function activerOnglet(groupe, id) {
+    var trouve = false;
+    groupe.querySelectorAll("[data-onglet]").forEach(function (b) {
+      var actif = b.dataset.onglet === id;
+      trouve = trouve || actif;
+      b.setAttribute("aria-selected", actif ? "true" : "false");
+      b.tabIndex = actif ? 0 : -1;
+    });
+    if (!trouve) return false;
+    groupe.querySelectorAll('[role="tabpanel"]').forEach(function (p) { p.hidden = p.id !== id; });
+    return true;
+  }
+
+  function initOnglets() {
+    document.querySelectorAll("[data-onglets]").forEach(function (groupe) {
+      var boutons = Array.prototype.slice.call(groupe.querySelectorAll("[data-onglet]"));
+      var depart = groupe.querySelector('[data-onglet][aria-selected="true"]') || boutons[0];
+      if (depart) activerOnglet(groupe, depart.dataset.onglet);
+      boutons.forEach(function (b, i) {
+        b.addEventListener("click", function () { activerOnglet(groupe, b.dataset.onglet); });
+        b.addEventListener("keydown", function (e) {          // flèches gauche / droite entre les onglets
+          var pas = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+          if (!pas) return;
+          e.preventDefault();
+          var suivant = boutons[(i + pas + boutons.length) % boutons.length];
+          activerOnglet(groupe, suivant.dataset.onglet); suivant.focus();
+        });
+      });
+    });
+  }
+
+  function initEtapes() {
+    function aller(id) {
+      var cible = id && document.getElementById(id);
+      if (!cible) return;
+      var groupe = cible.closest("[data-onglets]");
+      if (groupe) activerOnglet(groupe, id);
+    }
+    document.querySelectorAll("[data-ouvrir-etape]").forEach(function (lien) {
+      lien.addEventListener("click", function () { aller(lien.getAttribute("href").slice(1)); });
+    });
+    if (location.hash) aller(location.hash.slice(1));
+  }
+
+  function initFil() {
+    document.querySelectorAll("[data-fil]").forEach(function (fil) { fil.scrollTop = fil.scrollHeight; });
+  }
+
+  function ecrireQuestion(texte) {
+    var champ = document.getElementById("question");
+    if (!champ) return;
+    champ.value = texte;
+    champ.classList.remove("is-pret"); void champ.offsetWidth; champ.classList.add("is-pret");
+    champ.focus({ preventScroll: true });
+    champ.setSelectionRange(texte.length, texte.length);
+    var chat = champ.closest(".salle-chat");
+    if (chat && chat.getBoundingClientRect().top > window.innerHeight - 80) chat.scrollIntoView({ behavior: "smooth", block: "end" });
+  }
+
+  function initQuestions() {
+    document.querySelectorAll("[data-question]").forEach(function (b) {
+      b.addEventListener("click", function () { ecrireQuestion(b.dataset.question); });
+    });
+  }
+
+  /* Glisser un remplaçant du banc sur un titulaire : souris et doigt (Pointer Events).
+     Au clavier : Entrée sur le remplaçant, puis Entrée sur le titulaire. */
+  function initGlisser() {
+    var zone = document.querySelector("[data-glisser]");
+    var bancs = document.querySelectorAll("[data-banc][tabindex]");
+    if (!zone || !bancs.length || !document.getElementById("question")) return;
+    var aide = document.querySelector("[data-aide-banc]");
+    var texteAide = aide ? aide.textContent : "";
+    var cibles = zone.querySelectorAll("[data-cible]");
+    var fantome = null, survol = null, choisiClavier = null;
+
+    function message(nom, cible) {
+      return "Fais entrer " + nom + " à la place de " + cible.dataset.nom + " (" + cible.dataset.poste + ") : qu'est-ce que ça change ?";
+    }
+    function marquer(cible) {
+      if (survol === cible) return;
+      if (survol) survol.classList.remove("is-survol");
+      survol = cible; if (survol) survol.classList.add("is-survol");
+    }
+    function cibleSous(x, y) {
+      var el = document.elementFromPoint(x, y);
+      return el && el.closest ? el.closest("[data-cible]") : null;
+    }
+    function fin(e, chip) {
+      if (fantome) { fantome.remove(); fantome = null; }
+      zone.classList.remove("is-glisse");
+      chip.classList.remove("is-glisse");
+      var cible = e && cibleSous(e.clientX, e.clientY);
+      marquer(null);
+      if (cible) {
+        cible.classList.add("is-depose");
+        setTimeout(function () { cible.classList.remove("is-depose"); }, 900);
+        ecrireQuestion(message(chip.dataset.banc, cible));
+        zone.vientDeGlisser = true; setTimeout(function () { zone.vientDeGlisser = false; }, 50);
+      }
+    }
+
+    bancs.forEach(function (chip) {
+      chip.addEventListener("pointerdown", function (e) {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        var depart = { x: e.clientX, y: e.clientY }, bouge = false;
+        chip.setPointerCapture(e.pointerId);
+        function deplacer(ev) {
+          if (!bouge && Math.hypot(ev.clientX - depart.x, ev.clientY - depart.y) < 5) return;
+          if (!bouge) {
+            bouge = true;
+            fantome = chip.cloneNode(true);
+            fantome.className = "prepa-banc-joueur prepa-fantome";
+            fantome.removeAttribute("tabindex"); fantome.setAttribute("aria-hidden", "true");
+            document.body.appendChild(fantome);
+            zone.classList.add("is-glisse"); chip.classList.add("is-glisse");
+          }
+          fantome.style.transform = "translate(" + (ev.clientX + 8) + "px," + (ev.clientY + 8) + "px)";
+          marquer(cibleSous(ev.clientX, ev.clientY));
+        }
+        function lacher(ev) {
+          chip.removeEventListener("pointermove", deplacer);
+          chip.removeEventListener("pointerup", lacher);
+          chip.removeEventListener("pointercancel", lacher);
+          if (bouge) fin(ev.type === "pointerup" ? ev : null, chip);
+          else if (aide) aide.textContent = "Maintenez et glissez " + chip.dataset.banc + " sur un joueur du terrain.";
+        }
+        chip.addEventListener("pointermove", deplacer);
+        chip.addEventListener("pointerup", lacher);
+        chip.addEventListener("pointercancel", lacher);
+      });
+      chip.addEventListener("keydown", function (e) {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        e.preventDefault();
+        choisiClavier = choisiClavier === chip ? null : chip;
+        bancs.forEach(function (b) { b.classList.toggle("is-glisse", b === choisiClavier); });
+        zone.classList.toggle("is-glisse", !!choisiClavier);
+        if (aide) aide.textContent = choisiClavier ? "Choisissez le titulaire qui sort (Tab puis Entrée), Échap pour annuler." : texteAide;
+        if (choisiClavier && cibles[0]) cibles[0].focus();
+      });
+    });
+    cibles.forEach(function (cible) {
+      cible.addEventListener("keydown", function (e) {
+        if (!choisiClavier || (e.key !== "Enter" && e.key !== " ")) return;
+        e.preventDefault(); e.stopImmediatePropagation();
+        var chip = choisiClavier; choisiClavier = null;
+        chip.classList.remove("is-glisse"); zone.classList.remove("is-glisse");
+        if (aide) aide.textContent = texteAide;
+        ecrireQuestion(message(chip.dataset.banc, cible));
+      }, true);
+    });
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && choisiClavier) {
+        choisiClavier.classList.remove("is-glisse"); zone.classList.remove("is-glisse");
+        choisiClavier.focus(); choisiClavier = null;
+        if (aide) aide.textContent = texteAide;
+      }
+    });
+  }
+
+  /* ---------- 6 ter. Rapport : les moments clés placés sur une frise du match ----------
+     « 45+2 » est placé à 45 ; la frise va jusqu'à 90, ou plus loin s'il y a une prolongation. */
+  function initFriseMatch() {
+    document.querySelectorAll("[data-frise-match]").forEach(function (frise) {
+      var moments = Array.prototype.slice.call(frise.querySelectorAll("[data-minute]"));
+      var minutes = moments.map(function (m) { return parseInt(m.dataset.minute, 10) || 0; });
+      var fin = Math.max(90, Math.max.apply(null, minutes.concat([0])));
+      var repere = frise.querySelector(".frise-match-repere");
+      if (repere) repere.style.left = (45 / fin * 100) + "%";
+      var dernier = -100, rang = 0;
+      moments.forEach(function (m, i) {
+        var position = Math.min(minutes[i] / fin * 100, 100);
+        rang = position - dernier < 6 ? 1 - rang : 0;          // deux moments proches : l'un au-dessus de l'autre
+        dernier = position;
+        m.style.left = position + "%";
+        m.classList.toggle("is-haut", rang === 1);
+        m.addEventListener("mouseenter", function () { allumer(m.dataset.moment, true); });
+        m.addEventListener("mouseleave", function () { allumer(m.dataset.moment, false); });
+        m.addEventListener("click", function () {
+          var ligne = document.getElementById(m.dataset.moment);
+          if (ligne) ligne.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        });
+      });
+      function allumer(id, oui) {
+        var ligne = document.getElementById(id);
+        if (ligne) ligne.classList.toggle("is-allume", oui);
+      }
+      frise.classList.add("is-prete");
+    });
+  }
+
+  /* ---------- 7. Onglet Analyse : filtres de la carte des tirs ----------
+     Par période et par joueur ; le résumé donne le nombre de tirs et l'xG affichés. */
+  function nombreFr(n) { return n.toFixed(2).replace(".", ","); }
+
+  function initFiltresTirs() {
+    document.querySelectorAll("[data-filtres-tirs]").forEach(function (zone) {
+      var periode = "", joueur = "";
+      var choix = zone.querySelector("[data-filtre-joueur]");
+      var resume = zone.querySelector("[data-filtre-resume]");
+      function appliquer() {
+        var nb = 0, xg = 0, buts = 0;
+        zone.querySelectorAll("[data-tir]").forEach(function (el) {
+          var visible = (!periode || el.dataset.periode === periode) && (!joueur || el.dataset.joueur === joueur);
+          el.classList.toggle("is-masque", !visible);
+          if (visible && el.tagName.toLowerCase() === "circle") {
+            nb++; xg += parseFloat(el.dataset.xg) || 0; if (el.dataset.but) buts++;
+          }
+        });
+        if (!resume) return;
+        resume.hidden = !periode && !joueur;
+        resume.textContent = nb + " tir" + (nb > 1 ? "s" : "") + " affiché" + (nb > 1 ? "s" : "")
+          + " · " + buts + " but" + (buts > 1 ? "s" : "") + " · " + nombreFr(xg) + " xG";
+      }
+      zone.querySelectorAll("[data-filtre-periode]").forEach(function (bouton) {
+        bouton.addEventListener("click", function () {
+          periode = bouton.dataset.filtrePeriode;
+          zone.querySelectorAll("[data-filtre-periode]").forEach(function (b) {
+            b.classList.toggle("is-active", b === bouton);
+            b.setAttribute("aria-pressed", b === bouton ? "true" : "false");
+          });
+          appliquer();
+        });
+      });
+      if (choix) choix.addEventListener("change", function () { joueur = choix.value; appliquer(); });
+    });
+  }
+
+  /* ---------- 8. Onglet Analyse : les passes d'un joueur ----------
+     Un clic sur un joueur du réseau garde seulement ses liens ; un deuxième clic remet tout. */
+  function initReseau() {
+    document.querySelectorAll("[data-reseau]").forEach(function (svg) {
+      var resume = svg.closest("figure") && svg.closest("figure").querySelector("[data-reseau-resume]");
+      var choisi = null;
+      function noms() {
+        var n = {};
+        svg.querySelectorAll("[data-joueur-reseau]").forEach(function (g) { n[g.dataset.joueurReseau] = g.dataset.nom; });
+        return n;
+      }
+      function montrer(id) {
+        choisi = choisi === id ? null : id;
+        svg.classList.toggle("is-filtre", !!choisi);
+        var partenaires = {}, total = 0, meilleur = null;
+        svg.querySelectorAll(".lien").forEach(function (l) {
+          var actif = !!choisi && (l.dataset.de === choisi || l.dataset.vers === choisi);
+          l.classList.toggle("is-actif", actif);
+          if (actif) {
+            var autre = l.dataset.de === choisi ? l.dataset.vers : l.dataset.de;
+            var nb = parseInt(l.dataset.nombre, 10) || 0;
+            partenaires[autre] = (partenaires[autre] || 0) + nb;
+            total += nb;
+          }
+        });
+        Object.keys(partenaires).forEach(function (k) { if (!meilleur || partenaires[k] > partenaires[meilleur]) meilleur = k; });
+        svg.querySelectorAll("[data-joueur-reseau]").forEach(function (g) {
+          var id = g.dataset.joueurReseau;
+          g.classList.toggle("is-choisi", id === choisi);
+          g.classList.toggle("is-partenaire", !!partenaires[id]);
+          g.setAttribute("aria-pressed", id === choisi ? "true" : "false");
+        });
+        if (!resume) return;
+        resume.hidden = !choisi;
+        if (choisi) {
+          var n = noms();
+          resume.textContent = n[choisi] + " : " + total + " passes avec ses coéquipiers proches (liens de 3 passes ou plus)"
+            + (meilleur ? ", surtout avec " + n[meilleur] + " (" + partenaires[meilleur] + ")." : ".");
+        }
+      }
+      svg.querySelectorAll("[data-joueur-reseau]").forEach(function (g) {
+        g.addEventListener("click", function () { montrer(g.dataset.joueurReseau); });
+        g.addEventListener("keydown", function (e) {
+          if (e.key === "Enter" || e.key === " ") { e.preventDefault(); montrer(g.dataset.joueurReseau); }
+        });
+      });
+    });
+  }
+
   // <form data-attente="texte"> : après le clic, le bouton est bloqué et affiche ce texte
   function initAttente() {
     document.querySelectorAll("form[data-attente]").forEach(function (formulaire) {
@@ -370,6 +725,15 @@
   function demarrer() {
     restaurer();
     initVoix();
+    initPourquoi();
+    initOnglets();
+    initEtapes();
+    initFil();
+    initQuestions();
+    initGlisser();
+    initFriseMatch();
+    initFiltresTirs();
+    initReseau();
     initAttente();
     initMiniCalendrier();
     initRecherchesSelect();

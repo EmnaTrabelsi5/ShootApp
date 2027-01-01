@@ -1,0 +1,39 @@
+/* YALLA • Gestion des comptes (administrateur). */
+.gc { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
+.gc-tete h1 { margin: 4px 0 8px; font: 800 clamp(40px, 5.5vw, 64px)/.95 var(--display); text-transform: uppercase; color: #0f2118; }
+.gc-tete p { margin: 0; max-width: 60ch; color: #566b5f; }
+.gc-carte { padding: 24px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); }
+.gc-filtres { display: grid; grid-template-columns: minmax(200px, 2fr) minmax(150px, 1fr) minmax(130px, 1fr) auto; gap: 12px; align-items: end; }
+.gc-filtres label { font-size: 14px; font-weight: 600; }
+.gc-filtres input, .gc-filtres select { width: 100%; height: 44px; margin-top: 6px; padding: 0 12px; border: 1px solid rgba(16,48,30,.25); border-radius: 10px; background: #fff; color: #0f2118; font: inherit; font-weight: 400; }
+.gc-total { margin: 16px 0 12px; font-size: 14px; color: #566b5f; }
+.gc-defile { overflow-x: auto; }
+.gc-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.gc-table th { padding: 10px 8px; text-align: left; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: #566b5f; border-bottom: 1px solid rgba(16,48,30,.15); }
+.gc-table td { padding: 12px 8px; border-bottom: 1px solid rgba(16,48,30,.08); vertical-align: middle; }
+.gc-table td.gc-mail { overflow-wrap: anywhere; min-width: 180px; }
+.gc-etat { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; background: #dff3e4; color: #186330; }
+.gc-etat.is-suspendu { background: #fbe3e7; color: #a50d26; }
+.gc-actions { display: flex; gap: 6px; justify-content: flex-end; }
+.gc-actions form { margin: 0; }
+.gc-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 0 16px; border: 1.5px solid rgba(16,48,30,.2); border-radius: 999px; background: #fff; color: #0f2118; font: 600 14px/1 inherit; font-family: inherit; text-decoration: none; cursor: pointer; }
+.gc-btn:hover { background: #f4f6f1; }
+.gc-btn.is-plein { min-height: 44px; border-color: transparent; background: #d4ff3a; }
+.gc-btn.is-danger { color: #c8102e; border-color: rgba(200,16,46,.4); }
+.gc-btn.is-danger-plein { color: #fff; background: #c8102e; border-color: #c8102e; }
+.gc-btn:focus-visible, .gc-filtres :focus-visible { outline: 2px solid #1f7a3a; outline-offset: 2px; }
+.gc-pages { display: flex; align-items: center; justify-content: center; gap: 16px; margin-top: 20px; font-size: 14px; }
+.gc-confirme { max-width: 640px; margin: 0 auto; }
+.gc-confirme h1 { margin: 0 0 16px; font: 800 36px/1 var(--display); text-transform: uppercase; color: #0f2118; }
+.gc-confirme ul { margin: 8px 0 20px; padding-left: 20px; }
+.gc-confirme .gc-actions { flex-wrap: wrap; margin-top: 20px; }
+.gc-case { display: flex; gap: 10px; align-items: flex-start; font-weight: 600; }
+.gc-case input { width: 20px; height: 20px; flex: none; accent-color: #c8102e; }
+@media (max-width: 900px) { .gc-filtres { grid-template-columns: 1fr 1fr; } .gc-carte { padding: 16px; } }
+.gc-table .gc-btn { padding: 0 12px; font-size: 13px; }
+.gc-alerte { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
+.gc-alerte img, .gc-sans-photo { width: 200px; height: 150px; object-fit: cover; border-radius: 14px; background: #eef2ec; }
+.gc-sans-photo { display: grid; place-items: center; font-size: 14px; color: #566b5f; }
+.gc-alerte h2 { margin: 0 0 8px; font-size: 20px; }
+.gc-alerte p { margin: 0 0 14px; line-height: 1.6; overflow-wrap: anywhere; }
+.gc-alerte .gc-actions { justify-content: flex-start; flex-wrap: wrap; }

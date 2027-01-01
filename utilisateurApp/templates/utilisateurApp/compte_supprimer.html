@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Supprimer un compte • YALLA{% endblock %}
+{% block nav_dashboard %}active{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/gestion-comptes.css' %}?v=3">{% endblock %}
+
+{% block content %}
+<section class="gc-carte gc-confirme">
+  <h1>Supprimer ce compte ?</h1>
+  <p><strong>{{ compte.prenom }} {{ compte.nom }}</strong> · {{ compte.get_role_display }}<br>ID #{{ compte.pk|stringformat:"d" }} · {{ compte.email }}</p>
+  {% if liees %}
+  <p>Ces données seront aussi effacées :</p>
+  <ul>{% for nom, nb in liees %}<li>{{ nb }} {{ nom }}</li>{% endfor %}</ul>
+  {% else %}
+  <p>Aucune autre donnée ne sera effacée.</p>
+  {% endif %}
+
+  <form method="post" id="suppression">
+    {% csrf_token %}
+    <label class="gc-case"><input type="checkbox" name="confirmation" value="oui" required> Je comprends que cette suppression est définitive.</label>
+  </form>
+  {% if compte.is_active %}
+  <form method="post" action="{% url 'comptes:changer_etat' compte.pk %}" id="suspension">{% csrf_token %}<input type="hidden" name="etat" value="suspendu"></form>
+  {% endif %}
+  <div class="gc-actions">
+    <a class="gc-btn" href="{% url 'comptes:gestion' %}">Annuler</a>
+    {% if compte.is_active %}<button type="submit" form="suspension" class="gc-btn">Suspendre plutôt</button>{% endif %}
+    <button type="submit" form="suppression" class="gc-btn is-danger-plein">Supprimer définitivement</button>
+  </div>
+</section>
+{% endblock %}

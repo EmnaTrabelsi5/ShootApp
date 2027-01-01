@@ -9,6 +9,7 @@ RAYON_MIN = 0.9            # un tout petit tir reste visible
 RAYON_MIN_BUT = 1.4        # un but doit toujours se voir
 RAYON_TIR = 4.5            # rayon d'un tir à xG = 1 : la SURFACE du cercle est proportionnelle à l'xG
 DISTANCE_JOUEURS = 7       # distance minimale entre deux joueurs dessinés dans le réseau
+NOM_LARGEUR, NOM_HAUTEUR = 11, 8   # zone où deux noms (écrits sous les joueurs) se cacheraient
 ECART_XG = 0.3             # en dessous, on considère que les occasions se valent
 ZONES = {
     "défensif": "près de son propre but",
@@ -38,10 +39,28 @@ def phrase_occasions(nom_dom, nom_ext, score_dom, score_ext, xg_dom, xg_ext):
     return f"{dominant} a eu les meilleures occasions, mais {gagnant} a gagné."
 
 
+def mi_temps(minute):
+    """« 45+2 » -> "1", « 67 » -> "2", « 105 » -> "prolongation" (pour les filtres de la carte des tirs)."""
+    base = int(str(minute).split("+")[0] or 0)
+    return "1" if base <= 45 else "2" if base <= 90 else "prolongation"
+
+
+def tireurs(cercles):
+    """Joueurs qui ont tiré, pour le filtre : équipe à domicile d'abord, puis le plus de tirs."""
+    compte = {}
+    for c in cercles:
+        cle = (c["cote"], c["joueur_id"] if c["joueur_id"] is not None else c["joueur"])
+        compte.setdefault(cle, {"cle": f"{cle[0]}-{cle[1]}", "nom": c["joueur"], "cote": c["cote"], "equipe": c["equipe"], "tirs": 0})
+        compte[cle]["tirs"] += 1
+    return sorted(compte.values(), key=lambda t: (t["cote"] != "domicile", -t["tirs"], t["nom"]))
+
+
 def dessiner_tirs(tirs, noms):
     """Un cercle par tir. Les plus gros d'abord : les petits restent visibles par-dessus."""
     cercles = [{
         **t,
+        "mi_temps": mi_temps(t["minute"]),
+        "cle_joueur": f"{t['cote']}-{t['joueur_id'] if t['joueur_id'] is not None else t['joueur']}",
         "equipe": noms[t["cote"]],
         "rayon": round(max(RAYON_MIN_BUT if t["but"] else RAYON_MIN, RAYON_TIR * math.sqrt(t["xg"])), 2),
         "xg_texte": nombre_fr(t["xg"]),
@@ -83,21 +102,36 @@ def ecarter(joueurs):
     return joueurs
 
 
+def noms_au_dessus(joueurs):
+    """Deux joueurs proches : le nom écrit sous le plus haut cacherait l'autre joueur.
+    On écrit donc le nom du plus haut au-dessus de lui. Renvoie les ids concernés."""
+    dessus = set()
+    for i, a in enumerate(joueurs):
+        for b in joueurs[i + 1:]:
+            if abs(a["x"] - b["x"]) < NOM_LARGEUR and abs(a["y"] - b["y"]) < NOM_HAUTEUR:
+                dessus.add((a if a["y"] <= b["y"] else b)["id"])
+    return dessus
+
+
 def dessiner_reseau(reseau):
     """Traits (épaisseur selon le nombre de passes) et joueurs (position moyenne)."""
     joueurs = {j["id"]: j for j in ecarter(reseau["joueurs"])}
+    dessus = noms_au_dessus(list(joueurs.values()))
     maximum = max((lien["nombre"] for lien in reseau["liens"]), default=1)
     central = reseau["joueur_central"]
     return {
         "liens": [{
+            "de": lien["de"], "vers": lien["vers"], "nombre": lien["nombre"],
             "x1": joueurs[lien["de"]]["x"], "y1": joueurs[lien["de"]]["y"],
             "x2": joueurs[lien["vers"]]["x"], "y2": joueurs[lien["vers"]]["y"],
             "epaisseur": round(0.25 + 1.75 * lien["nombre"] / maximum, 2),
+            "opacite": round(0.3 + 0.65 * lien["nombre"] / maximum, 2),     # les passes nombreuses ressortent
             "titre": f"{joueurs[lien['de']]['nom']} – {joueurs[lien['vers']]['nom']} : {lien['nombre']} passes",
         } for lien in reseau["liens"] if lien["de"] in joueurs and lien["vers"] in joueurs],
         "joueurs": [{
             **j,
             "nom_court": j["nom"].split()[-1],
+            "nom_dessus": j["id"] in dessus,
             "central": bool(central) and j["id"] == central["id"],
         } for j in joueurs.values()],
         "central": central,
@@ -111,6 +145,7 @@ def preparer_dessins(match, analyse, cote):
     chiffres = {c: analyse[c]["indicateurs"] for c in noms}
     buts_tires = sum(t["but"] for t in analyse["tirs"])
     cle = analyse["joueur_cle"]
+    tirs = dessiner_tirs(analyse["tirs"], noms)
     return {
         "cote": cote,
         "equipe": noms[cote],
@@ -119,7 +154,9 @@ def preparer_dessins(match, analyse, cote):
         "phrase": phrase_occasions(*noms.values(), match.score_domicile, match.score_exterieur,
                                    chiffres["domicile"]["xg"], chiffres["exterieur"]["xg"]),
         "joueur_cle": {**cle, "equipe": noms[cle["cote"]]} if cle else None,
-        "tirs": dessiner_tirs(analyse["tirs"], noms),
+        "tirs": tirs,
+        "tireurs": tireurs(tirs),
+        "prolongation": any(t["mi_temps"] == "prolongation" for t in tirs),
         "buts_contre_son_camp": sum(c["buts"] for c in chiffres.values()) - buts_tires,
         "heatmap": dessiner_heatmap(analyse[cote]["heatmap"]),
         "reseau": dessiner_reseau(analyse[cote]["reseau"]),

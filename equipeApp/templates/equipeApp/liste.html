@@ -6,13 +6,20 @@
 
 {% block extra_css %}
   <link rel="stylesheet" href="{% static 'css/entraineurs.css' %}?v=2.0">
-  <link rel="stylesheet" href="{% static 'css/equipes.css' %}?v=5.5">
+  <link rel="stylesheet" href="{% static 'css/equipes.css' %}?v=6.4">
 {% endblock %}
 
 {% block content %}
 <div class="eq-page-content" id="eq-page-content">
   {# =================== HERO & STATISTIQUES (STYLE MATCHS) =================== #}
-  <section class="hero" id="hero-equipes">
+  <section class="hero{% if peut_gerer %} has-alertes-top{% endif %}" id="hero-equipes">
+    {% if peut_gerer %}
+      <button type="button" class="eq-ia-alert-top" id="eq-ia-alert-fab" hidden aria-label="Ouvrir les alertes IA">
+        <span class="eq-ia-fab-ic">{% icon "alert" %}</span>
+        <span class="eq-ia-fab-txt">Alertes</span>
+        <span class="eq-ia-fab-count" id="eq-ia-fab-count">0</span>
+      </button>
+    {% endif %}
     <div class="hero-copy">
       <p class="eyebrow"><span class="live-dot"></span>{% if peut_gerer %}Administration{% else %}Présidence · Consultation{% endif %} · Saison {{ saison }}</p>
       <h1 class="hero-title" data-split>Les équipes<br><span class="hero-title-2">du club</span></h1>
@@ -170,15 +177,6 @@
   </section>
 </div>
 
-{# =================== BOUTON FLOTTANT ALERTES ROUGE & ORANGE (ADMIN UNIQUEMENT SUR /equipes/) =================== #}
-{% if peut_gerer %}
-<button type="button" class="eq-ia-alert-fab" id="eq-ia-alert-fab" hidden aria-label="Ouvrir les alertes et recommandations IA">
-  <span class="eq-ia-fab-ic">{% icon "alert" %}</span>
-  <span class="eq-ia-fab-txt">Alertes</span>
-  <span class="eq-ia-fab-count" id="eq-ia-fab-count">0</span>
-</button>
-{% endif %}
-
 {# =================== MODAL DE CONFIRMATION DE SUPPRESSION (ARRIÈRE-PLAN FLOU) =================== #}
 {% if peut_gerer %}
 <div class="dialog-wrap eq-modal-backdrop" id="eq-delete-modal" hidden role="dialog" aria-modal="true" aria-labelledby="eq-delete-title">
@@ -198,14 +196,22 @@
 </div>
 {% endif %}
 
-{# =================== MODAL ALERTES & RECOMMANDATIONS IA (ADMIN UNIQUEMENT SUR /equipes/) =================== #}
+{# =================== MODAL ALERTES INTELLIGENTES GROUPÉES (ADMIN UNIQUEMENT SUR /equipes/) =================== #}
 {% if peut_gerer %}
 <div class="dialog-wrap eq-modal-backdrop" id="eq-alerte-modal" hidden role="dialog" aria-modal="true" aria-labelledby="eq-alerte-modal-heading">
   <div class="dialog eq-alerte-dialog">
     <button type="button" class="eq-modal-close" data-alerte-close aria-label="Fermer la fenêtre">{% icon "x" %}</button>
     <div class="eq-alerte-modal-top">
-      <span class="eq-ia-kicker" style="margin-bottom: 4px; display: block;">Notifications &amp; Recommandations IA</span>
-      <h2 id="eq-alerte-modal-heading" class="eq-alerte-modal-title">Alertes intelligentes</h2>
+      <div class="eq-alerte-modal-head-row">
+        <div>
+          <span class="eq-ia-kicker" style="margin-bottom: 4px; display: block;">Alertes &amp; Notifications IA · Sans recommandations intégrées</span>
+          <h2 id="eq-alerte-modal-heading" class="eq-alerte-modal-title">Alertes intelligentes</h2>
+        </div>
+        <button type="button" class="eq-btn-voice" id="eq-alerte-voice-btn" title="Écouter le résumé des alertes" aria-label="Écouter le résumé des alertes">
+          <svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+          <span>Écouter</span>
+        </button>
+      </div>
     </div>
     <div class="eq-ia-alert-tabs" id="eq-ia-alert-tabs">
       <button type="button" class="eq-ia-tab-btn is-critique is-active" data-prio-tab="CRITIQUE">
@@ -215,15 +221,20 @@
         Moyennes (<span id="eq-tab-moy-count">0</span>) · En progression
       </button>
     </div>
+    <div class="eq-alerte-search-row">
+      {% icon "search" %}
+      <input type="text" id="eq-alerte-search" placeholder="Rechercher une équipe par son nom…" autocomplete="off" aria-label="Filtrer les alertes par nom d'équipe">
+    </div>
     <div class="eq-alerte-modal-body" id="eq-alerte-modal-list"></div>
     <div class="dialog-actions eq-alerte-modal-actions">
       <button type="button" class="btn btn-ghost" data-alerte-close>Fermer</button>
     </div>
   </div>
 </div>
+{% include "equipeApp/_chatbot_ia.html" %}
 {% endif %}
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'js/equipes.js' %}?v=5.0" defer></script>
+<script src="{% static 'js/equipes.js' %}?v=6.4" defer></script>
 {% endblock %}

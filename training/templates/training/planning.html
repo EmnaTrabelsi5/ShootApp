@@ -31,7 +31,8 @@
       <h1 class="hero-title">Planning<br><span class="hero-title-2">&amp; Séances</span></h1>
       <p class="hero-sub">Micro-cycle préparatoire : suivi de charge, convocations et tactique de match.</p>
       <div class="hero-actions">
-        {% if peut_planifier %}<button type="button" class="btn btn-primary" data-planifier><span class="btn-ic">{% icon "plus" %}</span><span>Planifier un entraînement</span></button>{% endif %}
+        {% if peut_planifier %}<button type="button" class="btn btn-primary" data-planifier><span class="btn-ic">{% icon "plus" %}</span><span>Planifier un entraînement</span></button>
+        <a class="btn btn-ghost" href="{% url 'seances:tactique' %}">Tester une tactique en 3D</a>{% endif %}
       </div>
     </div>
   </section>
@@ -578,6 +579,7 @@
 <script src="{% static 'training/js/validation.js' %}?v=40"></script>
 <script src="{% static 'training/js/wizard.js' %}?v=40"></script>
 <script src="{% static 'training/js/planifier.js' %}?v=45"></script>
+<script src="{% static 'training/js/tactique-planif.js' %}?v=1"></script>
 <script src="{% static 'training/js/details.js' %}?v=5"></script>
 <script src="{% static 'training/js/filtres.js' %}?v=5"></script>
 {% if vue == 'mois' %}<script src="{% static 'training/js/calendrier.js' %}?v=1"></script>{% endif %}

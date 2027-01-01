@@ -7,7 +7,7 @@ from django.urls import reverse
 from django.utils import timezone
 from PIL import Image
 
-from competitionApp.models import Competition, EvenementMatch, Match
+from competitionApp.models import Competition, EvenementMatch, Match, StatistiqueMatch
 from entraineurApp.models import Entrainement, Entraineur
 from joueurApp.models import Joueur, Performance
 from presidentApp.models import President
@@ -836,4 +836,406 @@ class EquipesTests(TestCase):
             )
         self.equipe.refresh_from_db()
         self.assertEqual(self.equipe.ville, "Monastir")
+
+    def test_chatbot_ia_priorite_coach_simulation_appliquer_et_droits(self):
+        import json
+
+        # Préparer un entraîneur Gardiens (ordre alphabétique avant Principal) et un Principal libre
+        coach_gb = compte(
+            Entraineur, "coach_gb@t.tn",
+            type=Entraineur.TypeEntraineur.GARDIENS,
+            specialite=Entraineur.Specialite.GARDIENS,
+        )
+        coach_gb.prenom, coach_gb.nom = "Karim", "Ayari"
+        coach_gb.save()
+
+        coach_princ = compte(
+            Entraineur, "coach_princ@t.tn",
+            type=Entraineur.TypeEntraineur.PRINCIPAL,
+        )
+        coach_princ.prenom, coach_princ.nom = "Khaled", "Ben Yahia"
+        coach_princ.save()
+
+        pres_libre = compte(
+            President, "pres_libre@t.tn", nationalite="Tunisienne",
+            date_debut_presidence=date(2023, 1, 1), date_naissance=date(1979, 5, 10),
+        )
+        pres_libre.prenom, pres_libre.nom = "Moncef", "Kallel"
+        pres_libre.save()
+
+        eq_sans = Equipe.objects.create(
+            nom="Aston Test", ville="Londres", pays="Angleterre", niveau="Pro", date_creation=date(1900, 1, 1),
+        )
+        gb_libre = compte(Joueur, "gb_chat@t.tn", poste="GB", numero_maillot=1, statut="DISPONIBLE")
+
+        url_chat = reverse("equipes:chat_ia")
+        url_apply = reverse("equipes:chat_ia_appliquer")
+
+        # 1) HTML /equipes/ : Admin voit Alertes en haut + bouton icône IA seul + bouton Équipe + micro + filtre par nom + voix, PAS de PDF
+        self.client.force_login(self.admin)
+        r_adm = self.client.get(reverse("equipes:liste"))
+        self.assertContains(r_adm, 'id="eq-chat-fab"')
+        self.assertNotContains(r_adm, 'eq-chat-fab-txt')
+        self.assertContains(r_adm, 'id="eq-chat-equipe-btn"')
+        self.assertContains(r_adm, 'id="eq-chat-equipe-popover"')
+        self.assertContains(r_adm, 'id="eq-chat-mic"')
+        self.assertContains(r_adm, 'id="eq-chat-voice-status"')
+        self.assertContains(r_adm, 'data-chat-intent="jumeau_tactique"')
+        self.assertContains(r_adm, 'data-chat-intent="chemin_optimal"')
+        self.assertContains(r_adm, 'id="eq-chat-drawer"')
+        self.assertContains(r_adm, 'eq-ia-alert-top')
+        self.assertNotContains(r_adm, 'id="eq-chat-equipe-select"')
+        self.assertContains(r_adm, 'Rechercher une équipe par son nom')
+        self.assertContains(r_adm, 'id="eq-alerte-search"')
+        self.assertContains(r_adm, 'id="eq-alerte-voice-btn"')
+        self.assertNotContains(r_adm, "Exporter en PDF")
+        self.assertNotContains(r_adm, "Recommandations prioritaires")
+
+        # Président et autres rôles : PAS de Chatbot IA ni d'accès API
+        for acteur in (self.pres, self.joueur, self.coach, self.staff, self.scout):
+            self.client.force_login(acteur)
+            if acteur == self.pres:
+                r_p = self.client.get(reverse("equipes:liste"))
+                self.assertNotContains(r_p, 'id="eq-chat-fab"')
+                self.assertNotContains(r_p, 'id="eq-chat-drawer"')
+            self.assertEqual(
+                self.client.post(
+                    url_chat,
+                    data=json.dumps({"equipe_id": eq_sans.pk, "message": "qui choisir"}),
+                    content_type="application/json",
+                    headers={"x-requested-with": "XMLHttpRequest"},
+                ).status_code,
+                403,
+            )
+            self.assertEqual(
+                self.client.post(
+                    url_apply,
+                    data=json.dumps({"equipe_id": eq_sans.pk, "action_type": "assign_president", "target_id": pres_libre.pk}),
+                    content_type="application/json",
+                    headers={"x-requested-with": "XMLHttpRequest"},
+                ).status_code,
+                403,
+            )
+
+        self.client.force_login(self.admin)
+
+        # 2) Priorité d'entraîneur dans ia.py : Principal avant Gardiens
+        analyse = executer_analyse_equipes(est_admin=True)
+        al_coach = next(a for a in analyse["alertes"] if a["equipe_id"] == eq_sans.pk and a["code"] == "sans-entraineur")
+        self.assertEqual(al_coach["recommandations"][0]["titre"], "Khaled Ben Yahia")
+
+        # 3) Salutation simple : ne déverse pas de recommandations
+        r_hi = self.client.post(
+            url_chat,
+            data=json.dumps({"equipe_id": eq_sans.pk, "message": "Bonjour"}),
+            content_type="application/json",
+        )
+        self.assertEqual(r_hi.status_code, 200)
+        d_hi = r_hi.json()
+        self.assertTrue(d_hi["ok"])
+        self.assertEqual(d_hi["actions"], [])
+
+        # 4) Qui choisir (entraîneur) -> Principal en #1
+        r_who = self.client.post(
+            url_chat,
+            data=json.dumps({"equipe_id": eq_sans.pk, "alerte_id": al_coach["id"], "intent": "qui_choisir", "message": "Qui choisir ?"}),
+            content_type="application/json",
+        )
+        self.assertEqual(r_who.status_code, 200)
+        d_who = r_who.json()
+        self.assertEqual(d_who["actions"][0]["target_id"], coach_princ.pk)
+        self.assertEqual(d_who["actions"][0]["delta_score"], 8.0)
+
+        # 5) Autre choix avec exclude_ids -> propose le coach suivant sans modifier la base
+        r_other = self.client.post(
+            url_chat,
+            data=json.dumps({
+                "equipe_id": eq_sans.pk,
+                "message": "Autre entraîneur ?",
+                "exclude_ids": [f"assign_entraineur:{coach_princ.pk}"],
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(r_other.status_code, 200)
+        self.assertTrue(all(a["target_id"] != coach_princ.pk for a in r_other.json()["actions"]))
+
+        # 6) Simulation : ne modifie PAS la base et calcule avant -> après
+        r_sim = self.client.post(
+            url_chat,
+            data=json.dumps({"equipe_id": eq_sans.pk, "intent": "simulation", "message": "Combien de points si j'ajoute un président ?"}),
+            content_type="application/json",
+        )
+        d_sim = r_sim.json()
+        self.assertEqual(d_sim["simulation"]["delta_score"], 7.0)
+        eq_sans.refresh_from_db()
+        self.assertIsNone(eq_sans.president_id)
+
+        # 7) Plan d'action complet + Urgences globales
+        r_plan = self.client.post(
+            url_chat,
+            data=json.dumps({"equipe_id": eq_sans.pk, "intent": "plan_action", "message": "Plan d'action complet"}),
+            content_type="application/json",
+        )
+        self.assertGreaterEqual(len(r_plan.json()["actions"]), 3)
+        self.assertGreater(r_plan.json()["simulation"]["delta_score"], 0)
+
+        r_urg = self.client.post(
+            url_chat,
+            data=json.dumps({"intent": "urgences", "message": "Quelle équipe en premier ?"}),
+            content_type="application/json",
+        )
+        self.assertTrue(any(e["equipe_id"] == eq_sans.pk for e in r_urg.json()["equipes_suggerees"]))
+
+        # 7b) Questions générales SANS équipe sélectionnée + détection auto de 1 ou 2 équipes par leur nom
+        r_gen_pres = self.client.post(
+            url_chat,
+            data=json.dumps({"message": "Combien d'équipes sans président ?"}),
+            content_type="application/json",
+        )
+        self.assertEqual(r_gen_pres.status_code, 200)
+        self.assertIn("Aston Test", r_gen_pres.json()["reply"])
+
+        r_gen_best = self.client.post(
+            url_chat,
+            data=json.dumps({"message": "Quelle est la meilleure équipe ?"}),
+            content_type="application/json",
+        )
+        self.assertEqual(r_gen_best.status_code, 200)
+        self.assertIn("Top 5", r_gen_best.json()["reply"])
+
+        r_gen_cmp = self.client.post(
+            url_chat,
+            data=json.dumps({"message": "Compare Étoile Test et Aston Test"}),
+            content_type="application/json",
+        )
+        self.assertEqual(r_gen_cmp.status_code, 200)
+        self.assertIn("Comparaison", r_gen_cmp.json()["reply"])
+        self.assertIn("Étoile Test", r_gen_cmp.json()["reply"])
+        self.assertIn("Aston Test", r_gen_cmp.json()["reply"])
+
+        r_gen_auto = self.client.post(
+            url_chat,
+            data=json.dumps({"message": "Qui choisir pour Aston Test ?"}),
+            content_type="application/json",
+        )
+        self.assertEqual(r_gen_auto.status_code, 200)
+        self.assertTrue(r_gen_auto.json()["actions"])
+
+        # 7c) Les 4 boutons rapides en mode général donnent 4 réponses DISTINCTES
+        replies_4 = []
+        for label, intent in [
+            ("Quelle équipe en premier ?", "urgences"),
+            ("Qui choisir ?", "qui_choisir"),
+            ("Combien de points je gagne ?", "simulation"),
+            ("Plan d'action complet", "plan_action"),
+        ]:
+            rq = self.client.post(
+                url_chat,
+                data=json.dumps({"intent": intent, "message": label}),
+                content_type="application/json",
+            )
+            self.assertEqual(rq.status_code, 200)
+            replies_4.append(rq.json()["reply"])
+        self.assertEqual(len(set(replies_4)), 4)
+
+        # 8) Appliquer les solutions (président, entraîneur, staff, scout, joueur) et vérifier la résolution en direct
+        al_pres_id = f"eq-{eq_sans.pk}-sans-president"
+        r_ap_pres = self.client.post(
+            url_apply,
+            data=json.dumps({
+                "equipe_id": eq_sans.pk,
+                "action_type": "assign_president",
+                "target_id": pres_libre.pk,
+                "alerte_id": al_pres_id,
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(r_ap_pres.status_code, 200)
+        d_ap_pres = r_ap_pres.json()
+        self.assertTrue(d_ap_pres["ok"])
+        self.assertTrue(d_ap_pres["alerte_resolue"])
+        self.assertEqual(d_ap_pres["delta_score"], 7.0)
+        eq_sans.refresh_from_db()
+        self.assertEqual(eq_sans.president_id, pres_libre.pk)
+
+        r_ap_coach = self.client.post(
+            url_apply,
+            data=json.dumps({
+                "equipe_id": eq_sans.pk,
+                "action_type": "assign_entraineur",
+                "target_id": coach_princ.pk,
+                "alerte_id": al_coach["id"],
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(r_ap_coach.status_code, 200)
+        self.assertTrue(r_ap_coach.json()["alerte_resolue"])
+        coach_princ.refresh_from_db()
+        self.assertEqual(coach_princ.equipe_id, eq_sans.pk)
+
+        for action_type, target_id in [
+            ("add_staff", self.staff.pk),
+            ("add_scout", self.scout.pk),
+            ("add_joueur", gb_libre.pk),
+        ]:
+            r_ap = self.client.post(
+                url_apply,
+                data=json.dumps({"equipe_id": eq_sans.pk, "action_type": action_type, "target_id": target_id}),
+                content_type="application/json",
+            )
+            self.assertEqual(r_ap.status_code, 200)
+            self.assertTrue(r_ap.json()["ok"])
+
+        self.assertTrue(eq_sans.staff.filter(pk=self.staff.pk).exists())
+        self.assertTrue(eq_sans.scouts.filter(pk=self.scout.pk).exists())
+        gb_libre.refresh_from_db()
+        self.assertEqual(gb_libre.equipe_id, eq_sans.pk)
+
+        # Action invalide refusée
+        r_bad = self.client.post(
+            url_apply,
+            data=json.dumps({"equipe_id": eq_sans.pk, "action_type": "delete_all", "target_id": 1}),
+            content_type="application/json",
+        )
+        self.assertEqual(r_bad.status_code, 400)
+
+    def test_ia_avancee_jumeau_tactique_et_chemin_optimal_milp(self):
+        import json
+
+        # Préparer 3 équipes avec des statistiques de match distinctes
+        eq_cible = Equipe.objects.create(
+            nom="Tactique FC", ville="Londres", pays="Angleterre", niveau="Pro", date_creation=date(1910, 1, 1),
+        )
+        comp = Competition.objects.create(
+            nom="Coupe Tactique", type="Championnat",
+            date_debut=date.today() - timedelta(days=20),
+            date_fin=date.today() + timedelta(days=20),
+        )
+        comp.equipes.add(self.equipe, self.autre, eq_cible)
+        m1 = Match.objects.create(
+            competition=comp, equipe_domicile=self.equipe, equipe_exterieur=self.autre,
+            date_heure=timezone.now() - timedelta(days=8),
+            score_domicile=2, score_exterieur=1, statut=Match.Statut.TERMINE,
+        )
+        m2 = Match.objects.create(
+            competition=comp, equipe_domicile=eq_cible, equipe_exterieur=self.autre,
+            date_heure=timezone.now() - timedelta(days=4),
+            score_domicile=1, score_exterieur=0, statut=Match.Statut.TERMINE,
+        )
+        # Étoile Test et Tactique FC ont un jeu de possession proche ; Autre a un style direct/agressif opposé
+        StatistiqueMatch.objects.create(
+            match=m1, equipe=self.equipe, possession=62, tirs=18, tirs_cadres=7,
+            passes=620, passes_reussies=530, corners=8, fautes=9,
+        )
+        StatistiqueMatch.objects.create(
+            match=m1, equipe=self.autre, possession=38, tirs=7, tirs_cadres=2,
+            passes=310, passes_reussies=210, corners=2, fautes=18,
+        )
+        StatistiqueMatch.objects.create(
+            match=m2, equipe=eq_cible, possession=60, tirs=16, tirs_cadres=6,
+            passes=590, passes_reussies=500, corners=7, fautes=10,
+        )
+        StatistiqueMatch.objects.create(
+            match=m2, equipe=self.autre, possession=40, tirs=8, tirs_cadres=3,
+            passes=330, passes_reussies=220, corners=3, fautes=17,
+        )
+        EvenementMatch.objects.create(
+            match=m1, equipe=self.equipe, type_evenement=EvenementMatch.TypeEvenement.BUT, minute=82,
+        )
+
+        # Ressources disponibles pour l'optimiseur MILP
+        pres_milp = compte(
+            President, "pres_milp@t.tn", nationalite="Tunisienne",
+            date_debut_presidence=date(2022, 1, 1), date_naissance=date(1978, 4, 1),
+        )
+        coach_milp = compte(
+            Entraineur, "coach_milp@t.tn", type=Entraineur.TypeEntraineur.PRINCIPAL,
+        )
+        scout_milp = compte(Scout, "scout_milp@t.tn", type="National")
+        staff_milp = compte(Staff, "staff_milp@t.tn")
+
+        self.client.force_login(self.admin)
+        url_chat = reverse("equipes:chat_ia")
+        url_apply = reverse("equipes:chat_ia_appliquer")
+
+        # 1) Métier #4 Jumeau Tactique en mode équipe (détection auto + bouton intent)
+        r_jum_eq = self.client.post(
+            url_chat,
+            data=json.dumps({"equipe_id": eq_cible.pk, "intent": "jumeau_tactique", "message": "Jumeau tactique"}),
+            content_type="application/json",
+        )
+        self.assertEqual(r_jum_eq.status_code, 200)
+        d_jum_eq = r_jum_eq.json()
+        self.assertIn("Style tactique de **Tactique FC**", d_jum_eq["reply"])
+        self.assertEqual(d_jum_eq["equipes_suggerees"][0]["equipe_id"], self.equipe.pk)
+
+        # 2) Métier #4 en mode général (carte des styles + paire la plus jumelle)
+        r_jum_gen = self.client.post(
+            url_chat,
+            data=json.dumps({"intent": "jumeau_tactique", "message": "Jumeau tactique"}),
+            content_type="application/json",
+        )
+        self.assertEqual(r_jum_gen.status_code, 200)
+        self.assertIn("Carte des styles de jeu IA", r_jum_gen.json()["reply"])
+        self.assertIn("Paire la plus jumelle", r_jum_gen.json()["reply"])
+
+        # 3) Métier #6 Chemin Optimal MILP en mode général
+        r_opt_gen = self.client.post(
+            url_chat,
+            data=json.dumps({"intent": "chemin_optimal", "message": "Chemin optimal"}),
+            content_type="application/json",
+        )
+        self.assertEqual(r_opt_gen.status_code, 200)
+        self.assertIn("MILP", r_opt_gen.json()["reply"])
+        self.assertTrue(r_opt_gen.json()["equipes_suggerees"])
+
+        # 4) Métier #6 Chemin Optimal MILP sur Tactique FC + application en lot (Tout appliquer)
+        r_opt_eq = self.client.post(
+            url_chat,
+            data=json.dumps({
+                "message": "Donne-moi la meilleure combinaison pour passer en élite pour Tactique FC",
+                "equipe_id": eq_cible.pk,
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(r_opt_eq.status_code, 200)
+        d_opt = r_opt_eq.json()
+        self.assertIn("Chemin optimal IA (**MILP**)", d_opt["reply"])
+        self.assertGreaterEqual(len(d_opt["actions"]), 2)
+        self.assertIsNotNone(d_opt["batch_actions"])
+        self.assertGreater(d_opt["simulation"]["delta_score"], 0)
+
+        # Appliquer tout le chemin optimal en 1 requête atomique
+        r_batch = self.client.post(
+            url_apply,
+            data=json.dumps({
+                "equipe_id": eq_cible.pk,
+                "actions": d_opt["batch_actions"]["actions"],
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(r_batch.status_code, 200)
+        d_batch = r_batch.json()
+        self.assertTrue(d_batch["ok"])
+        self.assertGreater(d_batch["score_apres"], d_batch["score_avant"])
+        eq_cible.refresh_from_db()
+        self.assertIsNotNone(eq_cible.president_id)
+        self.assertTrue(hasattr(eq_cible, "entraineur") and eq_cible.entraineur is not None)
+        self.assertTrue(eq_cible.staff.exists() or eq_cible.scouts.exists())
+
+        # Sécurité : action invalide dans un lot -> 400
+        r_batch_bad = self.client.post(
+            url_apply,
+            data=json.dumps({
+                "equipe_id": eq_cible.pk,
+                "actions": [{"action_type": "delete_all", "target_id": 1}],
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(r_batch_bad.status_code, 400)
+
+        # Les variables créées restent propres dans le test en mémoire
+        _ = (pres_milp, coach_milp, scout_milp, staff_milp)
+
+
 

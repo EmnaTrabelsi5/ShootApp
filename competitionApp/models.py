@@ -592,6 +592,10 @@ class RapportAnalyseIA(models.Model):
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
     )
     cree_le = models.DateTimeField(default=timezone.now)
+    audio = models.FileField(
+        upload_to="rapports_ia/", blank=True,
+        help_text="Lecture du rapport en MP3 (voix Edge-TTS), créée une fois avec le rapport",
+    )
 
     class Meta:
         verbose_name = "rapport d'analyse IA"
@@ -618,7 +622,10 @@ class ConversationTactique(models.Model):
     auteur = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+")
     source = models.CharField(max_length=10, choices=Source.choices)
     messages = models.JSONField(default=list, help_text="[{auteur: « ia » ou « entraineur », texte}]")
-    proposition = models.JSONField(help_text="dispositif, titulaires, banc, plan_de_jeu, points_attention")
+    proposition = models.JSONField(help_text="dispositif, titulaires, banc, plan_de_jeu, points_attention, raisons")
+    proposition_precedente = models.JSONField(
+        null=True, blank=True, help_text="Équipe avant la dernière réponse de l'IA, pour surligner les changements",
+    )
     composition = models.ForeignKey(
         "entraineurApp.Composition", on_delete=models.SET_NULL, null=True, blank=True, related_name="+",
         help_text="Brouillon créé avec « Ouvrir dans l'éditeur »",

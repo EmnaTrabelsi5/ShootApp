@@ -1,0 +1,36 @@
+{% extends "scoutApp/base.html" %}
+{% load footlab static %}
+{% block title %}Assistant scouting • YALLA{% endblock %}
+{% block nav_scouts %}{% endblock %}
+{% block nav_scouts_current %}{% endblock %}
+{% block nav_recrutement %}active{% endblock %}
+{% block nav_recrutement_current %} aria-current="page"{% endblock %}
+{% block content %}
+<header class="scout-page-heading scout-recruit-heading">
+  <div>
+    <p class="eyebrow"><span class="live-dot"></span>Scouting · IA</p>
+    <h1>Assistant scouting</h1>
+    <p>Décrivez le joueur que vous cherchez. L'IA traduit votre phrase en filtres, puis la recherche se fait dans la base du club.</p>
+  </div>
+  <a class="btn btn-ghost" href="{% url 'scoutApp:recrutement' %}">{% icon "flag" %}<span>Plan de recrutement</span></a>
+</header>
+
+<section class="scout-panel scout-chat" data-assistant data-url="{% url 'scoutApp:assistant-question' %}">
+  <div class="scout-chat-exemples" data-assistant-exemples>
+    <button type="button">Un milieu qui tire beaucoup et prend peu de cartons</button>
+    <button type="button">Un attaquant qui marque beaucoup, sauf Leicester City</button>
+    <button type="button">Un gardien titulaire qui encaisse peu de buts</button>
+    <button type="button">Un attaquant tunisien qui fait beaucoup de passes</button>
+  </div>
+  <div class="scout-chat-fil" data-assistant-fil role="log" aria-live="polite"></div>
+  <form class="scout-chat-form" data-assistant-form>
+    {% csrf_token %}
+    <label class="sr-only" for="assistant-message">Votre recherche</label>
+    <input id="assistant-message" name="message" type="text" maxlength="{{ longueur_message }}" autocomplete="off" required placeholder="Ex. : un milieu qui fait beaucoup de passes décisives">
+    <button class="btn btn-primary" type="submit">{% icon "search" %}<span>Chercher</span></button>
+    <button class="btn btn-ghost" type="button" data-assistant-reset hidden><span>Nouvelle recherche</span></button>
+  </form>
+  <p class="scout-chat-note">Votre phrase est envoyée à Gemini : n'écrivez pas d'information privée. Aucune fiche de joueur n'est envoyée.</p>
+</section>
+{% endblock %}
+{% block extra_js %}<script src="{% static 'scoutApp/assistant.js' %}?v=1"></script>{% endblock %}

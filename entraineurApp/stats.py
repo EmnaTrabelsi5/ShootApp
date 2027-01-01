@@ -40,6 +40,27 @@ def staff_du_coach(coach):
     return Entraineur.objects.select_related("equipe").filter(staff_de_id=coach.pk).order_by("nom", "prenom")
 
 
+def collegues_du_coach(coach):
+    """Les autres membres du staff rattachés au même coach principal (consultation seulement)."""
+    from entraineurApp.models import Entraineur
+
+    if coach is None or not coach.staff_de_id:
+        return Entraineur.objects.none()
+    return staff_du_coach(coach.staff_de).exclude(pk=coach.pk)
+
+
+def equipe_des_matchs(coach):
+    """
+    Équipe dont les matchs comptent dans le bilan : celle du coach, sinon celle
+    du coach principal dont il fait partie du staff (None pour un profil libre).
+    """
+    if coach.equipe_id:
+        return coach.equipe
+    if coach.staff_de_id:
+        return coach.staff_de.equipe
+    return None
+
+
 def calculer_performance_entraineur(coach):
     """
     Calcule les indicateurs de performance d'un entraîneur en lecture seule
@@ -52,6 +73,7 @@ def calculer_performance_entraineur(coach):
     now = timezone.now()
     today = timezone.localdate()
     equipe = coach.equipe
+    club = equipe_des_matchs(coach)   # un assistant partage les matchs de son coach principal
 
     victoires = 0
     nuls = 0
@@ -61,10 +83,10 @@ def calculer_performance_entraineur(coach):
     forme_recente = []
     matchs_a_venir = []
 
-    if equipe is not None:
+    if club is not None:
         matchs_termines = list(
             Match.objects.filter(
-                Q(equipe_domicile=equipe) | Q(equipe_exterieur=equipe),
+                Q(equipe_domicile=club) | Q(equipe_exterieur=club),
                 statut=Match.Statut.TERMINE,
                 score_domicile__isnull=False,
                 score_exterieur__isnull=False,
@@ -73,7 +95,7 @@ def calculer_performance_entraineur(coach):
             .order_by("-date_heure")
         )
         for match in matchs_termines:
-            est_dom = match.equipe_domicile_id == equipe.pk
+            est_dom = match.equipe_domicile_id == club.pk
             bp = match.score_domicile if est_dom else match.score_exterieur
             bc = match.score_exterieur if est_dom else match.score_domicile
             adversaire = match.equipe_exterieur if est_dom else match.equipe_domicile
@@ -102,7 +124,7 @@ def calculer_performance_entraineur(coach):
 
         matchs_a_venir = list(
             Match.objects.filter(
-                Q(equipe_domicile=equipe) | Q(equipe_exterieur=equipe),
+                Q(equipe_domicile=club) | Q(equipe_exterieur=club),
                 statut=Match.Statut.PROGRAMME,
                 date_heure__gte=now,
             )
@@ -161,6 +183,7 @@ def calculer_performance_entraineur(coach):
     return {
         "coach": coach,
         "equipe": equipe,
+        "club": club,
         "matchs_joues": matchs_joues,
         "victoires": victoires,
         "nuls": nuls,
@@ -330,6 +353,7 @@ def calculer_evolution_entraineur(coach, nb_mois=6):
     from entraineurApp.models import Entrainement
 
     equipe = getattr(coach, "equipe", None)
+    club = equipe_des_matchs(coach)
     par_mois = {}
 
     def bucket(annee, mois):
@@ -345,16 +369,16 @@ def calculer_evolution_entraineur(coach, nb_mois=6):
     domicile = _bilan_lieu_vide()
     exterieur = _bilan_lieu_vide()
 
-    if equipe is not None:
+    if club is not None:
         matchs = Match.objects.filter(
-            Q(equipe_domicile=equipe) | Q(equipe_exterieur=equipe),
+            Q(equipe_domicile=club) | Q(equipe_exterieur=club),
             statut=Match.Statut.TERMINE,
             score_domicile__isnull=False,
             score_exterieur__isnull=False,
         ).only("date_heure", "equipe_domicile_id", "equipe_exterieur_id", "score_domicile", "score_exterieur")
 
         for match in matchs:
-            est_dom = match.equipe_domicile_id == equipe.pk
+            est_dom = match.equipe_domicile_id == club.pk
             bp = match.score_domicile if est_dom else match.score_exterieur
             bc = match.score_exterieur if est_dom else match.score_domicile
             issue = "victoires" if bp > bc else ("nuls" if bp == bc else "defaites")

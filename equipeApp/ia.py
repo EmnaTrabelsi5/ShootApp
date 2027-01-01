@@ -43,6 +43,31 @@ def _safe_int_ids(raw_ids):
     return ids
 
 
+_ORDRE_TYPE_ENTRAINEUR = {
+    Entraineur.TypeEntraineur.PRINCIPAL: 0,
+    Entraineur.TypeEntraineur.ADJOINT: 1,
+    Entraineur.TypeEntraineur.FORMATION: 2,
+    Entraineur.TypeEntraineur.PERFORMANCE: 3,
+    "": 4,
+    Entraineur.TypeEntraineur.SPECIFIQUE: 5,
+    Entraineur.TypeEntraineur.ANALYSTE: 6,
+    Entraineur.TypeEntraineur.PREPARATEUR_PHYSIQUE: 7,
+    Entraineur.TypeEntraineur.GARDIENS: 8,
+}
+
+
+def trier_entraineurs_pour_equipe(entraineurs):
+    """Priorise les entraîneurs Principaux, puis Adjoints, avant les spécialistes (gardiens, physique, etc.)."""
+    return sorted(
+        entraineurs,
+        key=lambda e: (
+            _ORDRE_TYPE_ENTRAINEUR.get(e.type or "", 9),
+            (e.nom or "").casefold(),
+            (e.prenom or "").casefold(),
+        ),
+    )
+
+
 def _collecter_donnees_globales():
     """Pré-charge en quelques requêtes les données réelles nécessaires au pipeline IA."""
     matchs_termines = list(
@@ -114,7 +139,9 @@ def _collecter_donnees_globales():
         "presidents_actifs": list(
             President.objects.filter(is_active=True).annotate(nb_eq=Count("equipes")).order_by("nb_eq", "nom", "prenom")
         ),
-        "entraineurs_libres": list(Entraineur.objects.filter(equipe__isnull=True, is_active=True).order_by("nom", "prenom")),
+        "entraineurs_libres": trier_entraineurs_pour_equipe(
+            Entraineur.objects.filter(equipe__isnull=True, is_active=True)
+        ),
         "joueurs_candidats": collecter_candidats(),
         "staff_actifs": list(Staff.objects.filter(is_active=True).order_by("nom", "prenom")),
         "scouts_actifs": list(Scout.objects.filter(is_active=True).order_by("nom", "prenom")),
@@ -493,7 +520,11 @@ def _generer_alertes_equipe(item, globaux, est_admin):
     if not m["a_entraineur"]:
         recos_coach = [
             {
-                "categorie": "Entraîneur libre",
+                "categorie": (
+                    "Entraîneur principal libre"
+                    if e.type == Entraineur.TypeEntraineur.PRINCIPAL
+                    else "Entraîneur libre"
+                ),
                 "titre": f"{e.prenom} {e.nom}",
                 "detail": f"{e.get_type_display() or 'Entraîneur'} · {e.get_specialite_display() or 'Polyvalent'}",
                 "score": None,

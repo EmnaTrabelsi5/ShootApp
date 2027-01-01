@@ -8,6 +8,7 @@ Les étapes (generer_rapport les enchaîne) :
    3 recommandations…), puis remet les vrais noms.
 4. Si Gemini ne répond pas, ou répond mal : rapport_de_secours écrit un texte simple en Python.
 5. Le rapport est enregistré en base : ouvrir la page n'appelle jamais Gemini.
+6. voix.py crée une fois sa lecture en MP3 (voix naturelle « Denise »), si Internet le permet.
 """
 import hashlib
 import http.client
@@ -22,6 +23,7 @@ from entraineurApp.ia_bilan import ErreurIA, appeler_gemini, lire_json
 from .analyse import analyser_match, resume_base
 from .dessins import nombre_fr, phrase_occasions
 from .models import RapportAnalyseIA
+from .voix import creer_audio
 
 COTES = ("domicile", "exterieur")
 NB_RECOMMANDATIONS = 3
@@ -346,6 +348,8 @@ def generer_rapport(match, utilisateur):
         "contenu": contenu, "source": source, "empreinte": calculer_empreinte(donnees, noms),
         "cree_par": utilisateur, "cree_le": timezone.now(),
     })
+    # Nouveau texte = nouvelle lecture. Sans voix naturelle, la page prend celle du navigateur.
+    rapport.erreur_voix = creer_audio(rapport)
     return rapport, erreur
 
 

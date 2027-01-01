@@ -5,8 +5,11 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.http import HttpResponse
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.db import transaction
+from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect
-from django.urls import reverse_lazy
+from urllib.parse import urlencode
+
+from django.urls import reverse, reverse_lazy
 from django.utils import timezone
 from django.views import View
 from django.views.generic import (
@@ -20,10 +23,11 @@ from django.views.generic import (
 from django.views.generic.edit import FormMixin
 
 from entraineurApp.ia_bilan import ErreurIA
+from entraineurApp.models import Composition, Entraineur
 from equipeApp.models import Equipe
 from joueurApp.models import Joueur, Performance
 from utilisateurApp.models import Utilisateur
-from utilisateurApp.roles import est_admin
+from utilisateurApp.roles import equipes_ids, est_admin, est_entraineur
 
 from .analyse import analyser_match, reference_competition, trouver_match_statsbomb
 from .coach_ia import (
@@ -31,8 +35,10 @@ from .coach_ia import (
     QUESTIONS_MAX,
     Dossier,
     PreparationImpossible,
+    changements,
     dessiner_equipe,
     discuter,
+    etapes_de_preparation,
     equipes_preparables,
     ouvrir_brouillon,
     proposer,
@@ -90,6 +96,18 @@ ROLES_GESTION = [Utilisateur.Role.STAFF, Utilisateur.Role.ADMIN]
 def peut_gerer(user):
     """Vrai si l'utilisateur connecté a le droit de modifier les données du module."""
     return user.is_authenticated and (user.is_superuser or user.role in ROLES_GESTION)
+
+
+def peut_generer_rapport(user, match, rapport_existe):
+    """Bouton « Générer le rapport » : le Staff et l'Admin toujours ; l'entraîneur d'un des deux clubs
+    du match seulement s'il n'y a pas encore de rapport (chaque génération coûte un appel Gemini,
+    le quota gratuit est limité). « Régénérer » reste au Staff et à l'Admin."""
+    if peut_gerer(user):
+        return True
+    if rapport_existe or not user.is_authenticated or not est_entraineur(user):
+        return False
+    club = Entraineur.objects.filter(pk=user.pk).values_list("equipe_id", flat=True).first()
+    return club is not None and club in (match.equipe_domicile_id, match.equipe_exterieur_id)
 
 
 class ConnexionRequiseMixin(LoginRequiredMixin):
@@ -241,9 +259,20 @@ class CompetitionDeleteView(GestionRequiseMixin, DeleteView):
 # CRUD Match
 # ---------------------------------------------------------------------------
 
+def mes_equipes(user):
+    """Le ou les clubs de l'utilisateur, pour le filtre « Mon équipe » : celui de l'entraîneur
+    (ou de son coach principal), du joueur, du président ; ceux du staff et du scout."""
+    if not user.is_authenticated:
+        return Equipe.objects.none()
+    if user.role == Utilisateur.Role.PRESIDENT:
+        return Equipe.objects.filter(president_id=user.pk).order_by("nom")
+    ids = equipes_ids(user)
+    return Equipe.objects.filter(pk__in=ids or []).order_by("nom")
+
+
 class MatchListView(ConnexionRequiseMixin, ListView):
     """Matchs d'une semaine (par défaut la semaine en cours), regroupés par jour.
-    Filtres : compétition (menu déroulant) et statut (pastilles)."""
+    Filtres (menus déroulants) : compétition, équipe (avec « Mon équipe » en tête) et statut."""
 
     model = Match
     menu_actif = "matchs"
@@ -255,8 +284,11 @@ class MatchListView(ConnexionRequiseMixin, ListView):
         ).order_by("date_heure")
         competition = self.request.GET.get("competition", "")
         statut = self.request.GET.get("statut", "")
+        equipe = self.request.GET.get("equipe", "")
         if competition.isdigit():
             queryset = queryset.filter(competition_id=competition)
+        if equipe.isdigit():
+            queryset = queryset.filter(Q(equipe_domicile_id=equipe) | Q(equipe_exterieur_id=equipe))
         if avec_statut and statut in Match.Statut.values:
             queryset = queryset.filter(statut=statut)
         return queryset
@@ -314,11 +346,22 @@ class MatchListView(ConnexionRequiseMixin, ListView):
         semaine_sans_statut = self.matchs_filtres(avec_statut=False).filter(
             date_heure__date__gte=self.lundi, date_heure__date__lte=self.dimanche
         )
+        # Équipes : « Mon équipe » en tête, puis les clubs (de la compétition choisie, s'il y en a une)
+        context["equipe_choisie"] = self.request.GET.get("equipe", "")
+        context["mes_equipes"] = list(mes_equipes(self.request.user))
+        competition = self.request.GET.get("competition", "")
+        equipes = Equipe.objects.order_by("nom")
+        if competition.isdigit():
+            equipes = equipes.filter(competitions__pk=competition)
+        context["equipes_filtre"] = [e for e in equipes.distinct() if e not in context["mes_equipes"]]
+        if context["mes_equipes"]:
+            context["url_mon_equipe"] = url_avec(self.request, equipe=context["mes_equipes"][0].pk)
+        context["url_sans_filtres"] = url_avec(self.request, competition=None, equipe=None, statut=None)
         context["pastilles_statut"] = [{
-            "libelle": "Tous", "nombre": semaine_sans_statut.count(),
+            "code": "", "libelle": "Tous", "nombre": semaine_sans_statut.count(),
             "url": url_avec(self.request, statut=None), "actif": not statut_choisi,
         }] + [{
-            "libelle": libelle, "nombre": semaine_sans_statut.filter(statut=code).count(),
+            "code": code, "libelle": libelle, "nombre": semaine_sans_statut.filter(statut=code).count(),
             "url": url_avec(self.request, statut=code), "actif": statut_choisi == code,
         } for code, libelle in Match.Statut.choices]
 
@@ -384,6 +427,7 @@ class MatchDetailView(ConnexionRequiseMixin, DetailView):
             cote = "exterieur" if self.request.GET.get("equipe") == "exterieur" else "domicile"
             rapport = RapportAnalyseIA.objects.filter(match=match).first()
             context["rapport"] = rapport
+            context["peut_generer_rapport"] = peut_generer_rapport(self.request.user, match, rapport is not None)
             try:
                 analyse = analyser_match(match)
                 context["dessins"] = preparer_dessins(match, analyse, cote) if analyse else None
@@ -394,9 +438,14 @@ class MatchDetailView(ConnexionRequiseMixin, DetailView):
         return context
 
 
-class RapportGenererView(GestionRequiseMixin, View):
+class RapportGenererView(ConnexionRequiseMixin, UserPassesTestMixin, View):
     """Bouton « Générer / Régénérer le rapport » : la seule page qui appelle Gemini pour un match.
-    POST uniquement, réservé au Staff et à l'Admin (le quota gratuit est limité)."""
+    POST uniquement. Staff et Admin ; l'entraîneur d'un des deux clubs pour le premier rapport
+    (voir peut_generer_rapport)."""
+
+    def test_func(self):
+        match = get_object_or_404(Match, pk=self.kwargs["pk"])
+        return peut_generer_rapport(self.request.user, match, RapportAnalyseIA.objects.filter(match=match).exists())
 
     def post(self, request, pk):
         match = get_object_or_404(Match, pk=pk, statut=Match.Statut.TERMINE)
@@ -405,6 +454,8 @@ class RapportGenererView(GestionRequiseMixin, View):
         except sources.ErreurSource as err:
             messages.error(request, f"Rapport non généré : les données du match sont injoignables. {err}")
         else:
+            if getattr(rapport, "erreur_voix", ""):
+                messages.info(request, f"{rapport.erreur_voix} La voix du navigateur sera utilisée.")
             if not erreur:
                 messages.success(request, "Le rapport de l'analyste est prêt.")
             elif rapport.source == RapportAnalyseIA.Source.GEMINI:
@@ -448,13 +499,26 @@ class PreparerMatchView(ConnexionRequiseMixin, UserPassesTestMixin, DetailView):
         conversation = self.derniere_conversation(equipe)
         context.update(equipe=equipe, equipes=self.equipes, dossier=dossier, conversation=conversation,
                        impossible=dossier.pourquoi_impossible(), mention_statsbomb=sources.MENTION_STATSBOMB)
+        # Composition déjà préparée pour ce match (par le coach IA ou à la main) : on l'affiche
+        composition = (Composition.objects.filter(match=self.object, equipe=equipe, deleted_at__isnull=True)
+                       .order_by("-updated_at").first())
+        if composition:
+            context["composition_liee"] = composition
+            context["composition_url"] = self.url_editeur(composition, equipe)
         if conversation:
-            context["dessin"] = dessiner_equipe(conversation.proposition, dossier)
+            context["changements"] = changes = changements(conversation, dossier)
+            context["dessin"] = dessiner_equipe(conversation.proposition, dossier, changes["ids"] if changes else frozenset())
             context["plus_valable"] = verifier_equipe(conversation.proposition, dossier.disponibles)
             context["questions_restantes"] = QUESTIONS_MAX - conversation.nb_questions
             context["question_longueur"] = QUESTION_LONGUEUR
             context["question"] = self.request.session.pop("question_coach", "")
+        context["etapes"] = etapes_de_preparation(dossier, conversation, composition, context.get("plus_valable", ""))
         return context
+
+    def url_editeur(self, composition, equipe):
+        """L'éditeur de composition, avec l'adresse de cette page pour que « Retour » y ramène."""
+        retour = f"{self.request.path}?equipe={equipe.pk}"
+        return reverse("entraineur:composition_editer", kwargs={"pk": composition.pk}) + "?" + urlencode({"retour": retour})
 
     def post(self, request, *args, **kwargs):
         equipe = self.equipe_choisie()
@@ -468,7 +532,7 @@ class PreparerMatchView(ConnexionRequiseMixin, UserPassesTestMixin, DetailView):
             elif action == "brouillon" and conversation:
                 composition = ouvrir_brouillon(conversation, dossier, request.user)
                 messages.success(request, "Brouillon ouvert : vérifiez l'équipe avant de la valider.")
-                return redirect("entraineur:composition_editer", pk=composition.pk)
+                return redirect(self.url_editeur(composition, equipe))
             elif action == "message" and conversation:
                 ancre = "discussion"
                 self.envoyer_question(dossier, conversation)

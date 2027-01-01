@@ -1,0 +1,65 @@
+{% extends "scoutApp/base.html" %}
+{% load footlab %}
+{% block title %}Suivi des joueurs ciblés • YALLA{% endblock %}
+{% block nav_scouts %}{% endblock %}
+{% block nav_scouts_current %}{% endblock %}
+{% block nav_recrutement %}active{% endblock %}
+{% block nav_recrutement_current %} aria-current="page"{% endblock %}
+{% block content %}
+<header class="scout-page-heading scout-recruit-heading">
+  <div>
+    <p class="eyebrow"><span class="live-dot"></span>Scouting · Processus de recrutement</p>
+    <h1>Joueurs ciblés</h1>
+    <p>Suivez chaque joueur, de la première observation à la décision finale.</p>
+  </div>
+  <a class="btn btn-ghost" href="{% url 'scoutApp:recrutement' %}">{% icon "flag" %}<span>Plan de recrutement</span></a>
+</header>
+
+{% if peut_gerer %}
+<section class="scout-panel scout-suivi-ajout">
+  <h2>{% if form.instance.pk %}Modifier le suivi{% else %}Suivre un joueur{% endif %}</h2>
+  <form method="post" action="{% url 'scoutApp:suivi-enregistrer' %}" class="scout-form scout-suivi-form">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <button class="btn btn-primary" type="submit">{% icon "check" %}<span>Enregistrer</span></button>
+  </form>
+</section>
+{% endif %}
+
+<div class="scout-suivi-tableau">
+  {% for colonne in colonnes %}
+  <section class="scout-suivi-colonne is-{{ colonne.code|lower }}" aria-labelledby="colonne-{{ colonne.code }}">
+    <h2 id="colonne-{{ colonne.code }}">{{ colonne.label }} <span>{{ colonne.suivis|length }}</span></h2>
+    {% for suivi in colonne.suivis %}
+    <article class="scout-suivi-carte" id="suivi-{{ suivi.joueur_id }}">
+      <h3>{{ suivi.joueur.prenom }} {{ suivi.joueur.nom }}</h3>
+      <small>{{ suivi.joueur.get_poste_display }} · {{ suivi.joueur.equipe|default:"Sans équipe" }}</small>
+      {% if suivi.note %}<p>{{ suivi.note|linebreaksbr }}</p>{% endif %}
+      <small>Mis à jour le {{ suivi.date_maj|date:"d/m/Y" }}{% if suivi.auteur %} par {{ suivi.auteur.prenom }} {{ suivi.auteur.nom }}{% endif %}</small>
+      {% if peut_gerer %}
+      <form method="post" action="{% url 'scoutApp:suivi-enregistrer' %}" class="scout-suivi-statut">
+        {% csrf_token %}
+        <input type="hidden" name="joueur" value="{{ suivi.joueur_id }}">
+        <input type="hidden" name="note" value="{{ suivi.note }}">
+        <select name="statut" aria-label="Statut de {{ suivi.joueur.prenom }} {{ suivi.joueur.nom }}">
+          {% for code, label in statuts %}<option value="{{ code }}"{% if code == suivi.statut %} selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+        <button type="submit">Changer</button>
+      </form>
+      <div class="scout-suivi-liens">
+        <a href="?joueur={{ suivi.joueur_id }}">Modifier la note</a>
+        <a href="{% url 'scoutApp:rapport-create' %}?joueur={{ suivi.joueur_id }}">Rapport</a>
+        <form method="post" action="{% url 'scoutApp:suivi-retirer' suivi.pk %}" onsubmit="return confirm('Retirer ce joueur du suivi ?')">
+          {% csrf_token %}<button type="submit">Retirer</button>
+        </form>
+      </div>
+      {% endif %}
+    </article>
+    {% empty %}
+    <p class="scout-suivi-vide">Aucun joueur</p>
+    {% endfor %}
+  </section>
+  {% endfor %}
+</div>
+<p class="scout-chat-note">« Recruté » note la décision du club : l'équipe du joueur n'est pas modifiée automatiquement.</p>
+{% endblock %}

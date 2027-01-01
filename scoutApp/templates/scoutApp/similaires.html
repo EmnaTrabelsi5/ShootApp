@@ -1,0 +1,107 @@
+{% extends "scoutApp/base.html" %}
+{% load footlab static %}
+{% block title %}Joueurs similaires • YALLA{% endblock %}
+{% block nav_scouts %}{% endblock %}
+{% block nav_scouts_current %}{% endblock %}
+{% block nav_recrutement %}active{% endblock %}
+{% block nav_recrutement_current %} aria-current="page"{% endblock %}
+{% block content %}
+<header class="scout-page-heading scout-recruit-heading">
+  <div>
+    <p class="eyebrow"><span class="live-dot"></span>Scouting · IA</p>
+    <h1>Joueurs similaires</h1>
+    <p>Choisissez un joueur : l'IA cherche les profils les plus proches au même poste, dans les autres équipes.</p>
+  </div>
+  <a class="btn btn-ghost" href="{% url 'scoutApp:recrutement' %}">{% icon "flag" %}<span>Plan de recrutement</span></a>
+</header>
+
+<section class="scout-panel scout-recruit-filters" aria-label="Choix du joueur">
+  <form method="get" action="{% url 'scoutApp:similaires' %}" class="scout-recruit-form scout-similar-form">
+    <label>
+      <span>Joueur de référence</span>
+      <select name="joueur" required>
+        <option value="">Choisir un joueur…</option>
+        {% regroup joueurs by equipe as equipes %}
+        {% for groupe in equipes %}
+          <optgroup label="{{ groupe.grouper.nom|default:'Sans équipe' }}">
+            {% for joueur in groupe.list %}
+              <option value="{{ joueur.pk }}" {% if cible.pk == joueur.pk %}selected{% endif %}>{{ joueur.prenom }} {{ joueur.nom }} · {{ joueur.get_poste_display }}</option>
+            {% endfor %}
+          </optgroup>
+        {% endfor %}
+      </select>
+    </label>
+    <button class="btn btn-primary" type="submit">{% icon "search" %}<span>Trouver des profils</span></button>
+  </form>
+  <p class="scout-recruit-section-note scout-similar-note">{% if joueurs %}{{ joueurs|length }} joueur{{ joueurs|length|pluralize }} comparable{{ joueurs|length|pluralize }}.{% else %}Aucun joueur comparable pour l'instant.{% endif %}{% if nombre_exclus %} {{ nombre_exclus }} autre{{ nombre_exclus|pluralize }} masqué{{ nombre_exclus|pluralize }} : il faut au moins {{ apparitions_min }} apparitions et {{ minutes_min }} min en matchs validés.{% endif %}</p>
+</section>
+
+{% if cible %}
+<section class="scout-recruit-candidates">
+  <header class="scout-panel-head scout-recruit-candidates-head">
+    <div>
+      <p class="eyebrow"><span class="live-dot"></span>{{ cible.get_poste_display }} · {{ cible.equipe|default:"Sans équipe" }}</p>
+      <h2>Profils proches de {{ cible.prenom }} {{ cible.nom }}</h2>
+      {% if cible.pk in joueurs_demo %}<span class="scout-demo">Statistiques de démonstration (inventées)</span>{% endif %}
+      {% if analyse.resultats %}
+      <p class="scout-recruit-section-note">{{ analyse.profil.apparitions }} apparitions et {{ analyse.profil.minutes_totales }} min en matchs validés, comparées à {{ analyse.nombre_compares }} joueur{{ analyse.nombre_compares|pluralize }} du même poste.</p>
+      {% endif %}
+    </div>
+  </header>
+
+  {% if analyse.resultats %}
+  <div class="scout-recruit-candidate-grid">
+    {% for resultat in analyse.resultats %}
+    <article class="scout-recruit-candidate">
+      <div class="scout-recruit-candidate-top">
+        <span class="scout-recruit-poste">{{ resultat.joueur.get_poste_display }}</span>
+        <span class="scout-recruit-score"><strong>{{ resultat.similarite }} %</strong><small>similarité</small></span>
+      </div>
+      <div class="scout-similar-bar" aria-hidden="true"><span style="width: {{ resultat.similarite }}%"></span></div>
+      <div class="scout-recruit-player">
+        <span class="scout-recruit-avatar">{{ resultat.joueur.initiales }}</span>
+        <div>
+          <h4>{{ resultat.joueur.prenom }} {{ resultat.joueur.nom }}</h4>
+          <span class="scout-recruit-player-status is-{{ resultat.joueur.statut_css }}">{{ resultat.joueur.get_statut_display }}</span>
+        </div>
+      </div>
+      <div class="scout-recruit-club">
+        <span class="scout-recruit-club-icon">{% icon "shield" %}</span>
+        <div>
+          <small>Équipe actuelle</small>
+          <strong>{{ resultat.joueur.equipe|default:"Aucune" }}{% if resultat.joueur.age %} · {{ resultat.joueur.age }} ans{% endif %}</strong>
+        </div>
+      </div>
+      <div class="scout-recruit-rationale">
+        <strong>Pourquoi ce profil ?</strong>
+        <span>Très proche sur : {{ resultat.points_communs|join:", " }}.</span>
+        {% if resultat.difference %}<p>Plus grand écart : {{ resultat.difference }}.</p>{% endif %}
+      </div>
+      <table class="scout-similar-table">
+        <thead><tr><th scope="col">Critère</th><th scope="col">{{ cible.nom }}</th><th scope="col">{{ resultat.joueur.nom }}</th></tr></thead>
+        <tbody>
+          {% for ligne in resultat.comparaison %}
+          <tr><th scope="row">{{ ligne.libelle }}</th><td>{{ ligne.cible }}</td><td>{{ ligne.candidat }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% if resultat.joueur.pk in joueurs_demo %}<span class="scout-demo">Statistiques de démonstration (inventées)</span>{% endif %}
+      <small class="scout-similar-sample">{{ resultat.profil.apparitions }} apparitions · {{ resultat.profil.minutes_totales }} min</small>
+      <div class="scout-recruit-actions">
+        {% if peut_gerer %}<a class="scout-recruit-action-primary" href="{% url 'scoutApp:rapport-create' %}?joueur={{ resultat.joueur.pk }}">{% icon "clipboard" %}<span>Créer un rapport</span></a>{% endif %}
+        <a class="scout-recruit-action-secondary" href="?joueur={{ resultat.joueur.pk }}">{% icon "search" %}<span>Ses similaires</span></a>
+        {% include "scoutApp/_suivre.html" with joueur_id=resultat.joueur.pk %}
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+  <p class="scout-recruit-section-note scout-similar-note">La similarité compare des statistiques de match : ce n'est ni une note de niveau, ni une garantie de réussite. {% if cible.poste == "GB" or cible.poste == "DEF" %}Pour ce poste, les buts encaissés dépendent de toute l'équipe : à confirmer par une observation. {% endif %}Le transfert et le contrat ne sont pas connus.</p>
+  {% else %}
+  <div class="scout-empty scout-recruit-empty">
+    <strong>Comparaison impossible</strong>
+    <span>{{ analyse.raison }}</span>
+  </div>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

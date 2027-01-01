@@ -1,0 +1,59 @@
+{% load footlab %}{# Audit IA du staff. Attend : entraineur, audit_staff (dict ou None), peut_auditer, ia_configuree. #}
+<section class="bia" id="audit-staff" aria-labelledby="audit-titre">
+  <div class="bia-top">
+    <div class="bia-top-copy">
+      <p class="bia-eyebrow"><span class="bia-dot" aria-hidden="true"></span>Analyse IA · {% if ia_configuree %}Google Gemini{% else %}mode automatique{% endif %}</p>
+      <h2 class="bia-titre" id="audit-titre">Audit <em>du staff</em></h2>
+      <p class="bia-sub">L'IA étudie les assistants comme un groupe : équilibre des compétences, activité, rôles et prochain recrutement.</p>
+    </div>
+    {% if peut_auditer %}
+    <form method="post" action="{% url 'entraineur:auditer_staff' entraineur.pk %}" class="bia-form" data-bia-form>
+      {% csrf_token %}
+      <button type="submit" class="bia-btn" data-bia-btn>
+        {% icon "users" 18 %}
+        <span data-bia-label>{% if audit_staff %}Refaire l'audit{% else %}Analyser le staff{% endif %}</span>
+      </button>
+      {% if not ia_configuree %}<small class="bia-note">Clé API absente : l'audit sera calculé sans IA.</small>{% endif %}
+    </form>
+    {% endif %}
+  </div>
+
+  {% if audit_staff %}
+    {% with a=audit_staff.contenu %}
+      <div class="bia-resume"><p>{{ a.resume }}</p></div>
+      <div class="bia-grid">
+        <article class="bia-card is-fort">
+          <h3>{% icon "trophy" 18 %} <span>Équilibre du groupe</span></h3>
+          <ul>{% for t in a.equilibre %}<li>{{ t }}</li>{% empty %}<li class="is-vide">Aucun point fort relevé.</li>{% endfor %}</ul>
+        </article>
+        <article class="bia-card is-faible">
+          <h3>{% icon "alert" 18 %} <span>Points de vigilance</span></h3>
+          <ul>{% for t in a.vigilance %}<li>{{ t }}</li>{% empty %}<li class="is-vide">Aucun point de vigilance.</li>{% endfor %}</ul>
+        </article>
+        <article class="bia-card is-conseil">
+          <h3>{% icon "clipboard" 18 %} <span>Actions conseillées</span></h3>
+          <ol>{% for t in a.actions %}<li>{{ t }}</li>{% endfor %}</ol>
+        </article>
+      </div>
+      {% if audit_staff.choix %}
+      <div class="bia-grid">
+        {% for c in audit_staff.choix %}
+        <article class="bia-card">
+          <h3>{% icon c.icone 18 %} <span>{{ c.titre }}</span></h3>
+          <p style="margin: 0 0 6px;"><a href="{% url 'entraineur:detail' c.coach.pk %}"><strong>{{ c.coach.prenom }} {{ c.coach.nom }}</strong></a> · {{ c.coach.get_type_display|default:"Staff" }}</p>
+          <p style="margin: 0; font-size: 14px; line-height: 1.5;">{{ c.raison }}</p>
+          {% if c.coach.est_libre and request.user.pk == entraineur.pk %}<p style="margin: 10px 0 0;"><a href="{% url 'entraineur:recrutement' %}?candidat={{ c.coach.pk }}#candidat-{{ c.coach.pk }}"><strong>Demander son recrutement →</strong></a></p>{% endif %}
+        </article>
+        {% endfor %}
+      </div>
+      {% endif %}
+      <p class="bia-meta">
+        <span class="bia-source is-{{ audit_staff.source }}">{{ audit_staff.get_source_display }}</span>
+        Généré le {{ audit_staff.cree_le|date:"d/m/Y à H:i" }}{% if audit_staff.cree_par %} par {{ audit_staff.cree_par.prenom }} {{ audit_staff.cree_par.nom }}{% endif %}
+        {% if audit_staff.staff_modifie %}· <strong>Le staff a changé depuis : refaites l'audit.</strong>{% endif %}
+      </p>
+    {% endwith %}
+  {% else %}
+    <div class="bia-vide"><p>Aucun audit pour l'instant.{% if peut_auditer %} Cliquez sur « Analyser le staff » : l'analyse prend quelques secondes.{% endif %}</p></div>
+  {% endif %}
+</section>

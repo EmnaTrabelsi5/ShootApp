@@ -693,24 +693,27 @@ body { background: radial-gradient(1100px 600px at 75% -10%, rgba(212,255,58,.35
 }
 .topbar-graff .brand-sub { white-space: nowrap; margin-top: 7px; font-size: 8px; font-weight: 700; letter-spacing: 1.4px; text-transform: uppercase; color: rgba(255,255,255,.72); }
 
-/* Étiquette du coach, au centre */
+/* Étiquette du coach, au milieu de la place libre : elle se resserre au lieu de passer sous les étiquettes de droite */
+.tb-brand, .top-tags { flex: none; }
 .coach-tag {
-  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) rotate(-1.5deg);
+  flex: 0 1 auto; min-width: 0; margin: 0 auto; transform: rotate(-1.5deg);
   display: flex; align-items: center; gap: 12px; padding: 6px 16px 6px 6px; border-radius: 14px;
   background: url("../img/spray.svg") center / 260px auto no-repeat, var(--graff-soft);
   border: 2px solid #0b6b3a; color: var(--graff-navy);
   box-shadow: 4px 4px 0 var(--graff-yellow), 0 10px 22px -10px rgba(0,0,0,.6);
   transition: transform .25s var(--ease);
 }
-.coach-tag:hover { transform: translate(-50%, -50%) rotate(0deg) scale(1.03); }
+.coach-tag:hover { transform: rotate(0deg) scale(1.03); }
+.coach-tag .avatar, .coach-tag .badge-senior { flex: none; }
 .coach-tag .avatar {
   width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center;
   background: #0b6b3a; color: var(--graff-yellow); border: 3px solid var(--graff-yellow);
   font-family: "Permanent Marker", cursive; font-size: 16px; transform: rotate(-8deg); box-shadow: 2px 2px 0 var(--graff-navy);
 }
-.coach-id { display: flex; flex-direction: column; }
+.coach-id { display: flex; flex-direction: column; min-width: 0; }
 .coach-tag .coach-name {
   font-family: "Permanent Marker", cursive; font-size: 18px; line-height: 1.05; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; padding: 2px 3px 2px 0;
   color: #0b6b3a; text-shadow: 1.5px 1.5px 0 var(--graff-yellow);
 }
 .coach-kicker {
@@ -734,6 +737,7 @@ body { background: radial-gradient(1100px 600px at 75% -10%, rgba(212,255,58,.35
 .top-tags svg { width: 14px; height: 14px; }
 .tt-date { color: #fff; border: 1.5px dashed rgba(255,255,255,.45); }
 .tt-saison { background: #fff; color: var(--graff-deep); transform: rotate(3deg); box-shadow: 2px 2px 0 var(--graff-yellow); }
+.top-tags > .tt-match { display: block; max-width: 230px; overflow: hidden; text-overflow: ellipsis; }
 .tt-match { background: var(--graff-yellow); color: var(--graff-navy); transform: rotate(-3deg); box-shadow: 2px 2px 0 #000; }
 
 /* Le contenu démarre sous les coulures */
@@ -749,7 +753,7 @@ body { background: radial-gradient(1100px 600px at 75% -10%, rgba(212,255,58,.35
 }
 .rail-link > span { white-space: nowrap; }
 
-@media (max-width: 1280px) {
+@media (max-width: 1380px) {
   .coach-tag .coach-role, .coach-tag .badge-senior { display: none; }
 }
 @media (max-width: 1100px) {

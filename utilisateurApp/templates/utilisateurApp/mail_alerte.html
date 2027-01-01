@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="fr">
+<body style="margin:0;padding:0;background:#f4f6f1;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f6f1;font-family:Arial,Helvetica,sans-serif;color:#0f2118;">
+<tr><td align="center" style="padding:24px 12px;">
+  <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="width:100%;max-width:560px;background:#ffffff;border-radius:18px;overflow:hidden;">
+    <tr><td bgcolor="#064326" style="background:#064326;padding:24px 28px;">
+      <span style="font-size:32px;font-weight:900;font-style:italic;letter-spacing:1px;color:#facc15;">YALLA</span><br>
+      <span style="font-size:12px;font-weight:bold;letter-spacing:2px;color:#ffffff;">TRAINING &amp; PERFORMANCE</span>
+    </td></tr>
+    <tr><td bgcolor="#d4ff3a" style="background:#d4ff3a;height:6px;font-size:0;line-height:0;">&nbsp;</td></tr>
+    <tr><td style="padding:28px;">
+      <h1 style="margin:0 0 14px;font-size:26px;line-height:1.2;color:#0f2118;">Visage non reconnu</h1>
+      <p style="margin:0 0 20px;font-size:16px;line-height:1.6;">Bonjour,<br>quelqu'un a essayé d'entrer sur le compte de <strong>{{ compte.prenom }} {{ compte.nom }}</strong> avec un visage qui ne correspond pas. <strong style="color:#c8102e;">La connexion a été refusée.</strong></p>
+      {% if photo %}
+      <img src="cid:{{ photo }}" alt="Personne devant la caméra" width="504" style="display:block;width:100%;height:auto;border:0;border-radius:14px;">
+      {% else %}
+      <p style="margin:0;padding:16px;background:#f4f6f1;border-radius:14px;font-size:14px;">La photo n'a pas pu être enregistrée.</p>
+      {% endif %}
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:22px 0;font-size:15px;line-height:1.5;">
+        <tr><td width="130" style="padding:9px 0;color:#566b5f;border-bottom:1px solid #dfe6e0;">Compte visé</td><td style="padding:9px 0;border-bottom:1px solid #dfe6e0;"><strong>{{ compte.email }}</strong></td></tr>
+        <tr><td style="padding:9px 0;color:#566b5f;border-bottom:1px solid #dfe6e0;">Rôle</td><td style="padding:9px 0;border-bottom:1px solid #dfe6e0;">{{ compte.get_role_display }}</td></tr>
+        <tr><td style="padding:9px 0;color:#566b5f;border-bottom:1px solid #dfe6e0;">Date</td><td style="padding:9px 0;border-bottom:1px solid #dfe6e0;">{{ alerte.date|date:"l j F Y à H:i" }}</td></tr>
+        <tr><td style="padding:9px 0;color:#566b5f;">Adresse IP</td><td style="padding:9px 0;">{{ alerte.adresse_ip|default:"inconnue" }}</td></tr>
+      </table>
+      <table role="presentation" cellpadding="0" cellspacing="0"><tr><td bgcolor="#d4ff3a" style="background:#d4ff3a;border-radius:999px;">
+        <a href="{{ lien }}" style="display:inline-block;padding:14px 26px;font-size:16px;font-weight:bold;color:#0f2118;text-decoration:none;">Voir l'alerte dans YALLA</a>
+      </td></tr></table>
+      <p style="margin:22px 0 0;font-size:14px;line-height:1.6;color:#566b5f;">Ce peut aussi être la bonne personne, mal éclairée. Regarde la photo avant de suspendre le compte.</p>
+    </td></tr>
+    <tr><td bgcolor="#064326" style="background:#064326;padding:16px 28px;font-size:13px;line-height:1.5;color:#dfe9e2;">Mail automatique de YALLA. Cette photo est privée : ne la partage pas.</td></tr>
+  </table>
+</td></tr>
+</table>
+</body>
+</html>

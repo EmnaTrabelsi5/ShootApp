@@ -64,3 +64,48 @@ class Utilisateur(AbstractBaseUser, PermissionsMixin):
 
     def __str__(self):
         return f"{self.prenom} {self.nom}"
+
+
+class EmpreinteVisage(models.Model):
+    """Empreinte chiffrée du visage, créée avec l'accord de la personne. Aucune photo n'est gardée."""
+
+    ECHECS_MAX = 3
+
+    utilisateur = models.OneToOneField(Utilisateur, on_delete=models.CASCADE, related_name="empreinte_visage")
+    donnees = models.BinaryField()
+    accord_le = models.DateTimeField(default=timezone.now)
+    # Essais depuis la dernière connexion réussie ; à ECHECS_MAX, le mot de passe est obligatoire
+    echecs = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        verbose_name = "empreinte de visage"
+        verbose_name_plural = "empreintes de visage"
+
+    def __str__(self):
+        return f"Empreinte de {self.utilisateur}"
+
+
+class AlerteVisage(models.Model):
+    """Quelqu'un a essayé d'entrer sur un compte avec un visage qui ne correspond pas."""
+
+    class Mail(models.TextChoices):
+        ATTENTE = "ATTENTE", "En cours d'envoi"
+        ENVOYE = "ENVOYE", "Mail envoyé"
+        ECHEC = "ECHEC", "Mail non envoyé"
+        NON_CONFIGURE = "NON_CONFIGURE", "Mail non configuré"
+
+    utilisateur = models.ForeignKey(Utilisateur, on_delete=models.CASCADE, related_name="alertes_visage")
+    date = models.DateTimeField(default=timezone.now)
+    adresse_ip = models.GenericIPAddressField(null=True, blank=True)
+    navigateur = models.CharField(max_length=200, blank=True)
+    photo = models.CharField(max_length=40, blank=True)   # nom du fichier chiffré, hors de media/ et de Git
+    mail = models.CharField(max_length=15, choices=Mail.choices, default=Mail.ATTENTE)
+    vue = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["-date"]
+        verbose_name = "alerte de visage"
+        verbose_name_plural = "alertes de visage"
+
+    def __str__(self):
+        return f"Alerte sur le compte de {self.utilisateur}"

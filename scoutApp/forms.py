@@ -1,12 +1,15 @@
 from django import forms
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
+from django.db.models import Q
 from django.utils import timezone
 
 from equipeApp.outils import erreurs_image, telephone_international
 from utilisateurApp.models import Utilisateur
 
-from .models import RapportScouting, Recommandation, Scout
+from joueurApp.models import Joueur
+
+from .models import RapportScouting, Recommandation, Scout, SuiviJoueur
 
 
 class ScoutForm(forms.ModelForm):
@@ -177,6 +180,17 @@ class RapportScoutingForm(forms.ModelForm):
         }
 
 
+class BrouillonIAForm(forms.Form):
+    """Ce que le bouton « Rédiger avec l'IA » envoie : rien n'est enregistré."""
+
+    joueur = forms.ModelChoiceField(queryset=Joueur.objects.filter(is_active=True).select_related("equipe"))
+    evaluation_technique = forms.FloatField(min_value=0, max_value=10)
+    evaluation_physique = forms.FloatField(min_value=0, max_value=10)
+    evaluation_tactique = forms.FloatField(min_value=0, max_value=10)
+    evaluation_mentale = forms.FloatField(min_value=0, max_value=10)
+    remarques = forms.CharField(required=False, max_length=3000)
+
+
 class RecommandationForm(forms.ModelForm):
     class Meta:
         model = Recommandation
@@ -193,3 +207,19 @@ class RecommandationForm(forms.ModelForm):
             ),
             "justification": forms.Textarea(attrs={"rows": 5}),
         }
+
+
+class SuiviForm(forms.ModelForm):
+    class Meta:
+        model = SuiviJoueur
+        fields = ["joueur", "statut", "note"]
+        labels = {"joueur": "Joueur", "statut": "Statut", "note": "Note (facultatif)"}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Un joueur désactivé n'est plus proposé, sauf s'il est déjà suivi
+        self.fields["joueur"].queryset = (
+            Joueur.objects.filter(Q(is_active=True) | Q(pk=self.instance.joueur_id))
+            .select_related("equipe").order_by("nom", "prenom")
+        )
+        self.fields["joueur"].label_from_instance = lambda j: f"{j.nom} {j.prenom} · {j.equipe or 'Sans équipe'}"

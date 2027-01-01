@@ -14,12 +14,14 @@ from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.http import require_POST
 
 from competitionApp.models import Match
 from joueurApp.models import Joueur
 from utilisateurApp.roles import est_admin, est_president
 
 from .acces import admin_ou_president_requis, admin_requis, equipes_de, peut_consulter, peut_modifier
+from .chatbot import appliquer_action_chat, appliquer_lot_chat, traiter_message_chat
 from .forms import EquipeForm, NIVEAUX
 from .ia import alertes_pour_president, executer_analyse_equipes
 from .models import Equipe
@@ -138,6 +140,7 @@ def _contexte_liste(request):
         "mon_equipe_label": mon_equipe_label,
         "nb_equipes_pres": nb_equipes_pres,
         "stats": _stats_hero_equipes(),
+        "equipes_chat": list(Equipe.objects.order_by("nom").values("id", "nom")) if is_admin else [],
     }
 
 
@@ -173,6 +176,89 @@ def analyse_ia(request):
                     "total": len(alertes),
                 }
     return JsonResponse(resultat)
+
+
+@admin_requis
+@require_POST
+def chat_ia(request):
+    """Chatbot IA local (Admin uniquement) : répond uniquement sur question ou bouton rapide."""
+    try:
+        payload = json.loads(request.body.decode("utf-8") or "{}")
+    except (ValueError, UnicodeDecodeError):
+        return JsonResponse({"ok": False, "error": "Requête JSON invalide."}, status=400)
+
+    equipe_id_raw = payload.get("equipe_id")
+    equipe_id = None
+    if equipe_id_raw not in (None, "", "null"):
+        try:
+            equipe_id = int(equipe_id_raw)
+        except (TypeError, ValueError):
+            return JsonResponse({"ok": False, "error": "Identifiant d'équipe invalide."}, status=400)
+
+    exclude_ids = payload.get("exclude_ids") or []
+    if not isinstance(exclude_ids, list):
+        exclude_ids = []
+
+    res = traiter_message_chat(
+        equipe_id=equipe_id,
+        alerte_id=(payload.get("alerte_id") or "").strip() or None,
+        intent=(payload.get("intent") or "").strip() or None,
+        message=str(payload.get("message") or ""),
+        exclude_ids=[str(x) for x in exclude_ids[:50]],
+    )
+    res["ok"] = True
+    return JsonResponse(res)
+
+
+@admin_requis
+@require_POST
+def chat_ia_appliquer(request):
+    """Applique une ou plusieurs recommandations confirmées par l'Admin et renvoie le nouveau score et les alertes."""
+    try:
+        payload = json.loads(request.body.decode("utf-8") or "{}")
+    except (ValueError, UnicodeDecodeError):
+        return JsonResponse({"ok": False, "error": "Requête JSON invalide."}, status=400)
+
+    try:
+        equipe_id = int(payload.get("equipe_id"))
+    except (TypeError, ValueError):
+        return JsonResponse({"ok": False, "error": "Paramètre équipe invalide."}, status=400)
+
+    alerte_id = (str(payload.get("alerte_id") or "").strip()) or None
+    lot_raw = payload.get("actions")
+    if isinstance(lot_raw, list):
+        actions_valides = []
+        for item in lot_raw[:15]:
+            if not isinstance(item, dict):
+                return JsonResponse({"ok": False, "error": "Format d'action invalide."}, status=400)
+            try:
+                tid = int(item.get("target_id"))
+            except (TypeError, ValueError):
+                return JsonResponse({"ok": False, "error": "Identifiant cible invalide."}, status=400)
+            actions_valides.append({
+                "action_type": str(item.get("action_type") or "").strip(),
+                "target_id": tid,
+            })
+        data, status = appliquer_lot_chat(
+            equipe_id=equipe_id,
+            actions_list=actions_valides,
+            alerte_id=alerte_id,
+        )
+        return JsonResponse(data, status=status)
+
+    try:
+        target_id = int(payload.get("target_id"))
+    except (TypeError, ValueError):
+        return JsonResponse({"ok": False, "error": "Paramètres équipe ou cible invalides."}, status=400)
+
+    action_type = str(payload.get("action_type") or "").strip()
+    data, status = appliquer_action_chat(
+        equipe_id=equipe_id,
+        action_type=action_type,
+        target_id=target_id,
+        alerte_id=alerte_id,
+    )
+    return JsonResponse(data, status=status)
 
 
 @admin_requis
