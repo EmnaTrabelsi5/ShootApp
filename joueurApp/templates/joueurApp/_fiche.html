@@ -41,6 +41,7 @@
         <div><dt>Nationalité</dt><dd id="cs-nat"></dd></div>
         <div><dt>État</dt><dd><span class="fx-statut" id="cs-statut"></span></dd></div>
       </dl>
+      <section class="fx-ia" id="cs-ia" aria-live="polite" aria-label="Analyse IA du joueur"></section>
       {% if peut_modifier %}<a class="fx-edit" id="cs-edit" href="#" data-edit="">{% icon "pencil" %}<span>Modifier la fiche</span></a>{% endif %}
       <footer class="fx-foot">
         <button type="button" class="fx-back" data-close-casier>{{ retour_label|default:"Retour à la tringle" }}</button>

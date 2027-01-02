@@ -1,0 +1,16 @@
+{# Fenêtre « Analyse IA de l'effectif » : remplie par static/js/analyse_ia.js (route joueurs:analyse_ia) #}
+<dialog class="ai-dlg" id="ai-dlg" aria-labelledby="ai-titre">
+  <div class="ai-sheet">
+    <header class="ai-head">
+      <div>
+        <p class="ai-kicker"><span class="ai-dot"></span>Analyse IA</p>
+        <h2 id="ai-titre">Forme &amp; fatigue de l'effectif</h2>
+        <p class="ai-sub" id="ai-sub">Calcul en cours…</p>
+      </div>
+      <button type="button" class="ai-x" data-ai-close aria-label="Fermer l'analyse">✕</button>
+    </header>
+    <div class="ai-body" id="ai-body" aria-live="polite">
+      <div class="ai-loading"><span></span><span></span><span></span></div>
+    </div>
+  </div>
+</dialog>

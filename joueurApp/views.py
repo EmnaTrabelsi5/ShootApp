@@ -6,7 +6,8 @@ from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
-from django.views.decorators.http import require_http_methods, require_POST
+from django.http import JsonResponse
+from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from equipeApp.models import Equipe
 
@@ -15,6 +16,7 @@ from utilisateurApp.roles import (   # droits d'accès centralisés : chacun voi
 )
 
 from .forms import JoueurForm
+from .ia import analyse_effectif, fiche_ia
 from .models import Joueur
 
 def gestion_joueurs(vue):
@@ -90,6 +92,7 @@ def _fiche(j):
         "photo": j.photo.url if j.photo else "",
         "modifier": reverse("joueurs:modifier", args=[j.pk]),
         "supprimer": reverse("joueurs:supprimer", args=[j.pk]),
+        "ia": reverse("joueurs:fiche_ia", args=[j.pk]),
     }
 
 
@@ -321,3 +324,19 @@ def supprimer_joueur(request, pk):
         return redirect("joueurs:liste")
     # Sans JavaScript : la page s'ouvre avec la confirmation
     return _render_vestiaire(request, joueur_suppr=joueur)
+
+
+@login_required
+@require_GET
+def fiche_ia_json(request, pk):
+    """Bloc IA de la fiche (forme, fatigue, remplaçants), chargé par static/js/fiche_ia.js.
+    Seuls les joueurs que l'utilisateur peut voir sont accessibles."""
+    joueur = get_object_or_404(joueurs_visibles(request.user, Joueur.objects.select_related("equipe")), pk=pk)
+    return JsonResponse(fiche_ia(joueur))
+
+
+@login_required
+@require_GET
+def analyse_ia_json(request):
+    """Analyse IA de la forme et de la fatigue de tous les joueurs visibles."""
+    return JsonResponse(analyse_effectif(joueurs_visibles(request.user, Joueur.objects.select_related("equipe"))))

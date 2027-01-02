@@ -4,11 +4,11 @@
 {% block title %}Vestiaire & Effectif • YALLA{% endblock %}
 {% block crumb %}Vestiaire &amp; Effectif{% endblock %}
 {% block nav_vestiaire %}active{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="{% static 'css/penderie.css' %}?v=lk1"><link rel="stylesheet" href="{% static 'css/effectif.css' %}?v=3">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/penderie.css' %}?v=lk1"><link rel="stylesheet" href="{% static 'css/fiche_ia.css' %}?v=3"><link rel="stylesheet" href="{% static 'css/effectif.css' %}?v=3"><link rel="stylesheet" href="{% static 'css/joueurs-refonte.css' %}?v=4"><link rel="stylesheet" href="{% static 'css/analyse_ia.css' %}?v=2">{% endblock %}
 
 {% block content %}
 {# =================== HERO =================== #}
-<section class="hero">
+<section class="hero jr-hero">
   <div class="hero-copy">
     <p class="eyebrow"><span class="live-dot"></span>Saison {{ saison }}</p>
     <h1 class="hero-title" data-split>Vestiaire<br><span class="hero-title-2">&amp; Effectif</span></h1>
@@ -22,7 +22,18 @@
     </div>
   </div>
 
+  {# Analyse IA de tout le groupe : mêmes calculs que la fiche de chaque joueur (joueurApp/ia.py) #}
+  <div class="ai-launch">
+    <button type="button" class="ai-btn" id="ai-open" data-url="{% url 'joueurs:analyse_ia' %}" aria-haspopup="dialog">
+      <span class="ai-btn-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9z"/><path d="M19 15l.8 1.9 1.9.8-1.9.8L19 20.5l-.8-1.9-1.9-.8 1.9-.8z"/></svg></span>
+      <span class="ai-btn-txt"><b>Analyse IA de l'effectif</b><small>Forme et fatigue de tous les joueurs, en un clic</small></span>
+      <span class="ai-btn-go" aria-hidden="true">→</span>
+    </button>
+    <p class="ai-launch-note">Note de forme /10, tendance et charge d'entraînement (ACWR) : les mêmes chiffres que dans la fiche de chaque joueur.</p>
+  </div>
 </section>
+
+{% include "joueurApp/_analyse_ia.html" %}
 
 {% include "joueurApp/_penderie.html" %}
 {% include "joueurApp/_casiers.html" with groupes=rail sur_place=True %}
@@ -31,7 +42,10 @@
 {# Sans JavaScript : le formulaire filtre côté serveur et toutes les lignes s'affichent. #}
 <section class="ef" id="effectif" aria-labelledby="liste-titre">
   <header class="ef-head">
-    <h2 class="list-title" id="liste-titre">L'effectif <em>{{ joueurs|length }}</em></h2>
+    <div>
+      <p class="jr-kicker">Gestion du groupe</p>
+      <h2 class="list-title" id="liste-titre">L'effectif <em>{{ joueurs|length }}</em></h2>
+    </div>
     {% if peut_modifier %}
     <a class="btn btn-primary" href="{% url 'joueurs:liste' %}?nouveau=1" data-open-drawer>
       <span class="btn-ic">{% icon "plus" %}</span><span>Ajouter un joueur</span>
@@ -112,7 +126,7 @@
             data-pied="{{ j.pied_fort }}" data-nationalite="{{ j.nationalite|lower }}" data-equipe-nom="{{ j.equipe.nom|default:''|lower }}"
             {% if not j.visible %}hidden{% endif %}>
           {% if peut_modifier %}<td class="ef-c-check"><input type="checkbox" class="ef-sel" value="{{ j.pk }}" aria-label="Sélectionner {{ j.prenom }} {{ j.nom }}"></td>{% endif %}
-          <td class="ef-c-info"><button type="button" class="ef-info" data-open-locker="{{ j.pk }}" aria-label="Voir la fiche de {{ j.prenom }} {{ j.nom }}" title="Voir la fiche">i</button></td>
+          <td class="ef-c-info"><button type="button" class="ef-info" data-open-locker="{{ j.pk }}" aria-label="Voir la fiche de {{ j.prenom }} {{ j.nom }}" title="Voir la fiche">{% icon "eye" %}</button></td>
           <td class="ef-c-joueur">
             <div class="ef-who">
               <span class="ef-kit" aria-hidden="true"><b>{{ j.numero_maillot|default:"–" }}</b></span>
@@ -124,11 +138,11 @@
           </td>
           <td class="ef-c-num" data-label="N°">{{ j.numero_maillot|default:"–" }}</td>
           <td data-label="Statut"><span class="ef-st"><i></i>{{ j.get_statut_display }}</span></td>
-          <td data-label="Âge">{% if j.age is not None %}{{ j.age }} ans{% else %}–{% endif %}</td>
-          <td data-label="Taille">{% if j.taille_cm %}{{ j.taille_cm }} cm{% else %}–{% endif %}</td>
-          <td data-label="Poids">{% if j.poids_kg %}{{ j.poids_kg|floatformat:"-1" }} kg{% else %}–{% endif %}</td>
-          <td data-label="Pied fort">{{ j.get_pied_fort_display|default:"–" }}</td>
-          <td data-label="Nationalité">{{ j.nationalite|default:"–" }}</td>
+          <td data-label="Âge">{% if j.age is not None %}{{ j.age }} <small>ans</small>{% else %}<span class="ef-nd" title="Non renseigné">–</span>{% endif %}</td>
+          <td data-label="Taille">{% if j.taille_cm %}{{ j.taille_cm }} <small>cm</small>{% else %}<span class="ef-nd" title="Non renseigné">–</span>{% endif %}</td>
+          <td data-label="Poids">{% if j.poids_kg %}{{ j.poids_kg|floatformat:"-1" }} <small>kg</small>{% else %}<span class="ef-nd" title="Non renseigné">–</span>{% endif %}</td>
+          <td data-label="Pied fort">{% if j.pied_fort %}{{ j.get_pied_fort_display }}{% else %}<span class="ef-nd" title="Non renseigné">–</span>{% endif %}</td>
+          <td data-label="Nationalité">{% if j.nationalite %}{{ j.nationalite }}{% else %}<span class="ef-nd" title="Non renseigné">–</span>{% endif %}</td>
           {% if peut_modifier %}
           <td class="ef-c-act">
             <a class="ef-act" href="{% url 'joueurs:modifier' j.pk %}" data-edit="{{ j.pk }}" aria-label="Modifier {{ j }}" title="Modifier">{% icon "pencil" %}</a>
@@ -290,4 +304,4 @@
 {% include "joueurApp/_fiche.html" %}
 {% endblock %}
 
-{% block extra_js %}<script src="{% static 'js/vestiaire.js' %}?v=ef1"></script><script src="{% static 'js/penderie.js' %}?v=lk2"></script><script src="{% static 'js/effectif.js' %}?v=2"></script><script type="importmap">{ "imports": { "three": "{% static 'vendor/three.module.min.js' %}" } }</script><script type="module" src="{% static 'js/maillots3d.js' %}?v=3d7"></script>{% endblock %}
+{% block extra_js %}<script src="{% static 'js/vestiaire.js' %}?v=ef2"></script><script src="{% static 'js/fiche_ia.js' %}?v=3"></script><script src="{% static 'js/penderie.js' %}?v=lk4"></script><script src="{% static 'js/effectif.js' %}?v=2"></script><script src="{% static 'js/analyse_ia.js' %}?v=1"></script><script type="importmap">{ "imports": { "three": "{% static 'vendor/three.module.min.js' %}" } }</script><script type="module" src="{% static 'js/maillots3d.js' %}?v=3d13"></script>{% endblock %}

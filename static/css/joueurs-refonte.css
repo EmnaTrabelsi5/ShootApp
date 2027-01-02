@@ -1,0 +1,127 @@
+/* =========================================================
+   YALLA • Page Joueurs : refonte visuelle (janvier 2027)
+   Chargé APRÈS penderie.css, effectif.css et fiche_ia.css : ce fichier ne fait que surcharger.
+   Thème clair conservé ; la tringle en bois reste la pièce maîtresse.
+   ========================================================= */
+:root {
+  --jr-card: #ffffff;
+  --jr-ink: #0f2118;
+  --jr-ink-2: #3d5447;
+  --jr-muted: #6b8275;
+  --jr-line: rgba(16, 48, 30, .10);
+  --jr-line-2: rgba(16, 48, 30, .16);
+  --jr-green: #1f7a3a;
+  --jr-lime: #d4ff3a;
+  --jr-lime-soft: rgba(212, 255, 58, .28);
+  --jr-shadow: 0 1px 0 rgba(16, 48, 30, .04), 0 18px 40px -26px rgba(16, 48, 30, .45);
+  --jr-shadow-hi: 0 1px 0 rgba(16, 48, 30, .04), 0 26px 50px -24px rgba(16, 48, 30, .55);
+}
+
+/* ---------- Hero : titre + bouton d'analyse IA ---------- */
+.hero.jr-hero { grid-template-columns: minmax(0, 1fr) minmax(0, 520px); align-items: end; gap: 48px; margin-bottom: 36px; }
+.jr-hero .hero-title { font-size: clamp(60px, 7.4vw, 118px); line-height: .86; letter-spacing: -.5px; }
+.jr-hero .hero-sub { font-size: 17px; line-height: 1.6; max-width: 470px; }
+
+/* Le bouton « Analyse IA de l'effectif » et sa fenêtre : static/css/analyse_ia.css */
+
+/* Sur-titres numérotés des sections */
+.jr-kicker { display: flex; align-items: center; gap: 10px; margin: 0 0 2px; font-size: 11px; font-weight: 800; letter-spacing: 2px; text-transform: uppercase; color: var(--jr-green); }
+.jr-kicker span, .jr-vr-n {
+  display: inline-grid; place-items: center; min-width: 26px; height: 20px; padding: 0 6px; border-radius: 6px;
+  font-family: var(--display); font-size: 13px; letter-spacing: .5px; background: var(--jr-ink); color: var(--jr-lime);
+}
+.jr-vr-n { margin-right: 10px; background: var(--jr-lime); color: var(--jr-ink); vertical-align: 1px; }
+
+/* La tringle : un peu plus d'air autour */
+.vr-scene { box-shadow: 0 40px 80px -40px rgba(16, 48, 30, .7); }
+
+/* ---------- L'effectif ---------- */
+.ef { margin-top: 56px; }
+.ef-head { align-items: end; margin-bottom: 18px; }
+.ef-head .list-title { font-size: 44px; line-height: 1; }
+.ef-head .list-title em { font-style: normal; font-size: 18px; color: var(--jr-muted); }
+
+.ef-filters { position: relative; overflow: hidden; border-radius: 22px; border-color: var(--jr-line); box-shadow: var(--jr-shadow); }
+.ef-filters::before { content: ""; position: absolute; inset: 0 0 auto; height: 4px; background: linear-gradient(90deg, #0b6b3a, #16a34a 45%, var(--jr-lime)); }
+.ef-search, .ef-filters select, .ef-seg { background-color: #f6f9f4; }
+
+.ef-table-wrap { border-radius: 22px; border-color: var(--jr-line); box-shadow: var(--jr-shadow); }
+.ef-table th { height: 48px; background: #f6f9f4; }
+.ef-table td { padding-top: 12px; padding-bottom: 12px; color: var(--jr-ink); font-variant-numeric: tabular-nums; }
+.ef-table td small { font-size: 12px; color: var(--jr-muted); }
+.ef-nd { display: inline-block; width: 18px; height: 2px; border-radius: 2px; background: var(--jr-line-2); font-size: 0; vertical-align: middle; }
+.ef-table tbody tr:hover td { background: rgba(212, 255, 58, .16); }
+.ef-tr:hover .ef-name strong { color: var(--jr-green); }
+
+/* Joueur absent : liseré à gauche de la couleur de son état */
+.ef-tr.st-blesse td:first-child, .ef-tr.st-dispense td:first-child { box-shadow: inset 4px 0 0 var(--s); }
+.ef-tr.st-blesse td { background: rgba(244, 63, 94, .035); }
+
+.ef-info { width: 34px; height: 34px; border-radius: 10px; font-size: 0; color: var(--jr-ink-2); }
+.ef-info svg { width: 17px; height: 17px; stroke-width: 2; }
+.ef-info:hover { transform: none; background: var(--jr-lime); border-color: #84cc16; color: var(--jr-ink); }
+
+.ef-kit { width: 42px; height: 44px; filter: drop-shadow(0 4px 6px rgba(16, 48, 30, .18)); }
+.ef-name strong { font-size: 15px; transition: color .15s linear; }
+.ef-pos { border-radius: 6px; }
+.ef-c-num { font-size: 22px; }
+.ef-st { font-weight: 700; }
+.ef-act { border-radius: 10px; }
+.ef-more .btn { border-radius: 999px; }
+
+/* ---------- Fiche du joueur : carte claire ---------- */
+.fx-backdrop { background: rgba(15, 33, 24, .62); }
+.fx-sheet {
+  gap: 14px; padding: 0 24px 20px; color: var(--jr-ink);
+  background: #fbfdf9; border: 1px solid rgba(255, 255, 255, .6); border-radius: 26px;
+  box-shadow: 0 50px 100px -30px rgba(0, 0, 0, .65);
+  backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+.fx-head {
+  position: sticky; top: 0; z-index: 2; margin: 0 -24px; padding: 16px 24px 12px;
+  background: linear-gradient(#fbfdf9 75%, rgba(251, 253, 249, 0)); border-top: 6px solid var(--c, var(--jr-green));
+}
+.fx-k { color: var(--jr-ink); }
+.fx-badge { border-color: rgba(31, 122, 58, .35); background: rgba(31, 122, 58, .07); color: var(--jr-green); }
+.fx-count { color: var(--jr-muted); font-size: 13px; }
+.fx-id { border-color: var(--jr-line); padding: 6px 0 16px; border-top: 0; }
+.fx-num { border-color: var(--jr-line); }
+.fx-num small { color: color-mix(in srgb, var(--c, var(--jr-green)) 80%, #000); }
+.fx-num b { color: var(--jr-ink); }
+.fx-nom { color: var(--jr-ink); font-size: 36px; }
+
+/* Infos en deux colonnes, comme des cartes */
+.fx-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.fx-rows div { flex-direction: column; align-items: flex-start; gap: 3px; padding: 10px 12px; border: 1px solid var(--jr-line); border-radius: 12px; background: #fff; }
+.fx-rows div:first-child { grid-column: 1 / -1; }
+.fx-rows dt { font-size: 10px; letter-spacing: 1.6px; color: var(--jr-muted); }
+.fx-rows dd { font-size: 15px; color: var(--jr-ink); text-align: left; }
+.fx-edit { color: var(--jr-green); }
+.fx-back, .fx-arrow { border-color: var(--jr-line-2); background: #fff; color: var(--jr-ink); }
+.fx-back:hover, .fx-arrow:hover:not(:disabled) { background: var(--jr-lime); border-color: #84cc16; }
+.fx-foot { position: sticky; bottom: -20px; margin: 0 -24px -20px; padding: 14px 24px 20px; background: linear-gradient(rgba(251, 253, 249, 0), #fbfdf9 30%); }
+.fx-hint { color: rgba(255, 255, 255, .7); }
+.fx-wrap :focus-visible { outline-color: var(--jr-green); }
+
+/* ---------- Petits écrans ---------- */
+@media (max-width: 1100px) {
+  .hero.jr-hero { grid-template-columns: 1fr; gap: 26px; }
+}
+@media (max-width: 760px) {
+  /* La barre du haut débordait de l'écran (badge saison + boutons) : la page glissait de côté */
+  .top-tags { gap: 6px; min-width: 0; }
+  .top-tags .tt-saison { display: none; }
+  body { overflow-x: clip; }
+  .ef { margin-top: 40px; }
+  .ef-head .list-title { font-size: 34px; }
+  .fx { grid-template-columns: minmax(0, 1fr); width: 100%; }
+  .fx-sheet { min-width: 0; max-width: 100%; padding: 0 16px 16px; }
+  .fx-rows { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .fx-head { margin: 0 -16px; padding: 12px 16px 10px; }
+  .fx-foot { margin: 0 -16px -16px; padding: 12px 16px 16px; }
+  .fx-nom { font-size: 26px; }
+  .ef-tr.st-blesse td:first-child, .ef-tr.st-dispense td:first-child { box-shadow: none; }
+  .ef-table tbody tr.st-blesse, .ef-table tbody tr.st-dispense { box-shadow: inset 4px 0 0 var(--s), 0 10px 24px -18px rgba(16, 48, 30, .5); }
+}
+@media (prefers-reduced-motion: reduce) {
+}

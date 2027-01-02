@@ -1,0 +1,55 @@
+/* Fiche IA du joueur (bloc #cs-ia de la fiche) : thème clair, comme la carte de la fiche */
+.fx-ia { display: grid; gap: 10px; padding-top: 4px; }
+.fx-ia:empty { display: none; }
+.ia-head { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
+.ia-k { font-family: var(--display); font-size: 22px; font-weight: 800; letter-spacing: .3px; text-transform: uppercase; color: #0f2118; }
+.ia-badge { padding: 3px 9px; border-radius: 999px; background: #0f2118; font-family: var(--mono, monospace); font-size: 10px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; color: #d4ff3a; }
+.ia-bloc { display: grid; gap: 8px; padding: 14px 16px; border-radius: 16px; background: #fff; border: 1px solid rgba(16, 48, 30, .10); box-shadow: 0 12px 26px -22px rgba(16, 48, 30, .5); }
+.ia-titre { margin: 0; font-family: var(--mono, monospace); font-size: 10px; font-weight: 800; letter-spacing: 1.8px; text-transform: uppercase; color: #6b8275; }
+.ia-vide, .ia-chargement { margin: 0; font-size: 14px; color: #6b8275; }
+.ia-chargement::before { content: ""; display: inline-block; width: 12px; height: 12px; margin-right: 8px; border-radius: 50%; border: 2px solid #c9d8cd; border-top-color: #1f7a3a; vertical-align: -1px; animation: ia-tourne .8s linear infinite; }
+@keyframes ia-tourne { to { transform: rotate(360deg); } }
+
+.ia-ligne { display: flex; align-items: center; gap: 16px; }
+.ia-note { display: flex; align-items: baseline; gap: 2px; padding: 6px 12px; border-radius: 14px; background: #0f2118; }
+.ia-note b { font-family: var(--display); font-weight: 800; font-size: 44px; line-height: 1; color: #d4ff3a; }
+.ia-note small { font-size: 14px; font-weight: 700; color: rgba(255, 255, 255, .7); }
+.ia-det { display: grid; gap: 3px; font-size: 13px; color: #3d5447; }
+.ia-tendance { justify-self: start; padding: 2px 9px; border-radius: 999px; font-weight: 800; font-size: 13px; }
+.t-hausse { background: #dcfce7; color: #166534; }
+.t-baisse { background: #ffe4e6; color: #9f1239; }
+.t-stable { background: #eef2ef; color: #3d5447; }
+.ia-alerte-txt { color: #b45309; font-weight: 600; }
+
+/* Mini-graphique : 5 barres alignées en bas, hauteur = note */
+.ia-barres { display: flex; align-items: stretch; gap: 8px; height: 104px; margin: 4px 0 0; padding: 0; list-style: none; }
+.ia-barres li { flex: 1; height: 104px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; min-width: 0; cursor: default; }
+.ia-barres em { font-style: normal; font-size: 11px; font-weight: 800; color: #0f2118; }
+.ia-barre { flex: none; width: 100%; max-width: 36px; border-radius: 7px 7px 3px 3px; background: linear-gradient(180deg, #84cc16, #1f7a3a); transition: filter .2s; }
+.ia-barres li:last-child .ia-barre { background: linear-gradient(180deg, #d4ff3a, #84cc16); box-shadow: 0 0 0 2px #0f2118; }
+.ia-barres li:hover .ia-barre { filter: brightness(1.12); }
+.ia-barres small { font-size: 10px; color: #6b8275; white-space: nowrap; }
+
+.ia-fatigue { display: flex; align-items: center; gap: 9px; font-size: 16px; color: #0f2118; }
+.ia-fatigue b { font-weight: 800; }
+.ia-pastille { width: 12px; height: 12px; border-radius: 50%; background: var(--z); box-shadow: 0 0 0 4px color-mix(in srgb, var(--z) 22%, transparent); }
+.z-optimal { --z: #16a34a; } .z-vigilance { --z: #f59e0b; } .z-risque { --z: #e11d48; }
+.z-sous_charge { --z: #2563eb; } .z-aucune { --z: #94a3b8; }
+.ia-acwr { margin-left: auto; padding: 2px 8px; border-radius: 8px; background: #f3f7f1; font-family: var(--mono, monospace); font-size: 12px; color: #3d5447; }
+.ia-conseil { margin: 0; font-size: 14px; color: #3d5447; }
+.ia-meta { margin: 0; font-size: 12px; color: #6b8275; }
+
+.ia-remp { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.ia-remp > li { display: grid; gap: 7px; padding: 10px 12px; border-radius: 12px; background: #f6f9f4; border: 1px solid rgba(16, 48, 30, .08); }
+.ia-remp > li:first-child { background: #f7ffe0; border-color: rgba(132, 204, 22, .5); }
+.ia-remp > li.hors-poste { opacity: .88; }
+.ia-remp-tete { display: flex; align-items: center; gap: 10px; color: #0f2118; }
+.ia-remp-num { display: inline-grid; place-items: center; min-width: 30px; height: 30px; border-radius: 9px; background: #0f2118; font-family: var(--display); font-weight: 800; font-size: 16px; color: #fff; }
+.ia-remp-tete b { font-size: 15px; }
+.ia-score { margin-left: auto; font-family: var(--display); font-weight: 800; font-size: 22px; color: #1f7a3a; }
+.ia-jauge { display: block; height: 6px; border-radius: 99px; background: rgba(16, 48, 30, .08); overflow: hidden; }
+.ia-jauge i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #1f7a3a, #84cc16); }
+.ia-raisons { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.ia-raisons li { padding: 2px 9px; border-radius: 999px; background: #fff; border: 1px solid rgba(16, 48, 30, .10); font-size: 12px; color: #3d5447; }
+.ia-methode { margin: 0; font-size: 11px; line-height: 1.5; color: #6b8275; }
+@media (prefers-reduced-motion: reduce) { .ia-chargement::before { animation: none; } }

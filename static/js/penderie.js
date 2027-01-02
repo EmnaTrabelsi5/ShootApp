@@ -130,15 +130,16 @@
       place(x - d, 0.4);
     }, { passive: false });
 
-    /* --- Entrée : on accroche les maillots un par un --- */
+    /* --- Entrée : seuls les premiers maillots (ceux qu'on voit) sont accrochés un par un ---
+       Avant, les 500+ maillots étaient animés l'un après l'autre (près de 30 s d'animation
+       et un minuteur par maillot) : c'est ce qui rendait la page lourde. */
     if (animate) {
-      const kits = $$(".shirt", track);
-      gsap.set(kits, { y: -40, opacity: 0 });
+      const kits = $$(".shirt", track).slice(0, 18);
+      gsap.set(kits, { y: -30, opacity: 0 });
       const io = new IntersectionObserver((ents) => {
         if (!ents.some((en) => en.isIntersecting)) return;
         io.disconnect();
-        gsap.to(kits, { y: 0, opacity: 1, duration: 0.8, stagger: 0.05, ease: "back.out(1.7)", delay: 0.3, clearProps: "transform,opacity" });
-        kits.forEach((k, i) => setTimeout(() => balance($(".kit", k), i % 2 ? -5 : 5), 450 + i * 50));
+        gsap.to(kits, { y: 0, opacity: 1, duration: 0.6, stagger: 0.025, ease: "back.out(1.6)", clearProps: "transform,opacity" });
       }, { threshold: 0.2 });
       io.observe(rail);
     }
@@ -379,7 +380,7 @@
   const scCasiers = $("#casiers-scene");
   const entreeCasiers = (delai = 0.2) => {
     if (!animate) return;
-    gsap.fromTo(".lk-group:not([hidden]) .lk", { y: 40, opacity: 0 }, { y: 0, opacity: 1, duration: 0.8, stagger: 0.05, ease: "expo.out", delay: delai, clearProps: "transform,opacity" });
+    gsap.fromTo($$(".lk-group:not([hidden]) .lk").slice(0, 14), { y: 40, opacity: 0 }, { y: 0, opacity: 1, duration: 0.8, stagger: 0.05, ease: "expo.out", delay: delai, clearProps: "transform,opacity" });
   };
   if (scCasiers && !scCasiers.hidden) entreeCasiers();
 
@@ -466,6 +467,7 @@
     texte("#cs-statut", f.statut_label);
     const edit = $("#cs-edit");
     if (edit) { edit.dataset.edit = id; edit.href = f.modifier; }
+    if (typeof window.yallaFicheIA === "function") window.yallaFicheIA(f.ia);   // static/js/fiche_ia.js
 
     // Dos : copie du maillot de la page ; face : modèle avec le numéro
     const dos = $(`[data-open-locker="${id}"] .kit`);

@@ -32,7 +32,9 @@
   });
 
   /* ---------- Entrée de page ---------- */
-  const title = $("[data-split]");
+  // Plus d'animation d'entrée (barre latérale, en-tête, titre lettre par lettre) : la page s'ouvre
+  // d'un coup, comme les autres pages du site. Le titre n'est donc plus découpé en lettres.
+  const title = null;
   if (title) {
     // Découpe le titre en lettres pour l'animation
     const walk = (node) => {
@@ -61,7 +63,7 @@
     gsap.to(o, { v: end, duration: 1.6, ease: "power3.out", onUpdate: () => (el.textContent = fr(o.v, dec)) });
   }
 
-  if (animate) {
+  if (false) {   // ancienne entrée de page, désactivée (voir plus haut)
     const cards = $$(".pcard:not([hidden])");
     const tl = gsap.timeline({ defaults: { ease: "expo.out" } });
     tl.from(".rail-link, .rail-logo", { x: -30, opacity: 0, stagger: 0.06, duration: 0.8 })
@@ -73,6 +75,7 @@
     if (cards.length) gsap.from(cards, { y: 60, rotateX: -25, opacity: 0, stagger: 0.05, duration: 1, transformOrigin: "50% 100%", delay: 1 });
     $$("[data-count]").forEach((el) => tl.add(() => countUp(el), 0.6));
   }
+  $$("[data-count]").forEach((el) => { el.textContent = fr(parseFloat(el.dataset.count) || 0, parseInt(el.dataset.decimals || "0", 10)); });
 
   /* ---------- Survol : halo + inclinaison 3D ---------- */
   $$(".stat").forEach((s) => s.addEventListener("pointermove", (e) => {

@@ -1,0 +1,6 @@
+maillot.glb
+Source : « Blank Soccer Jersey » — https://mint.gg/free-3d-models/blank-soccer-jersey
+Licence : CC0 1.0 Universal (domaine public) — https://creativecommons.org/publicdomain/zero/1.0/
+Aucune attribution exigée. Fichier allégé pour le site : seules la géométrie et les normales
+sont gardées (les textures d'origine sont retirées ; les couleurs, le nom et le numéro sont
+peints par static/js/maillots3d.js).
